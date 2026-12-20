@@ -1,5 +1,6 @@
 import type { NetworkData, RoutingReport, SignalMode, SignalView, SimKpi } from '@smtf/shared';
 import { GatingController, type GatingOptions, type MfdView } from '../control/gating.ts';
+import { EmergencyManager, type EmergencyRecord, type EmergencyView } from './emergency.ts';
 import { compileDemand, type Demand } from '../demand/demand.ts';
 import type { Scenario } from '../demand/scenario.ts';
 import { PCU_BY_CLASS, kpiOf, updateKpi } from '../metrics/kpi.ts';
@@ -27,6 +28,7 @@ export interface SimOptions {
   antiHerdingFlags?: AntiHerding;
   onRoutingReport?: (report: RoutingReport) => void;
   gating?: GatingOptions; // M5: vùng + k_c + bật/tắt điều tiết
+  emergencyPriority?: boolean; // M5: ưu tiên đèn cho cứu thương (mặc định bật)
 }
 
 export interface SimCounters {
@@ -52,6 +54,10 @@ export interface Sim {
   readonly gating: GatingController | null;
   setGating(enabled: boolean): void;
   mfdView(): MfdView | null;
+  readonly emergencies: EmergencyManager;
+  spawnEmergency(fromNode: string, toNode: string): EmergencyRecord;
+  setEmergencyPriority(enabled: boolean): void;
+  emergencyView(): EmergencyView;
 }
 
 export function createSim(o: SimOptions): Sim {
@@ -67,21 +73,29 @@ export function createSim(o: SimOptions): Sim {
     ...(o.antiHerdingFlags !== undefined ? { antiHerdingFlags: o.antiHerdingFlags } : {}),
     ...(o.onRoutingReport ? { onReport: o.onRoutingReport } : {}),
   });
+  const emergencies = new EmergencyManager({
+    net, graph: routing.graph, routes: demand.routes, closed: routing.closed, runtime,
+    priority: o.emergencyPriority ?? true,
+    normalCosts: () => routing.normalEdgeCosts(),
+    emergencyCosts: () => routing.emergencyEdgeCosts(),
+  });
   const gating = o.gating
     ? new GatingController(net, signals, o.gating.region, o.gating.calibration, o.gating.enabled ?? true, demand.closed)
     : null;
   let gatingRev = -1;
-  const observer = gating ? {
+  const observer = {
     onCross: (_st: SimState, _id: number, from: number, to: number, _m: number, _tp: number, _pp: number, _pn: number, cls: number): void => {
-      gating.observeCross(from, to, PCU_BY_CLASS[cls]!);
+      gating?.observeCross(from, to, PCU_BY_CLASS[cls]!);
     },
-  } : undefined;
+    onArrive: (_st: SimState, id: number, timeS: number): void => { emergencies.onArrive(id, timeS); },
+  };
   const onPlace = (slot: number): void => routing.onPlace(state, slot);
   if (o.warmStart !== false) prefill(net, state, demand, o.scenario.warmStartVehicles, undefined, onPlace);
 
   const stepOnce = (): void => {
     generateArrivals(state, demand, state.time + DT);
     insertPending(net, state, onPlace);
+    emergencies.beforeStep(state);
     runtime.update(state);
     stepSim(net, state, demand.routes, signals.moveState, observer);
     if (gating) {
@@ -126,5 +140,9 @@ export function createSim(o: SimOptions): Sim {
       runtime.setGatingPlans(enabled ? gating.plansForRuntime : new Map());
     },
     mfdView: () => (gating ? gating.view() : null),
+    emergencies,
+    spawnEmergency: (fromNode, toNode) => emergencies.spawn(state, fromNode, toNode, state.time),
+    setEmergencyPriority: (enabled) => emergencies.setPriority(enabled),
+    emergencyView: () => emergencies.view(),
   };
 }

@@ -10,7 +10,7 @@ import type { PendingVehicle, SimState } from './state.ts';
 export interface PlaceOptions {
   id: number; cls: number; route: number; step: number; edge: number; lane: number; sub: number;
   pos: number; speed: number; v0f: number; spawnT: number;
-  dest?: number; app?: number; lastReroute?: number;
+  dest?: number; app?: number; lastReroute?: number; emg?: number;
 }
 
 /** Đặt xe vào làn (không kiểm chỗ, không tăng `spawned`: nơi gọi tự lo). Trả slot. */
@@ -34,6 +34,7 @@ export function placeVehicle(st: SimState, o: PlaceOptions): number {
   s.lastLc[i] = -Infinity;
   s.mark[i] = 0;
   s.wait[i] = 0;
+  s.emg[i] = o.emg ?? 0;
   insertSorted(st, o.lane, i);
   return i;
 }

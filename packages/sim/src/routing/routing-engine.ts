@@ -3,6 +3,7 @@ import {
   type RouteCandidateView, type RoutingDecisionView, type RoutingReport,
 } from '@smtf/shared';
 import { createRng, rngNext } from '../engine/rng.ts';
+import { emergencyEdgeCost } from '../signals/emergency.ts';
 import type { SimState } from '../engine/state.ts';
 import { astar, makeGeoHeuristic, pathCost } from './astar.ts';
 import { fillEdgeCosts } from './bpr.ts';
@@ -156,6 +157,21 @@ export class RoutingEngine {
     if (!closed) resetHoltEdge(this.holt, edge);
     this.initCache.clear();
     this.initHeur = createExactHeuristic(this.graph, this.edgeCost, DEFAULT_TURN_PENALTIES, this.closed);
+  }
+
+  /** M5: chi phí cạnh hiện tại cho xe thường (bản sao) để cứu thương so sánh/đi khi tắt ưu tiên. */
+  normalEdgeCosts(): Float64Array {
+    return this.edgeCost.slice();
+  }
+
+  /** M5: chi phí cạnh cho xe cứu thương theo cùng dự báo tải nhưng giảm trọng số kẹt (ω mặc định 0,25). */
+  emergencyEdgeCosts(omega = 0.25): Float64Array {
+    const out = new Float64Array(this.graph.edgeCount);
+    for (let e = 0; e < out.length; e++) {
+      const ratio = this.edgeLoad[e]! / this.graph.capacityPcu[e]!;
+      out[e] = emergencyEdgeCost(this.graph.t0[e]!, ratio, omega);
+    }
+    return out;
   }
 
   /** Gọi sau mỗi bước mô phỏng: cộng PCU theo cạnh; đủ 60 bước thì cập nhật dự báo và xét đổi đường. */
