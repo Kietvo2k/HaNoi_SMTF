@@ -7,7 +7,7 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | M0 Nền | Xong (db8ed7b) | `pnpm check` xanh |
 | M1 Mạng đường | Xong (4bf5c51): task 1–8 + 6b; ảnh docs/screens/m1-mang-duong.png | `docs/superpowers/plans/2026-12-20-m1-mang-duong.md` |
 | M2 Lõi mô phỏng | Xong (831866a): 12 task + 9b; Worker 3.315 xe, 207× khả năng, 10× thực chạy; ảnh docs/screens/m2-*.png | `docs/superpowers/plans/2026-12-21-m2-loi-mo-phong.md` |
-| M3 Dò đường | Nguyên mẫu xanh (gd1/m3-proto), đang gộp với main sau M4 | |
+| M3 Dò đường | Xong (79494cc): A*, BPR, Holt, Yen k=3, logit, chống bầy đàn, đổi đường 30 s, lớp vẽ; A* khớp Dijkstra (thuộc tính); chống bầy đàn ON−OFF −0,34 s KTC95 [−0,65; −0,03] (đạt yếu, xem quyết định); 76,55× có định tuyến; ảnh docs/screens/m3-do-duong.png | `docs/superpowers/plans/2026-12-21-m3-do-duong.md` (hồi cứu) |
 | M4 Đèn thông minh | Xong (592fcb4): cảm ứng, max-pressure, làn sóng xanh, tay, So sánh, apps/bench; max-pressure thắng Webster cả 3 kịch bản (KTC 95% không chồng nhau); ảnh docs/screens/m4-*.png | `docs/superpowers/plans/2026-12-21-m4-den-thong-minh.md` |
 
 ## Giới hạn đã biết (để M2 quyết định)
@@ -24,6 +24,9 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 - M4: làn sóng xanh với đèn cảm ứng chỉ dùng offset để khởi động pha; sau chu kỳ đầu máy cảm ứng chạy tự do (spec 5.2 nói áp cho cả cảm ứng). Trục chỉ có 2 bộ điều khiển.
 - M4: `SimKpi.pendingVehicles` để tùy chọn; KPI chờ chưa tính xe chưa vào được mạng (in cột phụ trong bench). Chế độ So sánh: hai Worker chạy nhịp riêng, chỉ hiện % chênh khi lệch ≤ 2 s.
 - M4 stats.ts: bảng t-Student df 31–60 làm tròn (df = 9 của 10 seed chính xác).
+- M3: cạnh đóng chặn bằng đèn đỏ giả cho chuyển động vào cạnh (sim.ts) — M5 vi phạm vượt đỏ phải loại trừ đèn đỏ giả này; mỗi bước có cạnh đóng cấp phát một bản sao moveState.
+- M3: công tắc chống bầy đàn OFF chỉ tắt tải ảo (logit, trần 10%, shuffle vẫn bật); benchmark có thêm `off-full`. Đồ thị dò đường theo cạnh, chưa theo làn (spec 5.1 nói "đồ thị làn").
+- M3: bộ đếm "xe đã né kẹt" đếm cả quyết định buộc đổi do đóng cạnh và xe không app.
 - M1 t7: network.json/basemap.json chưa có trường ghi nguồn ODbL (chỉ osm-raw.json có); ghi nguồn hiển thị trên bản đồ ở task 8.
 
 ## Nhật ký đêm
@@ -55,6 +58,7 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | 01:11 | M2 task 9b (làm chặt test) | DeepSeek (điều phối review tay) | 920ac28 | — |
 | 01:13 | M2 task 12 (kèm B2/B3/B6) | DeepSeek (điều phối review tay) | 831866a | — |
 | 02:50 | M4 (nguyên mẫu 5 commit + 1 vòng sửa) | DeepSeek (Sonnet PASS, điều phối đo trần 90 s) | 592fcb4 | 5h 75%+, tuần 66% |
+| 03:52 | M3 (nguyên mẫu 10 commit + gộp main + 1 vòng sửa) | DeepSeek (Sonnet PASS, điều phối review tay) | 79494cc | 5h 2% (cửa sổ mới), tuần 67% |
 
 Quota (gói Pro):
 ```
@@ -73,4 +77,5 @@ Quota (gói Pro):
 00:55 5h 62% tuần 64%
 01:14 5h 72% tuần 65%
 02:34 5h 75% tuần 66%
+03:52 5h 2% tuần 67% (cửa sổ mới 03:10)
 ```
