@@ -1,7 +1,8 @@
 import type { NetworkData, RoutingReport, SignalMode, SignalView, SimKpi } from '@smtf/shared';
+import { GatingController, type GatingOptions, type MfdView } from '../control/gating.ts';
 import { compileDemand, type Demand } from '../demand/demand.ts';
 import type { Scenario } from '../demand/scenario.ts';
-import { kpiOf, updateKpi } from '../metrics/kpi.ts';
+import { PCU_BY_CLASS, kpiOf, updateKpi } from '../metrics/kpi.ts';
 import { buildRoutingGraph } from '../routing/graph.ts';
 import type { AntiHerding } from '../routing/reroute.ts';
 import { RoutingEngine } from '../routing/routing-engine.ts';
@@ -25,6 +26,7 @@ export interface SimOptions {
   antiHerding?: boolean;
   antiHerdingFlags?: AntiHerding;
   onRoutingReport?: (report: RoutingReport) => void;
+  gating?: GatingOptions; // M5: vùng + k_c + bật/tắt điều tiết
 }
 
 export interface SimCounters {
@@ -47,6 +49,9 @@ export interface Sim {
   setSignalMode(mode: SignalMode): void;
   setPhase(node: string, phaseId: string, durationS: number): void;
   signalView(): SignalView;
+  readonly gating: GatingController | null;
+  setGating(enabled: boolean): void;
+  mfdView(): MfdView | null;
 }
 
 export function createSim(o: SimOptions): Sim {
@@ -62,6 +67,15 @@ export function createSim(o: SimOptions): Sim {
     ...(o.antiHerdingFlags !== undefined ? { antiHerdingFlags: o.antiHerdingFlags } : {}),
     ...(o.onRoutingReport ? { onReport: o.onRoutingReport } : {}),
   });
+  const gating = o.gating
+    ? new GatingController(net, signals, o.gating.region, o.gating.calibration, o.gating.enabled ?? true, demand.closed)
+    : null;
+  let gatingRev = -1;
+  const observer = gating ? {
+    onCross: (_st: SimState, _id: number, from: number, to: number, _m: number, _tp: number, _pp: number, _pn: number, cls: number): void => {
+      gating.observeCross(from, to, PCU_BY_CLASS[cls]!);
+    },
+  } : undefined;
   const onPlace = (slot: number): void => routing.onPlace(state, slot);
   if (o.warmStart !== false) prefill(net, state, demand, o.scenario.warmStartVehicles, undefined, onPlace);
 
@@ -69,7 +83,14 @@ export function createSim(o: SimOptions): Sim {
     generateArrivals(state, demand, state.time + DT);
     insertPending(net, state, onPlace);
     runtime.update(state);
-    stepSim(net, state, demand.routes, signals.moveState);
+    stepSim(net, state, demand.routes, signals.moveState, observer);
+    if (gating) {
+      gating.afterStep(net, state);
+      if (gating.plansRev !== gatingRev) {
+        gatingRev = gating.plansRev;
+        runtime.setGatingPlans(gating.plansForRuntime.size > 0 ? gating.plansForRuntime : new Map());
+      }
+    }
     updateKpi(state);
     routing.afterStep(state);
   };
@@ -92,9 +113,18 @@ export function createSim(o: SimOptions): Sim {
       const e = net.edgeIndex.get(edgeId);
       if (e === undefined) throw new Error(`Không có cạnh "${edgeId}"`);
       routing.setEdgeClosed(e, closed);
+      gating?.setEdgeClosed(net, e, closed);
     },
     setSignalMode: (mode) => runtime.setMode(mode),
     setPhase: (node, phaseId, durationS) => runtime.setPhase(node, phaseId, durationS, state.time),
     signalView: () => runtime.view(state),
+    gating,
+    setGating(enabled) {
+      if (!gating) return;
+      gating.setEnabled(enabled);
+      gatingRev = gating.plansRev;
+      runtime.setGatingPlans(enabled ? gating.plansForRuntime : new Map());
+    },
+    mfdView: () => (gating ? gating.view() : null),
   };
 }

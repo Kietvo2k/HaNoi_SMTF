@@ -22,7 +22,13 @@ function nearer(st: SimState, a: number, b: number): number {
   return rearOf(st, a) <= rearOf(st, b) ? a : b;
 }
 
-function arrive(st: SimState, i: number): void {
+export interface StepObserver {
+  onCross?(st: SimState, id: number, fromEdge: number, toEdge: number, movement: number, tPrev: number, posPrev: number, posNew: number, cls: number): void;
+  onArrive?(st: SimState, id: number, timeS: number): void;
+}
+
+function arrive(st: SimState, i: number, observer?: StepObserver): void {
+  observer?.onArrive?.(st, st.store.id[i]!, st.time + DT);
   st.arrived++;
   st.tripTimeSum += st.time + DT - st.store.spawnT[i]!;
   st.waitTimeSum += st.store.wait[i]!;
@@ -31,7 +37,7 @@ function arrive(st: SimState, i: number): void {
 }
 
 /** Cập nhật một xe; trả true nếu xe rời làn này (đã ra khỏi khu hoặc sang cạnh kế tiếp). */
-function moveVehicle(sn: SimNetwork, st: SimState, routes: RouteTable, moveState: Uint8Array, i: number, lead: number): boolean {
+function moveVehicle(sn: SimNetwork, st: SimState, routes: RouteTable, moveState: Uint8Array, i: number, lead: number, observer?: StepObserver): boolean {
   const s = st.store;
   const e = s.edge[i]!;
   const edgeLen = sn.edgeLength[e]!;
@@ -85,12 +91,13 @@ function moveVehicle(sn: SimNetwork, st: SimState, routes: RouteTable, moveState
   s.speed[i] = vNew;
   if (newPos < edgeLen) return false;
   if (last && lead < 0) {
-    arrive(st, i);
+    arrive(st, i, observer);
     return true;
   }
   // Chỉ qua nút khi được phép và không vượt chỗ trống phía trước (phòng trường hợp xe đã ở quá vạch từ trước).
   if (!canEnter || newPos > limit) return false;
   const next = route.edges[stepIdx + 1]!;
+  observer?.onCross?.(st, s.id[i]!, e, next, route.moves[stepIdx]!, st.time, pos, newPos, s.cls[i]!);
   s.edge[i] = next;
   s.lane[i] = ds.lane;
   s.sub[i] = ds.sub;
@@ -101,7 +108,7 @@ function moveVehicle(sn: SimNetwork, st: SimState, routes: RouteTable, moveState
   return true;
 }
 
-export function longitudinalPass(sn: SimNetwork, st: SimState, routes: RouteTable, moveState: Uint8Array): void {
+export function longitudinalPass(sn: SimNetwork, st: SimState, routes: RouteTable, moveState: Uint8Array, observer?: StepObserver): void {
   const s = st.store;
   const mark = st.steps + 1;
   for (let l = 0; l < sn.laneCount; l++) {
@@ -114,7 +121,7 @@ export function longitudinalPass(sn: SimNetwork, st: SimState, routes: RouteTabl
       if (s.mark[i] !== mark) {
         const lead = sub < 0 ? nearer(st, blk0, blk1) : sub === 0 ? blk0 : blk1;
         s.mark[i] = mark;
-        if (moveVehicle(sn, st, routes, moveState, i, lead)) {
+        if (moveVehicle(sn, st, routes, moveState, i, lead, observer)) {
           arr.splice(k, 1);
           continue;
         }

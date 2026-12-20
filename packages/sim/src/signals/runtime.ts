@@ -5,6 +5,7 @@ import type { SimState } from '../engine/state.ts';
 import type { RouteTable } from '../routing/static-route.ts';
 import { createSignalCounts, detectVehicles } from './detect.ts';
 import { groupStateAt } from './fixed-plan.ts';
+import { applyGatingPlans, createGatingPlansState, requestGatingPlans } from './gating-apply.ts';
 import {
   groupLights, manualLights, manualRemainingS, startManual, stepHandoff, stepManual,
   type CurrentDisplay, type HandoffState, type ManualState,
@@ -27,6 +28,7 @@ export interface SignalRuntime {
   setMode(mode: SignalMode): void;
   setPhase(node: string, phaseId: string, durationS: number, nowS?: number): void;
   update(st: SimState): void;
+  setGatingPlans(plans: ReadonlyMap<string, number[]> | null): void;
   view(st: SimState): SignalView;
   maxGroupWaitS(): number;
 }
@@ -50,6 +52,7 @@ export function createSignalRuntime(
   const demands: number[][] = ctrls.map((c) => c.groups.map(() => 0));
   let mode: SignalMode = initialMode;
   let lastTime = 0;
+  const gpState = createGatingPlansState();
 
   const anyNearLine = (ci: number, group: number): boolean => {
     for (const m of groupMoves[ci]![group]!) if (counts.nearLine[m]! > 0) return true;
@@ -107,6 +110,8 @@ export function createSignalRuntime(
   const update = (st: SimState): void => {
     const t = st.time;
     lastTime = t;
+    const changed = applyGatingPlans(gpState, t, ctrls, plans);
+    if (changed) for (const ci of changed) initMachine(ci, t, true);
     detectVehicles(sn, st, routes, counts);
     ctrls.forEach((ctrl, ci) => {
       const cs = states[ci]!;
@@ -147,6 +152,13 @@ export function createSignalRuntime(
         cs.activeGroup = cs.handoff.group;
         gs = stepHandoff(cs.handoff, n);
         if (gs === null) cs.handoff = null;
+      }
+      const gp = gpState.active.get(ci);
+      if (gs === null && gp) {
+        gs = ctrl.groups.map((_, g) => groupStateAt(gp, g, t));
+        const gi = gs.indexOf(LIGHT_GREEN);
+        const yi = gs.indexOf(LIGHT_YELLOW);
+        cs.activeGroup = gi >= 0 ? gi : yi >= 0 ? yi : cs.activeGroup;
       }
       if (gs === null) {
         if (n === 1) {
@@ -246,6 +258,9 @@ export function createSignalRuntime(
         gs = cs.handoff.phase === 'yellow' ? groupLights(n, cs.handoff.group, 'yellow') : new Array<number>(n).fill(LIGHT_RED);
       } else if (n === 1) {
         gs = [LIGHT_GREEN];
+      } else if (gpState.active.get(ci)) {
+        const gp = gpState.active.get(ci)!;
+        gs = ctrl.groups.map((_, g) => groupStateAt(gp, g, t));
       } else if (mode === 'fixed') {
         gs = ctrl.groups.map((_, g) => groupStateAt(plan, g, t));
       } else {
@@ -280,6 +295,7 @@ export function createSignalRuntime(
       if (next !== 'fixed') states.forEach((_, ci) => initMachine(ci, lastTime, true));
     },
     setPhase,
+    setGatingPlans: (next) => requestGatingPlans(gpState, next),
     update,
     view,
     maxGroupWaitS: () => states.reduce((m, s) => Math.max(m, s.maxWaitS), 0),
