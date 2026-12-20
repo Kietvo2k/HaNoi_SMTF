@@ -1,0 +1,13 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`mạng đường Hồ Gươm > hình dạng mạng không đổi ngoài ý muốn (golden) 1`] = `
+{
+  "boundary": 33,
+  "edges": 793,
+  "lengthKm": 43.1,
+  "movements": 1145,
+  "nodes": 459,
+  "phases": 54,
+  "signals": 28,
+}
+`;

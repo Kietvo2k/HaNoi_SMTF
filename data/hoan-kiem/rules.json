@@ -1,0 +1,6 @@
+{
+  "area": "hoan-kiem",
+  "pedestrianWeekend": ["Phố Đinh Tiên Hoàng", "Phố Lê Thái Tổ", "Phố Hàng Khay"],
+  "bannedTurns": [],
+  "truckBanPeak": true
+}
