@@ -1,0 +1,71 @@
+import type { BenchMode, Sample } from './harness.ts';
+import { meanCi95, type Ci95 } from './stats.ts';
+
+export type KpiKey = keyof Sample;
+
+export const KPI_KEYS: readonly KpiKey[] = Object.freeze(['avgWaitS', 'maxQueue', 'throughputPcuPerMin', 'avgTripS', 'avoidedJams']);
+
+export const KPI_LABELS: Readonly<Record<KpiKey, string>> = Object.freeze({
+  avgWaitS: 'Thời gian chờ TB (s, xe đã đến)',
+  maxQueue: 'Hàng đợi dài nhất (xe)',
+  throughputPcuPerMin: 'Thông lượng (PCU/phút)',
+  avgTripS: 'Thời gian chuyến TB (s)',
+  avoidedJams: 'Xe né kẹt',
+});
+
+export interface ModeSummary {
+  mode: BenchMode;
+  runs: number;
+  kpi: Record<KpiKey, Ci95>;
+}
+
+export interface ScenarioSummary {
+  scenarioId: string;
+  scenarioName: string;
+  modes: ModeSummary[];
+}
+
+export function summarizeMode(mode: BenchMode, samples: readonly Sample[]): ModeSummary {
+  if (samples.length === 0) throw new Error(`Không có mẫu cho chế độ ${mode}`);
+  const kpi = {} as Record<KpiKey, Ci95>;
+  for (const key of KPI_KEYS) {
+    const values = samples.map((s) => s[key] ?? 0);
+    kpi[key] = meanCi95(values);
+  }
+  return { mode, runs: samples.length, kpi };
+}
+
+export function summarizeScenario(
+  scenarioId: string, scenarioName: string, byMode: ReadonlyArray<{ mode: BenchMode; samples: readonly Sample[] }>,
+): ScenarioSummary {
+  return { scenarioId, scenarioName, modes: byMode.map((m) => summarizeMode(m.mode, m.samples)) };
+}
+
+/** Chế độ thông minh thắng đường cơ sở về thời gian chờ: cận trên KTC 95% (thông minh) < cận dưới (cơ sở). */
+export function smartBeatsBaseline(s: ScenarioSummary, smart: BenchMode = 'max-pressure', baseline: BenchMode = 'fixed'): boolean {
+  const a = s.modes.find((m) => m.mode === smart);
+  const b = s.modes.find((m) => m.mode === baseline);
+  if (!a || !b) return false;
+  return a.kpi.avgWaitS.high < b.kpi.avgWaitS.low;
+}
+
+const fmt = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+
+export function formatReport(summaries: readonly ScenarioSummary[], meta: { seeds: number; simSeconds: number }): string {
+  const lines: string[] = [];
+  lines.push(`Benchmark đèn tín hiệu: ${meta.seeds} seed × ${meta.simSeconds} s mô phỏng mỗi lần chạy, KTC 95% t-Student (trung bình ± nửa rộng)`);
+  for (const s of summaries) {
+    lines.push('');
+    lines.push(`Kịch bản: ${s.scenarioName} (${s.scenarioId})`);
+    for (const m of s.modes) {
+      lines.push(`  ${m.mode} (${m.runs} lần chạy)`);
+      for (const key of KPI_KEYS) {
+        const c = m.kpi[key];
+        lines.push(`    ${KPI_LABELS[key]}: ${fmt.format(c.mean)} ± ${fmt.format(c.halfWidth)}  [${fmt.format(c.low)}, ${fmt.format(c.high)}]`);
+      }
+    }
+    const win = smartBeatsBaseline(s);
+    lines.push(`  Kết luận: max-pressure ${win ? 'THẮNG' : 'KHÔNG THẮNG'} fixed về thời gian chờ (KTC 95% ${win ? 'không chồng nhau' : 'chồng nhau'})`);
+  }
+  return lines.join('\n');
+}
