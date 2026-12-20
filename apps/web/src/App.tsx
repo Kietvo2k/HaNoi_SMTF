@@ -18,9 +18,9 @@ export function App() {
         <aside>
           <h2>Mạng đường khu Hồ Gươm</h2>
           <dl>
-            <dt>Nút giao</dt><dd data-testid="stat-nodes">{stats.interiorNodes}</dd>
+            <dt>Nút giao</dt><dd data-testid="stat-nodes">{vi.format(stats.interiorNodes)}</dd>
             <dt>Nút có đèn</dt><dd data-testid="stat-signals">{stats.signals}</dd>
-            <dt>Cạnh có hướng</dt><dd data-testid="stat-edges">{stats.edges}</dd>
+            <dt>Cạnh có hướng</dt><dd data-testid="stat-edges">{vi.format(stats.edges)}</dd>
             <dt>Tổng chiều dài</dt><dd data-testid="stat-length">{vi.format(stats.lengthKm)} km</dd>
           </dl>
           <h2>Đoạn đang chọn</h2>

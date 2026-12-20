@@ -39,6 +39,13 @@ export function NetworkMap({ network, basemap, onSelectEdge }: Props) {
         const f = ev.features?.[0];
         if (f) onSelectEdge(f.properties as EdgeProps);
       });
+      map.on('idle', () => {
+        const el = container.current;
+        if (!el) return;
+        el.dataset.renderedDuong = String(map.queryRenderedFeatures({ layers: ['duong'] }).length);
+        el.dataset.renderedDen = String(map.queryRenderedFeatures({ layers: ['den'] }).length);
+        el.dataset.renderedNuoc = String(map.queryRenderedFeatures({ layers: ['nuoc'] }).length);
+      });
       setReady(true);
     });
     return () => map.remove();
