@@ -160,13 +160,18 @@ describe('sim host', () => {
     expect(stats.capacityX!).toBeGreaterThan(0);
   });
 
-  it('step khi đang chạy thì tạm dừng rồi chạy đúng số bước', () => {
+  it('step khi đang chạy trả NOT_PAUSED và không đổi trạng thái; pause rồi step chạy đúng số bước', () => {
     const { send, of, clock } = setup();
     send(SAMPLE.setScenario);
     send({ type: 'play' });
     clock.advance(1000);
     const t = of('stats').at(-1)!.stats.simTimeS;
-    send({ type: 'step', count: 4 });
+    const hash = of('stats').at(-1)!.stats.hash;
+    expect(send({ type: 'step', count: 4 })).toMatchObject({ type: 'error', cmd: 'step', code: 'NOT_PAUSED' });
+    expect(of('stats').at(-1)!.stats.simTimeS).toBe(t);
+    expect(of('stats').at(-1)!.stats.hash).toBe(hash);
+    expect(send({ type: 'pause' })).toMatchObject({ type: 'ack' });
+    expect(send({ type: 'step', count: 4 })).toMatchObject({ type: 'ack' });
     const s = of('stats').at(-1)!.stats;
     expect(s.running).toBe(false);
     expect(s.simTimeS).toBe(t + 2);

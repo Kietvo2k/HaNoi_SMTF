@@ -42,6 +42,7 @@ export type SimErrorCode =
   | 'UNKNOWN_SCENARIO' // không có kịch bản này
   | 'NO_SCENARIO'      // chưa nạp kịch bản
   | 'NOT_IMPLEMENTED'  // lệnh có trong hợp đồng nhưng thuộc mốc sau
+  | 'NOT_PAUSED'       // M5: step khi đang chạy (phải pause trước)
   | 'INTERNAL';        // lỗi trong sim; luôn kèm thông báo
 
 export interface ScenarioSummary { id: string; name: string }
@@ -152,7 +153,34 @@ export type SimEvent =
   | { type: 'snapshot'; simTimeS: number; count: number; buf: Float32Array }
   | { type: 'stats'; stats: SimStats }
   | { type: 'routing'; report: RoutingReport }
-  | { type: 'signals'; view: SignalView }; // M4: trạng thái đèn, gửi kèm mỗi lần gửi stats
+  | { type: 'signals'; view: SignalView } // M4: trạng thái đèn, gửi kèm mỗi lần gửi stats
+  | { type: 'violations'; items: ViolationRecord[] } // M5: bản ghi vi phạm mới
+  | { type: 'explain'; decisions: DecisionRecord[]; nextSeq: number; dropped: number; suppressed: number } // M5: quyết định mới
+  | { type: 'mfd'; view: MfdView | null } // M5: MFD vùng + trạng thái gating (null nếu không cấu hình)
+  | { type: 'emergency'; view: EmergencyView }; // M5: xe cứu thương gần nhất/các yêu cầu ưu tiên
+
+// M5: MFD vùng và gating (spec mục 5.3).
+export interface MfdHistoryPoint { t: number; k: number; q: number }
+export interface MfdView {
+  k: number; q: number; kc: number; active: boolean; enabled: boolean;
+  u: number; uMin: number; uMax: number; areaKm: number; method: string;
+  gatewayNodeIds: string[]; greenByNode: Record<string, number> | null;
+  history: MfdHistoryPoint[];
+}
+
+// M5: xe cứu thương (spec mục 5.4).
+export interface EmergencyRecord {
+  vehicleId: number; fromNode: string; toNode: string;
+  spawnTimeS: number; placedTimeS: number | null;
+  arrivalS: number | null; travelS: number | null;
+  estNoPriorityS: number; estPriorityS: number;
+  stoppedAtRed: boolean;
+}
+export interface EmergencyPreemption { controllerId: string; nodeId: string; vehicleId: number; etaS: number; tauS: number }
+export interface EmergencyView {
+  priorityEnabled: boolean; activeIds: number[]; preemptions: EmergencyPreemption[];
+  latest: EmergencyRecord | null; records: EmergencyRecord[];
+}
 
 // M5: bản ghi vi phạm (spec mục 5.5). vehicleId phục vụ test/kiểm chứng; biển số là biển giả.
 export type ViolationKind = 'red_light' | 'wrong_way' | 'banned_left_turn';
