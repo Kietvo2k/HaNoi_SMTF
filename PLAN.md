@@ -6,7 +6,9 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 |---|---|---|
 | M0 Nền | Xong (db8ed7b) | `pnpm check` xanh |
 | M1 Mạng đường | Xong (4bf5c51): task 1–8 + 6b; ảnh docs/screens/m1-mang-duong.png | `docs/superpowers/plans/2026-12-20-m1-mang-duong.md` |
-| M2 Lõi mô phỏng | Đang soạn kế hoạch | |
+| M2 Lõi mô phỏng | Xong (831866a): 12 task + 9b; Worker 3.315 xe, 207× khả năng, 10× thực chạy; ảnh docs/screens/m2-*.png | `docs/superpowers/plans/2026-12-21-m2-loi-mo-phong.md` |
+| M3 Dò đường | Đang soạn kế hoạch | |
+| M4 Đèn thông minh | Đang soạn kế hoạch | |
 
 ## Giới hạn đã biết (để M2 quyết định)
 - Đường đôi có giải phân cách tạo nhiều nút sát nhau ở một ngã tư → một ngã tư có thể có nhiều nút có đèn (dữ liệu thật: 28 nút đèn, 54 pha).
@@ -35,7 +37,19 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | 21:37 | M1 task 6 | Opus (Sonnet) | f8ea122 | 5h 72% |
 | 00:20 | M1 task 6b | DeepSeek (Sonnet) | ac08d38 | 5h ~10% |
 | 00:20 | M1 task 7 | Opus→DeepSeek (Sonnet) | 07d6fa1 | 5h ~10% |
-| 00:27 | M1 task 8 | DeepSeek, sửa 1 vòng (Sonnet: FAIL→điều phối soát bản sửa) | 4bf5c51 | 5h ~12% |
+| 00:52 | M2 task 1 | DeepSeek (điều phối so nguyên mẫu) | ad6ea4f | — |
+| 00:52 | M2 task 2 | DeepSeek (điều phối so nguyên mẫu) | 1e30189 | — |
+| 00:54 | M2 task 4 | DeepSeek (điều phối so nguyên mẫu) | 5a3f41d | — |
+| 00:55 | M2 task 3 | DeepSeek (điều phối so nguyên mẫu) | 782548a | — |
+| 00:55 | M2 task 11 | DeepSeek (điều phối so nguyên mẫu) | e0bb9fa | — |
+| 00:55 | M2 task 5 | DeepSeek (điều phối so nguyên mẫu) | be9e713 | — |
+| 00:56 | M2 task 6 | DeepSeek (điều phối so nguyên mẫu) | 266b34c | — |
+| 00:58 | M2 task 7 | DeepSeek (pipeline so nguyên mẫu) | e5cc46e | — |
+| 01:00 | M2 task 8 | DeepSeek (pipeline so nguyên mẫu) | 13ebf6a | — |
+| 01:02 | M2 task 9 | DeepSeek (pipeline so nguyên mẫu) | c505d45 | — |
+| 01:06 | M2 task 10 | DeepSeek, kèm sửa A1/B1/B2/B6 (điều phối review tay) | b156bd8 | — |
+| 01:11 | M2 task 9b (làm chặt test) | DeepSeek (điều phối review tay) | 920ac28 | — |
+| 01:13 | M2 task 12 (kèm B2/B3/B6) | DeepSeek (điều phối review tay) | 831866a | — |
 
 Quota (gói Pro):
 ```
@@ -51,4 +65,6 @@ Quota (gói Pro):
 21:41 5h 90% tuần 54%
 21:41 5h 90% tuần 54%
 00:17 5h 6% tuần 57% (cửa sổ mới)
+00:55 5h 62% tuần 64%
+01:14 5h 72% tuần 65%
 ```
