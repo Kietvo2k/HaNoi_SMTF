@@ -1,6 +1,9 @@
 import { PCU, VEHICLE_CLASSES } from '@smtf/shared';
 import type { SimNetwork } from '../engine/network.ts';
-import { addRoute, createRouteTable, extractRoute, routeTree, type RouteTable, type RouteTree } from '../routing/static-route.ts';
+import { astar } from '../routing/astar.ts';
+import { buildRoutingGraph, DEFAULT_TURN_PENALTIES } from '../routing/graph.ts';
+import { routeFromPath } from '../routing/route-ops.ts';
+import { addRoute, createRouteTable, type RouteTable } from '../routing/static-route.ts';
 import { resolveGates, totalVehPerHour, type Scenario } from './scenario.ts';
 
 // Dòng xe Poisson ở một cạnh vào; mỗi xe chọn đều một tuyến trong `routes`.
@@ -35,7 +38,7 @@ export function compileDemand(sn: SimNetwork, scenario: Scenario): Demand {
   const closed = closedMask(sn, scenario.closedStreets);
   const gates = resolveGates(sn.source);
   const routes = createRouteTable();
-  const trees = new Map<number, RouteTree>();
+  const graph = buildRoutingGraph(sn.source);
   const flowVeh = new Float64Array(sn.movementIds.length);
   const streams: DemandStream[] = [];
   const toIdx = (ids: readonly string[]): number[] => ids.map((id) => sn.edgeIndex.get(id)!).filter((e) => !closed[e]);
@@ -45,19 +48,17 @@ export function compileDemand(sn: SimNetwork, scenario: Scenario): Demand {
     const exits = toIdx(gates.exits[row.to]);
     const perEntry: Array<{ entry: number; ids: number[] }> = [];
     for (const entry of toIdx(gates.entries[row.from])) {
-      let tree = trees.get(entry);
-      if (!tree) {
-        tree = routeTree(sn, entry, closed);
-        trees.set(entry, tree);
-      }
       const ids: number[] = [];
       for (const exit of exits) {
         const key = `${entry}>${exit}`;
         let id = routes.byKey.get(key);
         if (id === undefined) {
-          const r = extractRoute(sn, tree, exit);
-          if (!r) continue;
-          id = addRoute(routes, key, r);
+          const destNode = graph.edgeTo[exit]!;
+          const res = astar(graph, { kind: 'edge', edge: entry }, destNode, {
+            edgeCost: graph.t0, turnPenalty: DEFAULT_TURN_PENALTIES, closedEdges: closed,
+          });
+          if (!res.found) continue;
+          id = addRoute(routes, key, routeFromPath(graph, res.path));
         }
         ids.push(id);
       }

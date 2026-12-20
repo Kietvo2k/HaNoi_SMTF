@@ -13,7 +13,10 @@ const PREFILL_CLEARANCE_M = 2;
  * Mỗi lần thử chọn dòng theo cường độ, tuyến, cạnh, làn, vị trí ngẫu nhiên; bỏ qua nếu không đủ khoảng trống.
  * Trả số xe đã đặt; tăng `spawned` tương ứng.
  */
-export function prefill(sn: SimNetwork, st: SimState, demand: Demand, count: number, maxTries = count * 20): number {
+export function prefill(
+  sn: SimNetwork, st: SimState, demand: Demand, count: number, maxTries = count * 20,
+  onPlace?: (slot: number, routeId: number) => void,
+): number {
   if (demand.streams.length === 0 || count <= 0) return 0;
   const cum = new Float64Array(demand.streams.length);
   demand.streams.reduce((acc, s, k) => (cum[k] = acc + s.ratePerS), 0);
@@ -39,10 +42,11 @@ export function prefill(sn: SimNetwork, st: SimState, demand: Demand, count: num
     const pos = p.lengthM + p.s0 + posU * room; // cả thân xe nằm trong cạnh, cách vạch cuối ≥ s0
     const g = slotGaps(st.store, st.lanes[lane]!, -1, pos, p.lengthM, sub);
     if (g.ahead < PREFILL_CLEARANCE_M || g.behind < PREFILL_CLEARANCE_M) continue;
-    placeVehicle(st, {
+    const slot = placeVehicle(st, {
       id: st.nextId++, cls, route: routeId, step, edge: e, lane, sub, pos, speed: 0,
       v0f: 0.9 + 0.2 * rngNext(st.rng), spawnT: st.time,
     });
+    onPlace?.(slot, routeId);
     st.spawned++;
     placed++;
   }

@@ -1,6 +1,8 @@
-import type { NetworkData } from '@smtf/shared';
+import type { NetworkData, RoutingReport } from '@smtf/shared';
 import { compileDemand, type Demand } from '../demand/demand.ts';
 import type { Scenario } from '../demand/scenario.ts';
+import { buildRoutingGraph } from '../routing/graph.ts';
+import { RoutingEngine } from '../routing/routing-engine.ts';
 import { buildSignalSystem, updateMoveState, type SignalSystem } from '../signals/system.ts';
 import { compileNetwork, type SimNetwork } from './network.ts';
 import { DT } from './params.ts';
@@ -10,7 +12,15 @@ import { stateHash } from './state-hash.ts';
 import { createState, pendingCount, type SimState } from './state.ts';
 import { stepSim } from './step.ts';
 
-export interface SimOptions { network: NetworkData; scenario: Scenario; seed: number; warmStart?: boolean }
+export interface SimOptions {
+  network: NetworkData;
+  scenario: Scenario;
+  seed: number;
+  warmStart?: boolean;
+  guidanceShare?: number;
+  antiHerding?: boolean;
+  onRoutingReport?: (report: RoutingReport) => void;
+}
 
 export interface SimCounters {
   timeS: number; steps: number; active: number; pending: number; spawned: number; arrived: number; avgTripS: number | null;
@@ -24,6 +34,9 @@ export interface Sim {
   step(n?: number): void;
   hash(): string;
   counters(): SimCounters;
+  setGuidanceShare(share: number): void;
+  setAntiHerding(enabled: boolean): void;
+  setEdgeClosed(edgeId: string, closed: boolean): void;
 }
 
 export function createSim(o: SimOptions): Sim {
@@ -32,13 +45,20 @@ export function createSim(o: SimOptions): Sim {
   const signals = buildSignalSystem(net, demand.movementFlowPcuh);
   const state = createState(net, o.seed, demand.streams.length);
   initArrivals(state, demand);
-  if (o.warmStart !== false) prefill(net, state, demand, o.scenario.warmStartVehicles);
+  const routing = new RoutingEngine(buildRoutingGraph(net.source), demand.routes, demand.closed, o.seed, {
+    ...(o.guidanceShare !== undefined ? { guidanceShare: o.guidanceShare } : {}),
+    ...(o.antiHerding !== undefined ? { antiHerding: o.antiHerding } : {}),
+    ...(o.onRoutingReport ? { onReport: o.onRoutingReport } : {}),
+  });
+  const onPlace = (slot: number): void => routing.onPlace(state, slot);
+  if (o.warmStart !== false) prefill(net, state, demand, o.scenario.warmStartVehicles, undefined, onPlace);
 
   const stepOnce = (): void => {
     generateArrivals(state, demand, state.time + DT);
-    insertPending(net, state);
+    insertPending(net, state, onPlace);
     updateMoveState(signals, state.time);
     stepSim(net, state, demand.routes, signals.moveState);
+    routing.afterStep(state);
   };
 
   return {
@@ -52,5 +72,12 @@ export function createSim(o: SimOptions): Sim {
       timeS: state.time, steps: state.steps, active: state.store.count, pending: pendingCount(state),
       spawned: state.spawned, arrived: state.arrived, avgTripS: state.arrived > 0 ? state.tripTimeSum / state.arrived : null,
     }),
+    setGuidanceShare: (share) => routing.setGuidanceShare(state, share),
+    setAntiHerding: (enabled) => routing.setAntiHerding(enabled),
+    setEdgeClosed(edgeId, closed) {
+      const e = net.edgeIndex.get(edgeId);
+      if (e === undefined) throw new Error(`Không có cạnh "${edgeId}"`);
+      routing.setEdgeClosed(e, closed);
+    },
   };
 }

@@ -62,7 +62,8 @@ describe('createSim trên lưới tổng hợp', () => {
     expect(run(2026)).toBe(a);
     expect(run(2027)).not.toBe(a);
     // Hash golden ghim cứng: lệch phải là thay đổi hành vi có chủ ý, kèm lý do trong báo cáo.
-    expect(a).toBe('ac129bfc');
+    // M3: cập nhật vì định tuyến A* + Yen/logit ban đầu + chu kỳ đổi đường 30 s và thêm trường dest/app/lastReroute vào hash.
+    expect(a).toBe('7c94bcae');
   });
 
   it('đèn Webster tính từ OD: chu kỳ trong [30, 120] s, mọi chuyển động ở nút có đèn đều có nhóm pha', () => {
@@ -85,7 +86,8 @@ describe('createSim trên mạng Hồ Gươm, 3 kịch bản', () => {
   const files: Array<[string, unknown]> = [['sang-cao-diem', sangJson], ['trua', truaJson], ['toi-cuoi-tuan', toiJson]];
   // Hash golden Hồ Gươm phụ thuộc data/hoan-kiem/network.json (git blob bb1bbc8715827ebad89cab4031be0c77a70a3291).
   // Dựng lại mạng thì phải cập nhật hash kèm lý do.
-  const HK_HASH: Record<string, string> = { 'sang-cao-diem': '4f848f94', trua: 'e4c98b2d', 'toi-cuoi-tuan': '43a4b90e' };
+  // M3: cập nhật hash vì định tuyến động (A*, BPR, Holt, Yen, logit, chống bầy đàn) thay đường tĩnh M2.
+  const HK_HASH: Record<string, string> = { 'sang-cao-diem': '747871c6', trua: '13826cf8', 'toi-cuoi-tuan': 'd3550af4' };
 
   it.each(files)('%s: 3.600 bước giữ bất biến; chạy lại cùng seed ra cùng hash', (_name, json) => {
     const scenario = parseScenario(json);

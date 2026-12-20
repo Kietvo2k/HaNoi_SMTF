@@ -10,6 +10,7 @@ import type { PendingVehicle, SimState } from './state.ts';
 export interface PlaceOptions {
   id: number; cls: number; route: number; step: number; edge: number; lane: number; sub: number;
   pos: number; speed: number; v0f: number; spawnT: number;
+  dest?: number; app?: number; lastReroute?: number;
 }
 
 /** Đặt xe vào làn (không kiểm chỗ, không tăng `spawned`: nơi gọi tự lo). Trả slot. */
@@ -27,6 +28,9 @@ export function placeVehicle(st: SimState, o: PlaceOptions): number {
   s.speed[i] = o.speed;
   s.v0f[i] = o.v0f;
   s.spawnT[i] = o.spawnT;
+  s.dest[i] = o.dest ?? -1;
+  s.app[i] = o.app ?? 0;
+  s.lastReroute[i] = o.lastReroute ?? -Infinity;
   s.lastLc[i] = -Infinity;
   s.mark[i] = 0;
   insertSorted(st, o.lane, i);
@@ -93,7 +97,7 @@ export function generateArrivals(st: SimState, demand: Demand, untilT: number): 
 const pick = createSlotPick();
 
 /** Đưa xe từ hàng chờ vào đầu cạnh vào nếu có chỗ; mỗi cạnh tối đa 2 × số làn xe mỗi bước. */
-export function insertPending(sn: SimNetwork, st: SimState): number {
+export function insertPending(sn: SimNetwork, st: SimState, onPlace?: (slot: number, routeId: number) => void): number {
   let inserted = 0;
   for (const e of sn.entryEdges) {
     const q = st.pending[e]!;
@@ -106,10 +110,11 @@ export function insertPending(sn: SimNetwork, st: SimState): number {
       if (pick.ahead < p.s0 + 1) break;
       const v0 = sn.edgeSpeed[e]! * p.speedFactor * pv.v0f;
       const speed = pick.leader < 0 ? v0 : Math.min(v0, st.store.speed[pick.leader]!);
-      placeVehicle(st, {
+      const slot = placeVehicle(st, {
         id: pv.id, cls: pv.cls, route: pv.route, step: 0, edge: e, lane: pick.lane, sub: pick.sub,
         pos: 0, speed, v0f: pv.v0f, spawnT: pv.spawnT,
       });
+      onPlace?.(slot, pv.route);
       q.shift();
       inserted++;
     }

@@ -136,15 +136,20 @@ function shuffleDet(arr: Evaluation[], seed: number, cycleIndex: number): void {
 
 function planVehicle(
   g: RoutingGraph, edgeCost: Float64Array, v: GuidedVehicle, nowS: number, seed: number, cycleIndex: number,
-  cfg: RerouteConfig, turnPenalty: TurnPenalties, forced: boolean,
+  cfg: RerouteConfig, turnPenalty: TurnPenalties, forced: boolean, cache: Map<string, ReturnType<typeof yenKShortest>>,
 ): Evaluation | null {
   const oldRoute = new Int32Array(v.route.length + 1);
   oldRoute[0] = v.edge;
   oldRoute.set(v.route, 1);
-  const paths = yenKShortest(g, { kind: 'edge', edge: v.edge }, v.destNode, cfg.k, {
-    edgeCost, turnPenalty,
-    ...(cfg.closedEdges ? { closedEdges: cfg.closedEdges } : {}),
-  });
+  const cacheKey = `${v.edge}:${v.destNode}`;
+  let paths = cache.get(cacheKey);
+  if (paths === undefined) {
+    paths = yenKShortest(g, { kind: 'edge', edge: v.edge }, v.destNode, cfg.k, {
+      edgeCost, turnPenalty,
+      ...(cfg.closedEdges ? { closedEdges: cfg.closedEdges } : {}),
+    });
+    cache.set(cacheKey, paths);
+  }
   if (paths.length === 0) return null;
   const candidateRoutes = paths.map((p) => Int32Array.from(p.path));
   const candidateCosts = paths.map((p) => p.cost);
@@ -180,6 +185,7 @@ export function planReroutes(
   }
   const sorted = [...vehicles].sort((a, b) => a.id - b.id);
   const evals: Evaluation[] = [];
+  const yenCache = new Map<string, ReturnType<typeof yenKShortest>>();
   let evaluated = 0;
   let eligible = 0;
 
@@ -192,7 +198,7 @@ export function planReroutes(
     if (v.route.length === 0) continue;
     if (!forced && nowS - v.lastSwitchS < cfg.cooldownS) continue;
     evaluated++;
-    const ev = planVehicle(g, edgeCost, v, nowS, seed, cycleIndex, cfg, turnPenalty, forced);
+    const ev = planVehicle(g, edgeCost, v, nowS, seed, cycleIndex, cfg, turnPenalty, forced, yenCache);
     if (ev) {
       evals.push(ev);
       eligible++;
