@@ -1,3 +1,17 @@
 export * from './engine/params.ts';
 export * from './engine/rng.ts';
 export * from './engine/hash.ts';
+export * from './engine/network.ts';
+export * from './engine/state.ts';
+export * from './engine/sim.ts';
+export * from './engine/invariants.ts';
+export * from './engine/snapshot.ts';
+export * from './demand/scenario.ts';
+export * from './demand/demand.ts';
+export * from './signals/webster.ts';
+export * from './signals/cluster.ts';
+export * from './signals/fixed-plan.ts';
+export * from './signals/system.ts';
+export * from './bench/perf.ts';
+export * from './host/sim-host.ts';
+export { makeGridNetwork, type GridOptions } from './testing/grid-network.ts';
