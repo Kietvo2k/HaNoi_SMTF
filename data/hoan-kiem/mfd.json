@@ -1,0 +1,16 @@
+{
+  "kc": 40,
+  "qMax": null,
+  "binWidth": 2,
+  "minPerBin": 10,
+  "smoothWindow": 3,
+  "method": "fallback: k_c = 0,5·rho_c (rho_c = 80 PCU/km/làn = DEFAULT_RHO_C của M3); benchmark quá tải ×5 (3 seed × 900 s, 90 mẫu) và ×20 (1 seed × 300 s) không cho ít nhất 5 ô hợp lệ/không thấy đỉnh MFD, nên thuật toán ước lượng trả INSUFFICIENT_DATA/NO_PEAK. Ghi trung thực, không chỉnh tham số cho đạt.",
+  "sourceSeeds": [
+    101,
+    102,
+    103
+  ],
+  "overloadMultiplier": 5,
+  "samples": 90,
+  "generatedBy": "packages/sim/scripts/bench-m5.ts calibrate (thất bại ⇒ điền tay theo phương án dự phòng ref mục 1.3)"
+}

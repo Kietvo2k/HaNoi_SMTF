@@ -1,6 +1,10 @@
 import { loadNetwork } from '@smtf/network';
 import type { SimEvent } from '@smtf/shared';
-import { createSimHost, loadTestScenario, parseScenario, type ScenarioEntry } from '@smtf/sim';
+import { createSimHost, loadTestScenario, parseScenario, type GatingRegionData, type MfdCalibration, type ScenarioEntry } from '@smtf/sim';
+import type { BannedTurnRule } from '@smtf/shared';
+import gatingRegionJson from '../../../../data/hoan-kiem/gating-region.json';
+import mfdJson from '../../../../data/hoan-kiem/mfd.json';
+import rulesJson from '../../../../data/hoan-kiem/rules.json';
 import networkJson from '../../../../data/hoan-kiem/network.json';
 import sangJson from '../../../../data/hoan-kiem/scenarios/sang-cao-diem.json';
 import toiJson from '../../../../data/hoan-kiem/scenarios/toi-cuoi-tuan.json';
@@ -15,11 +19,13 @@ const scope = self as unknown as WorkerScope;
 
 const network = loadNetwork(networkJson as unknown);
 const base = [sangJson, truaJson, toiJson].map((j) => parseScenario(j as unknown));
+const bannedTurns = (rulesJson as { bannedTurns?: BannedTurnRule[] }).bannedTurns ?? [];
 const scenarios: ScenarioEntry[] = [...base, loadTestScenario(base[0]!)]
-  .map((scenario) => ({ id: scenario.id, name: scenario.name, network, scenario }));
+  .map((scenario) => ({ id: scenario.id, name: scenario.name, network, scenario, bannedTurns }));
 
 const host = createSimHost({
   scenarios,
+  gating: { region: gatingRegionJson as unknown as GatingRegionData, calibration: mfdJson as unknown as MfdCalibration, enabled: true },
   post: (ev: SimEvent, transfer: ArrayBuffer[]) => scope.postMessage(ev, transfer),
   clock: {
     now: () => performance.now(),
