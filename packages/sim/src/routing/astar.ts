@@ -15,6 +15,7 @@ export interface AstarOptions {
   bannedFirstEdges?: ReadonlySet<number>;  // cấm cạnh đầu khi nguồn là nút (dùng cho Yen)
   heuristic?: (edge: number) => number;    // mặc định makeGeoHeuristic
   maxExpansions?: number;                  // mặc định 4 · số cạnh
+  trackExpanded?: boolean;                 // false: bỏ qua danh sách đã duyệt (Yen gọi nội bộ)
 }
 
 export interface AstarResult {
@@ -25,20 +26,34 @@ export interface AstarResult {
   reason?: 'unreachable' | 'budget';
 }
 
+// Bộ đệm heuristic chim bay theo (đồ thị, nút đích): mỗi cạnh chỉ tính haversine một lần.
+const geoCache = new WeakMap<RoutingGraph, Map<number, Float64Array>>();
+
 /** Heuristic chim bay từ đầu cuối cạnh tới nút đích chia vận tốc tối đa trên đồ thị. */
 export function makeGeoHeuristic(g: RoutingGraph, destNode: number): (edge: number) => number {
   if (!Number.isInteger(destNode) || destNode < 0 || destNode >= g.nodeCount) {
     throw new Error(`A*: nút đích không hợp lệ: ${destNode}`);
   }
-  const lonD = g.nodeLonLat[destNode * 2]!;
-  const latD = g.nodeLonLat[destNode * 2 + 1]!;
   const vMax = g.vMaxMps;
   if (!(vMax > 0)) throw new Error(`A*: vận tốc tối đa không hợp lệ: ${vMax}`);
-  return (edge: number): number => {
-    const node = g.edgeTo[edge]!;
-    const d = haversineM([g.nodeLonLat[node * 2]!, g.nodeLonLat[node * 2 + 1]!], [lonD, latD]);
-    return d / vMax;
-  };
+  let byDest = geoCache.get(g);
+  if (byDest === undefined) {
+    byDest = new Map();
+    geoCache.set(g, byDest);
+  }
+  let dist = byDest.get(destNode);
+  if (dist === undefined) {
+    const lonD = g.nodeLonLat[destNode * 2]!;
+    const latD = g.nodeLonLat[destNode * 2 + 1]!;
+    dist = new Float64Array(g.edgeCount);
+    for (let e = 0; e < g.edgeCount; e++) {
+      const node = g.edgeTo[e]!;
+      dist[e] = haversineM([g.nodeLonLat[node * 2]!, g.nodeLonLat[node * 2 + 1]!], [lonD, latD]) / vMax;
+    }
+    byDest.set(destNode, dist);
+  }
+  const table = dist;
+  return (edge: number): number => table[edge] ?? 0;
 }
 
 export function movementBetween(g: RoutingGraph, fromEdge: number, toEdge: number): number {
@@ -49,6 +64,16 @@ export function movementBetween(g: RoutingGraph, fromEdge: number, toEdge: numbe
 }
 
 const TURN_NAMES = ['straight', 'right', 'left', 'uturn'] as const;
+
+function turnPenalties(pen: TurnPenalties): [number, number, number, number] {
+  const out: number[] = [];
+  for (const name of TURN_NAMES) {
+    const p = pen[name];
+    if (!Number.isFinite(p) || p < 0) throw new Error(`A*: phạt rẽ ${name} không hợp lệ: ${p}`);
+    out.push(p);
+  }
+  return out as [number, number, number, number];
+}
 
 function turnPenaltyOf(pen: TurnPenalties, code: number): number {
   const name = TURN_NAMES[code];
@@ -76,52 +101,28 @@ const lessKey = (af: number, ah: number, av: number, bf: number, bh: number, bv:
   af < bf || (af === bf && (ah < bh || (ah === bh && av < bv)));
 
 function push(heap: Heap, f: number, h: number, v: number, g: number): void {
+  const n = heap.f.length;
   heap.f.push(f);
   heap.h.push(h);
   heap.v.push(v);
   heap.g.push(g);
-  let i = heap.f.length - 1;
+  let i = n;
   while (i > 0) {
     const p = (i - 1) >> 1;
-    if (!lessKey(heap.f[i]!, heap.h[i]!, heap.v[i]!, heap.f[p]!, heap.h[p]!, heap.v[p]!)) break;
-    swap(heap, i, p);
+    const pf = heap.f[p]!;
+    const ph = heap.h[p]!;
+    const pv = heap.v[p]!;
+    if (!lessKey(f, h, v, pf, ph, pv)) break;
+    heap.f[i] = pf;
+    heap.h[i] = ph;
+    heap.v[i] = pv;
+    heap.g[i] = heap.g[p]!;
     i = p;
   }
-}
-
-function swap(heap: Heap, i: number, j: number): void {
-  for (const a of [heap.f, heap.h, heap.v, heap.g]) {
-    const tmp = a[i]!;
-    a[i] = a[j]!;
-    a[j] = tmp;
-  }
-}
-
-function pop(heap: Heap): { f: number; h: number; v: number; g: number } | null {
-  if (heap.f.length === 0) return null;
-  const top = { f: heap.f[0]!, h: heap.h[0]!, v: heap.v[0]!, g: heap.g[0]! };
-  const lf = heap.f.pop()!;
-  const lh = heap.h.pop()!;
-  const lv = heap.v.pop()!;
-  const lg = heap.g.pop()!;
-  if (heap.f.length > 0) {
-    heap.f[0] = lf;
-    heap.h[0] = lh;
-    heap.v[0] = lv;
-    heap.g[0] = lg;
-    let i = 0;
-    for (;;) {
-      const l = 2 * i + 1;
-      const r = l + 1;
-      let m = i;
-      if (l < heap.f.length && lessKey(heap.f[l]!, heap.h[l]!, heap.v[l]!, heap.f[m]!, heap.h[m]!, heap.v[m]!)) m = l;
-      if (r < heap.f.length && lessKey(heap.f[r]!, heap.h[r]!, heap.v[r]!, heap.f[m]!, heap.h[m]!, heap.v[m]!)) m = r;
-      if (m === i) break;
-      swap(heap, i, m);
-      i = m;
-    }
-  }
-  return top;
+  heap.f[i] = f;
+  heap.h[i] = h;
+  heap.v[i] = v;
+  heap.g[i] = g;
 }
 
 export function astar(g: RoutingGraph, src: RouteSource, destNode: number, o: AstarOptions): AstarResult {
@@ -138,9 +139,10 @@ export function astar(g: RoutingGraph, src: RouteSource, destNode: number, o: As
   };
   const maxExpansions = o.maxExpansions ?? 4 * E;
   if (!Number.isInteger(maxExpansions) || maxExpansions < 1) throw new Error(`A*: maxExpansions không hợp lệ: ${maxExpansions}`);
-
+  const pens = turnPenalties(o.turnPenalty);
+  const trackExpanded = o.trackExpanded !== false;
   const result = (found: boolean, cost: number, path: number[], expanded: number[], reason?: 'unreachable' | 'budget'): AstarResult => ({
-    found, cost, path: Int32Array.from(path), expanded: Int32Array.from(expanded),
+    found, cost, path: Int32Array.from(path), expanded: trackExpanded ? Int32Array.from(expanded) : new Int32Array(0),
     ...(reason !== undefined ? { reason } : {}),
   });
 
@@ -151,17 +153,26 @@ export function astar(g: RoutingGraph, src: RouteSource, destNode: number, o: As
     if (!Number.isInteger(src.edge) || src.edge < 0 || src.edge >= E) throw new Error(`A*: cạnh nguồn không hợp lệ: ${src.edge}`);
   }
 
+  const edgeCost = o.edgeCost;
+  const closedEdges = o.closedEdges;
+  const bannedNodes = o.bannedNodes;
+  const bannedMoves = o.bannedMoves;
   const gScore = new Float64Array(E).fill(Infinity);
   const prevEdge = new Int32Array(E).fill(-1);
   const done = new Uint8Array(E);
   const expanded: number[] = [];
+  let expandedCount = 0;
   const heap: Heap = { f: [], h: [], v: [], g: [] };
+  const hf = heap.f;
+  const hh = heap.h;
+  const hv = heap.v;
+  const hg = heap.g;
 
   if (src.kind === 'node') {
     for (let k = g.nodeOutStart[src.node]!; k < g.nodeOutStart[src.node + 1]!; k++) {
       const e = g.nodeOutEdge[k]!;
-      if (o.closedEdges?.[e] || o.bannedFirstEdges?.has(e) || o.bannedNodes?.[g.edgeTo[e]!]) continue;
-      const tc = checkedCost(o.edgeCost, e);
+      if (closedEdges?.[e] || o.bannedFirstEdges?.has(e) || bannedNodes?.[g.edgeTo[e]!]) continue;
+      const tc = checkedCost(edgeCost, e);
       if (!Number.isFinite(tc)) continue;
       const h = hVal(e);
       gScore[e] = tc;
@@ -174,13 +185,48 @@ export function astar(g: RoutingGraph, src: RouteSource, destNode: number, o: As
     push(heap, h, h, e, 0);
   }
 
-  while (heap.f.length > 0) {
-    const top = pop(heap)!;
-    const v = top.v;
-    if (done[v] || top.g > gScore[v]!) continue;
+  while (hf.length > 0) {
+    const topV = hv[0]!;
+    const topG = hg[0]!;
+    const lastF = hf.pop()!;
+    const lastH = hh.pop()!;
+    const lastV = hv.pop()!;
+    const lastG = hg.pop()!;
+    const n = hf.length;
+    if (n > 0) {
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        if (l >= n) break;
+        const r = l + 1;
+        let m = l;
+        let mf = hf[l]!;
+        let mh = hh[l]!;
+        let mv = hv[l]!;
+        if (r < n && lessKey(hf[r]!, hh[r]!, hv[r]!, mf, mh, mv)) {
+          m = r;
+          mf = hf[r]!;
+          mh = hh[r]!;
+          mv = hv[r]!;
+        }
+        if (!lessKey(mf, mh, mv, lastF, lastH, lastV)) break;
+        hf[i] = mf;
+        hh[i] = mh;
+        hv[i] = mv;
+        hg[i] = hg[m]!;
+        i = m;
+      }
+      hf[i] = lastF;
+      hh[i] = lastH;
+      hv[i] = lastV;
+      hg[i] = lastG;
+    }
+    const v = topV;
+    if (done[v] || topG > gScore[v]!) continue;
     done[v] = 1;
-    expanded.push(v);
-    if (expanded.length > maxExpansions) return result(false, Infinity, [], expanded, 'budget');
+    expandedCount++;
+    if (trackExpanded) expanded.push(v);
+    if (expandedCount > maxExpansions) return result(false, Infinity, [], expanded, 'budget');
     if (g.edgeTo[v] === destNode) {
       const path: number[] = [];
       let e = v;
@@ -194,13 +240,16 @@ export function astar(g: RoutingGraph, src: RouteSource, destNode: number, o: As
     const gv = gScore[v]!;
     for (let k = g.succStart[v]!; k < g.succStart[v + 1]!; k++) {
       const to = g.succEdge[k]!;
-      if (done[to] || o.closedEdges?.[to] || o.bannedNodes?.[g.edgeTo[to]!]) continue;
-      if (o.bannedMoves?.has(v * E + to)) continue;
-      const tc = checkedCost(o.edgeCost, to);
+      if (done[to] || closedEdges?.[to] || bannedNodes?.[g.edgeTo[to]!]) continue;
+      if (bannedMoves?.has(v * E + to)) continue;
+      const tc = checkedCost(edgeCost, to);
       if (!Number.isFinite(tc)) continue;
-      const pen = turnPenaltyOf(o.turnPenalty, g.succTurn[k]!);
+      const code = g.succTurn[k]!;
+      const pen = pens[code];
+      if (pen === undefined) throw new Error(`A*: mã nhãn rẽ không hợp lệ: ${code}`);
       const c = gv + pen + tc;
-      const better = c < gScore[to]! || (c === gScore[to]! && !done[to] && prevEdge[to]! >= 0 && v < prevEdge[to]!);
+      const old = gScore[to]!;
+      const better = c < old || (c === old && !done[to] && prevEdge[to]! >= 0 && v < prevEdge[to]!);
       if (better) {
         gScore[to] = c;
         prevEdge[to] = v;

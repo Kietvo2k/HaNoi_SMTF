@@ -89,6 +89,8 @@ describe('createSim trên mạng Hồ Gươm, 3 kịch bản', () => {
   // M3: cập nhật hash vì định tuyến động (A*, BPR, Holt, Yen, logit, chống bầy đàn) thay đường tĩnh M2.
   const HK_HASH: Record<string, string> = { 'sang-cao-diem': 'af6b9e25', trua: '13826cf8', 'toi-cuoi-tuan': 'd3550af4' };
 
+  // M3: mỗi kịch bản chạy 2 lần 3.600 bước kèm kiểm bất biến từng bước; định tuyến A* + Yen mỗi 30 s
+  // làm test dài hơn 5 s mặc định của Vitest nên đặt hạn tường minh.
   it.each(files)('%s: 3.600 bước giữ bất biến; chạy lại cùng seed ra cùng hash', (_name, json) => {
     const scenario = parseScenario(json);
     const a = createSim({ network: hk, scenario, seed: 42 });
@@ -101,7 +103,7 @@ describe('createSim trên mạng Hồ Gươm, 3 kịch bản', () => {
     b.step(3600);
     expect(b.hash()).toBe(a.hash());
     expect(a.hash()).toBe(HK_HASH[_name]!);
-  });
+  }, 60_000);
 
   it('mọi chuyển động ở nút có đèn trên Hồ Gươm đều có nhóm pha', () => {
     const sim = createSim({ network: hk, scenario: parseScenario(sangJson), seed: 1 });

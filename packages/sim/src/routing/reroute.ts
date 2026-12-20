@@ -1,5 +1,6 @@
 import { createRng, rngNext } from '../engine/rng.ts';
 import { bprTime } from './bpr.ts';
+import { createExactHeuristic } from './exact-heuristic.ts';
 import type { RoutingGraph, TurnPenalties } from './graph.ts';
 import { logitPick, logitProbabilities } from './logit.ts';
 import { yenKShortest } from './yen.ts';
@@ -137,6 +138,7 @@ function shuffleDet(arr: Evaluation[], seed: number, cycleIndex: number): void {
 function planVehicle(
   g: RoutingGraph, edgeCost: Float64Array, v: GuidedVehicle, nowS: number, seed: number, cycleIndex: number,
   cfg: RerouteConfig, turnPenalty: TurnPenalties, forced: boolean, cache: Map<string, ReturnType<typeof yenKShortest>>,
+  exactFor: (destNode: number) => (edge: number) => number,
 ): Evaluation | null {
   const oldRoute = new Int32Array(v.route.length + 1);
   oldRoute[0] = v.edge;
@@ -145,13 +147,13 @@ function planVehicle(
   let paths = cache.get(cacheKey);
   if (paths === undefined) {
     paths = yenKShortest(g, { kind: 'edge', edge: v.edge }, v.destNode, cfg.k, {
-      edgeCost, turnPenalty,
+      edgeCost, turnPenalty, heuristic: exactFor(v.destNode),
       ...(cfg.closedEdges ? { closedEdges: cfg.closedEdges } : {}),
     });
     cache.set(cacheKey, paths);
   }
   if (paths.length === 0) return null;
-  const candidateRoutes = paths.map((p) => Int32Array.from(p.path));
+  const candidateRoutes = paths.map((p) => p.path);
   const candidateCosts = paths.map((p) => p.cost);
   const oldCost = routeCost(g, oldRoute, turnPenalty, (e) => edgeCost[e]!);
   if (!forced && !(oldCost > 0)) return null;
@@ -186,6 +188,7 @@ export function planReroutes(
   const sorted = [...vehicles].sort((a, b) => a.id - b.id);
   const evals: Evaluation[] = [];
   const yenCache = new Map<string, ReturnType<typeof yenKShortest>>();
+  const exactFor = createExactHeuristic(g, edgeCost, turnPenalty, cfg.closedEdges);
   let evaluated = 0;
   let eligible = 0;
 
@@ -198,7 +201,7 @@ export function planReroutes(
     if (v.route.length === 0) continue;
     if (!forced && nowS - v.lastSwitchS < cfg.cooldownS) continue;
     evaluated++;
-    const ev = planVehicle(g, edgeCost, v, nowS, seed, cycleIndex, cfg, turnPenalty, forced, yenCache);
+    const ev = planVehicle(g, edgeCost, v, nowS, seed, cycleIndex, cfg, turnPenalty, forced, yenCache, exactFor);
     if (ev) {
       evals.push(ev);
       eligible++;

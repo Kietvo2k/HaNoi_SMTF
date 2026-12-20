@@ -50,7 +50,8 @@ export function yenKShortest(
   const costOf = (path: ArrayLike<number>): number =>
     pathCost(g, path, { edgeCost: o.edgeCost, turnPenalty: o.turnPenalty }, includeFirst);
 
-  const first = astar(g, src, destNode, o);
+  const baseOpts: AstarOptions = { ...o, trackExpanded: false };
+  const first = astar(g, src, destNode, baseOpts);
   if (!first.found) return [];
   const firstPath = Array.from(first.path);
   const A: KPath[] = [{ path: Int32Array.from(firstPath), cost: costOf(firstPath) }];
@@ -65,7 +66,7 @@ export function yenKShortest(
     if (src.kind === 'node') {
       const bannedFirst = new Set<number>();
       for (const p of A) if (p.path.length > 0) bannedFirst.add(p.path[0]!);
-      const opts: AstarOptions = { ...o, bannedFirstEdges: mergeSets(o.bannedFirstEdges, bannedFirst) };
+      const opts: AstarOptions = { ...baseOpts, bannedFirstEdges: mergeSets(o.bannedFirstEdges, bannedFirst) };
       const r = astar(g, src, destNode, opts);
       if (r.found) {
         const cand = Array.from(r.path);
@@ -90,7 +91,7 @@ export function yenKShortest(
       const bannedNodesAdd = new Set<number>();
       for (const e of root) bannedNodesAdd.add(g.edgeFrom[e]!);
       const opts: AstarOptions = {
-        ...o,
+        ...baseOpts,
         bannedMoves: mergeSets(o.bannedMoves, bannedMoves),
         bannedNodes: mergeNodes(o.bannedNodes, bannedNodesAdd, g.nodeCount),
       };

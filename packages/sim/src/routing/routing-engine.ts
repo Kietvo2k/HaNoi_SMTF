@@ -6,6 +6,7 @@ import { createRng, rngNext } from '../engine/rng.ts';
 import type { SimState } from '../engine/state.ts';
 import { astar, makeGeoHeuristic, pathCost } from './astar.ts';
 import { fillEdgeCosts } from './bpr.ts';
+import { createExactHeuristic } from './exact-heuristic.ts';
 import { DEFAULT_TURN_PENALTIES, type RoutingGraph } from './graph.ts';
 import { createHolt, DEFAULT_HOLT_PARAMS, holtForecast, holtUpdate, resetHoltEdge, type HoltState } from './holt.ts';
 import { logitPick, logitProbabilities } from './logit.ts';
@@ -20,7 +21,6 @@ import { yenKShortest, type KPath } from './yen.ts';
 // đo mật độ mỗi chu kỳ 30 s → Holt dự báo → BPR → đổi đường (chống bầy đàn), ghi báo cáo hiển thị.
 export const ROUTING_CYCLE_STEPS = 60; // 30 s / dt 0,5 s
 const PCU_BY_CLS: readonly number[] = VEHICLE_CLASSES.map((c) => PCU[c]);
-
 export interface RoutingOptions {
   guidanceShare?: number;
   antiHerding?: boolean;
@@ -32,7 +32,6 @@ export interface RoutingOptions {
 // (Ref 7.5 để ngỏ việc OFF có bỏ cả trần hay không; ở đây giữ logit + trần, chỉ tắt cơ chế tải ảo.)
 const ENGINE_ON: AntiHerding = Object.freeze({ logit: true, shuffle: false, cap: true, virtualLoad: true });
 const ENGINE_OFF: AntiHerding = Object.freeze({ logit: true, shuffle: false, cap: true, virtualLoad: false });
-
 function mix32(a: number, b: number, c: number): number {
   let h = ((a >>> 0) ^ Math.imul(b | 0, 0x9e3779b1) ^ Math.imul(c | 0, 0x85ebca6b)) >>> 0;
   h ^= h >>> 16;
@@ -42,7 +41,6 @@ function mix32(a: number, b: number, c: number): number {
   h ^= h >>> 16;
   return h >>> 0;
 }
-
 const appScore = (seed: number, id: number): number => mix32(seed, id, 0x4852) / 4294967296;
 
 const sameRoute = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
@@ -65,6 +63,8 @@ export class RoutingEngine {
   private readonly forecast: Float64Array;
   private readonly onReport: ((r: RoutingReport) => void) | null;
   private readonly initCache = new Map<number, KPath[]>();
+  private initHeur: (destNode: number) => (edge: number) => number;
+  private closedCount = 0;
   private guidanceShare: number;
   private antiHerding: boolean;
   private flags: AntiHerding;
@@ -76,6 +76,7 @@ export class RoutingEngine {
     this.graph = g;
     this.routes = routes;
     this.closed = Uint8Array.from(closed);
+    for (let e = 0; e < this.closed.length; e++) if (this.closed[e]) this.closedCount++;
     this.seed = seed;
     const E = g.edgeCount;
     this.holt = createHolt(E);
@@ -84,6 +85,7 @@ export class RoutingEngine {
     this.edgeLoad = new Float64Array(E);
     this.forecast = new Float64Array(E);
     fillEdgeCosts(g, this.edgeLoad, this.edgeCost); // tải 0 → chi phí chạy tự do t₀
+    this.initHeur = createExactHeuristic(this.graph, this.edgeCost, DEFAULT_TURN_PENALTIES, this.closed);
     const share = opts.guidanceShare ?? 0.3;
     if (!(share >= 0 && share <= 1)) throw new Error(`Tỷ lệ xe có app phải trong 0..1, nhận ${share}`);
     this.guidanceShare = share;
@@ -115,6 +117,7 @@ export class RoutingEngine {
     if (paths === undefined) {
       paths = yenKShortest(this.graph, { kind: 'edge', edge }, dest, DEFAULT_REROUTE_CONFIG.k, {
         edgeCost: this.edgeCost, turnPenalty: DEFAULT_TURN_PENALTIES, closedEdges: this.closed,
+        heuristic: this.initHeur(dest),
       });
       this.initCache.set(cacheKey, paths);
     }
@@ -147,16 +150,20 @@ export class RoutingEngine {
     if (!Number.isInteger(edge) || edge < 0 || edge >= this.graph.edgeCount) {
       throw new Error(`Không có cạnh chỉ số ${edge}`);
     }
+    const before = this.closed[edge] === 1;
     this.closed[edge] = closed ? 1 : 0;
+    if (before !== closed) this.closedCount += closed ? 1 : -1;
     if (!closed) resetHoltEdge(this.holt, edge);
     this.initCache.clear();
+    this.initHeur = createExactHeuristic(this.graph, this.edgeCost, DEFAULT_TURN_PENALTIES, this.closed);
   }
 
   /** Gọi sau mỗi bước mô phỏng: cộng PCU theo cạnh; đủ 60 bước thì cập nhật dự báo và xét đổi đường. */
   afterStep(st: SimState): void {
     const s = st.store;
+    const accum = this.accum;
     for (let i = 0; i < s.cap; i++) {
-      if (s.alive[i]) this.accum[s.edge[i]!] = this.accum[s.edge[i]!]! + PCU_BY_CLS[s.cls[i]!]!;
+      if (s.alive[i]) accum[s.edge[i]!] = accum[s.edge[i]!]! + PCU_BY_CLS[s.cls[i]!]!;
     }
     this.cycleSteps++;
     if (st.steps % ROUTING_CYCLE_STEPS !== 0) return;
@@ -179,6 +186,7 @@ export class RoutingEngine {
     this.edgeLoad.set(this.forecast);
     fillEdgeCosts(g, this.edgeLoad, this.edgeCost);
     this.initCache.clear();
+    this.initHeur = createExactHeuristic(g, this.edgeCost, DEFAULT_TURN_PENALTIES, this.closed);
 
     const slotById = new Map<number, number>();
     const guided: GuidedVehicle[] = [];
@@ -191,10 +199,10 @@ export class RoutingEngine {
       const step = s.step[i]!;
       if (s.app[i] === 1) {
         guided.push({
-          id, pcu: PCU_BY_CLS[s.cls[i]!]!, edge: s.edge[i]!, route: route.edges.slice(step + 1),
+          id, pcu: PCU_BY_CLS[s.cls[i]!]!, edge: s.edge[i]!, route: route.edges.subarray(step + 1),
           destNode: s.dest[i]!, lastSwitchS: s.lastReroute[i]!,
         });
-      } else {
+      } else if (this.closedCount > 0) {
         const forced = this.forcedDetour(st, i, route, step, s.dest[i]!);
         if (forced) nonGuidedForced.push({ slot: i, entry: { d: forced, destNode: s.dest[i]! } });
       }
