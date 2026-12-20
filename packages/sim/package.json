@@ -1,0 +1,15 @@
+{
+  "name": "@smtf/sim",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "bench": "node scripts/bench-perf.ts"
+  },
+  "dependencies": {
+    "@smtf/network": "workspace:*",
+    "@smtf/shared": "workspace:*"
+  }
+}

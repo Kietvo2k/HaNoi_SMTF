@@ -78,6 +78,15 @@ importers:
 
   packages/shared: {}
 
+  packages/sim:
+    dependencies:
+      '@smtf/network':
+        specifier: workspace:*
+        version: link:../network
+      '@smtf/shared':
+        specifier: workspace:*
+        version: link:../shared
+
 packages:
 
   '@eslint-community/eslint-utils@4.10.1':
