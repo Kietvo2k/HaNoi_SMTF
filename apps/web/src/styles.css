@@ -108,3 +108,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .dot.quyet-dinh { background: #2563eb; }
 .dot.vi-pham { background: #dc2626; }
 .dot.cuu-thuong { background: #d97706; }
+
+/* M7: cảnh 3D */
+.map3d-status { position: absolute; top: 8px; left: 8px; z-index: 30; padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,0.92); border: 1px solid #cbd5e1; font-size: 12px; color: #1e293b; }
+.map3d-status.error { color: #b91c1c; border-color: #fca5a5; }

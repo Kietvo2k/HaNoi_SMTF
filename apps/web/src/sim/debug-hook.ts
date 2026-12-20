@@ -11,9 +11,20 @@ export interface SmtfMapDebug {
   edgePoint(edgeId: string): { x: number; y: number } | null;
   firstVehicle(): { x: number; y: number; id: number } | null;
 }
+/** Cửa kiểm thử M7 cho cảnh 3D: chỉ cài khi URL có ?debug. */
+export interface Smtf3dDebug {
+  layerActive: boolean;
+  firstVehiclesFrameAt: number | null;
+  frames: number;
+  fps: number;
+  vehicles: number;
+  byClass: [number, number, number];
+  pitch(): number;
+  resetFps(): void;
+}
 
 declare global {
-  interface Window { __smtfSim?: SmtfDebug; __smtfMap?: SmtfMapDebug }
+  interface Window { __smtfSim?: SmtfDebug; __smtfMap?: SmtfMapDebug; __smtf3d?: Smtf3dDebug }
 }
 
 export function installDebugHook(send: (cmd: SimCommand) => Promise<void>, crashWorker: () => void): () => void {

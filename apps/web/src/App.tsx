@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CompareView } from './compare/CompareView.tsx';
 import { basemap, network } from './data/hoan-kiem.ts';
 import { NetworkMap } from './map/NetworkMap.tsx';
+import { Scene3D } from './map3d/Scene3D.tsx';
 import { EmergencyPanel } from './sim/EmergencyPanel.tsx';
 import { GatingLayer } from './sim/GatingLayer.tsx';
 import { HeatLayer } from './sim/HeatLayer.tsx';
@@ -40,6 +41,7 @@ export function App() {
   const onSelectEdge = useCallback((e: EdgeProps) => setEdge(e), []);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [compare, setCompare] = useState(false);
+  const [mode3d, setMode3d] = useState(false);
   const [selectedCtrl, setSelectedCtrl] = useState<string | null>(null);
   const [selectedVehicle, setSelectedVehicle] = useState<SelectedVehicle | null>(null);
   const onSelectVehicle = useCallback((v: SelectedVehicle | null) => setSelectedVehicle(v), []);
@@ -126,6 +128,12 @@ export function App() {
             >
               So sánh
             </button>
+            <button
+              type="button" data-testid="toggle-3d" aria-pressed={mode3d}
+              onClick={() => { if (!mode3d) setCompare(false); setMode3d(!mode3d); }}
+            >
+              Chế độ 3D
+            </button>
           </div>
         </div>
         <TopBar send={sim.send} />
@@ -149,16 +157,20 @@ export function App() {
         <div className="body">
           <div className="map-wrap">
             <NetworkMap network={network} basemap={basemap} onSelectEdge={onSelectEdge} onMapReady={setMap} />
-            <HeatLayer map={map} frames={sim.frames} origin={origin} network={network} visible={showHeat} />
+            {!mode3d && <HeatLayer map={map} frames={sim.frames} origin={origin} network={network} visible={showHeat} />}
             <RoutingLayer map={map} origin={origin} network={network} />
-            {showVehicles && <VehicleLayer map={map} frames={sim.frames} origin={origin} />}
-            <SignalLayer map={map} nodes={network.nodes} signals={signals} selectedId={selectedCtrl} onSelect={setSelectedCtrl} />
+            {showVehicles && !mode3d && <VehicleLayer map={map} frames={sim.frames} origin={origin} />}
+            {!mode3d && <SignalLayer map={map} nodes={network.nodes} signals={signals} selectedId={selectedCtrl} onSelect={setSelectedCtrl} />}
             {showGating && <GatingLayer map={map} network={network} mfd={mfd} />}
             {showViolations && <ViolationLayer map={map} network={network} />}
             <MapOverlays map={map} network={network} highlightEdgeId={selectedVehicle?.edgeId ?? null} />
             <MapInteractions
               map={map} frames={sim.frames} origin={origin} network={network} send={sim.send}
               onSelectEdge={onSelectEdge} onSelectVehicle={onSelectVehicle}
+            />
+            <Scene3D
+              enabled={mode3d} map={map} network={network} basemap={basemap} frames={sim.frames}
+              signals={signals} showVehicles={showVehicles} showHeat={showHeat}
             />
           </div>
           <aside>
