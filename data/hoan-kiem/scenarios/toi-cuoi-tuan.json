@@ -1,0 +1,23 @@
+{
+  "id": "toi-cuoi-tuan",
+  "name": "Tối cuối tuần (phố đi bộ)",
+  "description": "19:00–22:00 thứ Sáu đến Chủ nhật; các phố quanh hồ đóng cho xe, xe phải đi vòng ngoài.",
+  "source": "Số giả định do nhóm dự án ước lượng, KHÔNG phải số đo. Căn cứ định tính: giờ cao điểm các trục nội đô Hà Nội thường vài nghìn xe/giờ mỗi trục, đa số là xe máy; tỉ lệ loại xe theo spec mục 4. Sẽ hiệu chỉnh bằng số đếm camera ở giai đoạn 4. Danh sách phố đóng lấy đúng data/hoan-kiem/rules.json (pedestrianWeekend).",
+  "mix": { "motorbike": 0.8, "car": 0.18, "bus": 0.02 },
+  "od": [
+    { "from": "nam", "to": "bac", "vehPerHour": 500 },
+    { "from": "nam", "to": "tay", "vehPerHour": 450 },
+    { "from": "nam", "to": "dong", "vehPerHour": 350 },
+    { "from": "dong", "to": "tay", "vehPerHour": 500 },
+    { "from": "dong", "to": "bac", "vehPerHour": 350 },
+    { "from": "dong", "to": "nam", "vehPerHour": 350 },
+    { "from": "tay", "to": "dong", "vehPerHour": 500 },
+    { "from": "tay", "to": "nam", "vehPerHour": 400 },
+    { "from": "tay", "to": "bac", "vehPerHour": 350 },
+    { "from": "bac", "to": "nam", "vehPerHour": 500 },
+    { "from": "bac", "to": "tay", "vehPerHour": 400 },
+    { "from": "bac", "to": "dong", "vehPerHour": 350 }
+  ],
+  "closedStreets": ["Phố Đinh Tiên Hoàng", "Phố Lê Thái Tổ", "Phố Hàng Khay"],
+  "warmStartVehicles": 200
+}
