@@ -1,6 +1,6 @@
 import type { RoutingReport } from '@smtf/shared';
 import { describe, expect, it } from 'vitest';
-import { GATES, parseScenario } from '../demand/scenario.ts';
+import { GATES, parseScenario, resolveGates } from '../demand/scenario.ts';
 import { conservation, findOverlaps, laneConsistency } from '../engine/invariants.ts';
 import { createSim, type SimOptions } from '../engine/sim.ts';
 import { makeGridNetwork } from '../testing/grid-network.ts';
@@ -69,6 +69,57 @@ describe('tích hợp dò đường vào engine', () => {
     // Cùng seed nên số tuyến tĩnh giống nhau; xe có app có thể thêm tuyến mới.
     expect(all.demand.routes.list.length).toBeGreaterThan(none.demand.routes.list.length);
     expect(none.state.store.app.every((x) => x === 0)).toBe(true);
+  });
+
+  it('closeEdge cô lập đích: xe dừng trước cạnh đóng, không đi vào cạnh đóng; báo cáo đếm noRoute', () => {
+    const tiny = makeGridNetwork({ cols: 1, rows: 1, blockM: 120, lanes: 1, speedKmh: 36, signals: true });
+    const gates = resolveGates(tiny);
+    const entryId = gates.entries.bac[0]!;
+    const exitId = gates.exits.tay[0]!;
+    const sc = parseScenario({
+      id: 'co-lap-dich', name: 'Cô lập đích', description: 'Một cửa vào, một cửa ra', source: 'giả định cho test',
+      mix: { motorbike: 0.75, car: 0.22, bus: 0.03 },
+      od: [{ from: 'bac', to: 'tay', vehPerHour: 3600 }],
+      closedStreets: [], warmStartVehicles: 0,
+    });
+    const reports: RoutingReport[] = [];
+    const sim = createSim({
+      network: tiny, scenario: sc, seed: 5, guidanceShare: 0.5, onRoutingReport: (r) => reports.push(r),
+    });
+    sim.setEdgeClosed(exitId, true);
+    sim.step(60);
+    expect(reports).toHaveLength(1);
+    const r = reports[0]!;
+    expect(r.noRoute).toBeGreaterThan(0);
+    expect(r.decisionsThisCycle).toBe(0);
+    const s = sim.state.store;
+    let active = 0;
+    for (let i = 0; i < s.cap; i++) {
+      if (!s.alive[i]) continue;
+      active++;
+      const eid = sim.net.edgeIds[s.edge[i]!]!;
+      expect(eid).toBe(entryId);
+      expect(eid).not.toBe(exitId);
+    }
+    expect(active).toBeGreaterThan(0);
+    expect(sim.counters().arrived).toBe(0);
+    expect(conservation(sim.state).ok).toBe(true);
+    expect(findOverlaps(sim.state)).toEqual([]);
+    expect(laneConsistency(sim.net, sim.state, sim.demand.routes)).toEqual([]);
+  });
+
+  it('tuyến động không còn xe dùng được thu hồi: số khoá động không vượt số xe đang chạy', () => {
+    const { sim } = boot(7, { guidanceShare: 1 });
+    sim.step(60 * 6);
+    const dynamicKeys = [...sim.demand.routes.byKey.keys()]
+      .filter((k) => k.startsWith('init:') || k.startsWith('rr:') || k.startsWith('fr:'));
+    expect(dynamicKeys.length).toBeGreaterThan(0);
+    expect(dynamicKeys.length).toBeLessThanOrEqual(sim.state.store.count);
+    // Các khoá động còn trong byKey phải trỏ tới chỉ số còn trong mảng tuyến.
+    for (const k of dynamicKeys) {
+      const id = sim.demand.routes.byKey.get(k)!;
+      expect(sim.demand.routes.list[id]).toBeDefined();
+    }
   });
 
   it('đóng cạnh: chu kỳ sau buộc xe đổi đường quanh cạnh đóng; mở lại thì bình thường', () => {

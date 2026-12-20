@@ -77,7 +77,7 @@ describe('hợp đồng lệnh', () => {
 describe('sự kiện định tuyến M3', () => {
   it('có đủ trường hiển thị: đếm né kẹt, tỉ lệ app, công tắc, ứng viên, A* đã duyệt, đường cũ/mới', () => {
     const report: RoutingReport = {
-      simTimeS: 30, avoided: 4, guidedActive: 120, guidanceShare: 0.3, antiHerding: true, cycle: 1,
+      simTimeS: 30, avoided: 4, noRoute: 0, guidedActive: 120, guidanceShare: 0.3, antiHerding: true, cycle: 1,
       decisionsThisCycle: 4,
       decision: {
         vehicleId: 17,

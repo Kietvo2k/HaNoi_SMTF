@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { loadNetwork } from '@smtf/network';
 import { loadTestScenario } from '../src/bench/perf.ts';
-import { runRoutingSuite } from '../src/bench/routing.ts';
+import { runRoutingSuite, type PairedComparison, type RoutingBenchMode } from '../src/bench/routing.ts';
 import { parseScenario, type Scenario } from '../src/demand/scenario.ts';
 
-// Dùng: pnpm --filter @smtf/sim bench:routing [--seed 10] [--giay 900] [--kich-ban sang-cao-diem]
+// Dùng: pnpm --filter @smtf/sim bench:routing [--seed 10] [--giay 900] [--kich-ban sang-cao-diem|thu-tai-3000]
 // Không chỉnh tham số mô phỏng cho có lợi: chỉ đổi công tắc chống bầy đàn trên cùng seed/kịch bản.
 const args = process.argv.slice(2);
 const arg = (name: string, def: string): string => {
@@ -28,27 +28,42 @@ const { results, summary } = runRoutingSuite(network, scenario, seeds, simSecond
 const wall = (performance.now() - t0) / 1000;
 
 const vi = (x: number, d = 2): string => x.toFixed(d).replace('.', ',');
-const ci = (lo: number, hi: number, d = 2): string => `[${vi(lo, d)}; ${vi(hi, d)}]`;
+const ci = (s: { ci95: [number, number] }, d = 2): string => `[${vi(s.ci95[0], d)}; ${vi(s.ci95[1], d)}]`;
+const MODES: readonly RoutingBenchMode[] = ['on', 'off', 'off-full', 'static'];
 console.log(`Kịch bản: ${scenario.name} · ${seedCount} seed × ${simSeconds} s mô phỏng · tỉ lệ app 30% · ${vi(wall, 1)} s chạy`);
-for (const mode of ['on', 'off', 'static'] as const) {
+for (const mode of MODES) {
   const m = summary.modes[mode];
+  const arr = summary.arrived[mode];
+  const act = summary.active[mode];
   const a = summary.avoided[mode];
   console.log(
-    `${mode.padEnd(6)} thời gian chuyến TB ${vi(m.mean)} s, KTC95 ${ci(m.ci95[0], m.ci95[1])}, ` +
-    `né kẹt TB ${vi(a.mean, 1)} (KTC95 ${ci(a.ci95[0], a.ci95[1], 1)})`,
+    `${mode.padEnd(8)} chuyến TB ${vi(m.mean)} s (KTC95 ${ci(m)}), ` +
+    `đến nơi TB ${vi(arr.mean, 1)} xe (KTC95 ${ci(arr, 1)}), đang chạy cuối TB ${vi(act.mean, 1)} xe, ` +
+    `né kẹt TB ${vi(a.mean, 1)} (KTC95 ${ci(a, 1)})`,
   );
 }
-const p = summary.onOff;
-console.log(
-  `Chênh lệch ON − OFF (ghép cặp theo seed): ${vi(p.diff.mean)} s, KTC95 ${ci(p.diff.ci95[0], p.diff.ci95[1])}; ` +
-  `ON nhanh hơn ở ${p.wins}/${p.seeds} seed`,
-);
-const bySeed = new Map<number, { on?: number; off?: number; static?: number }>();
+function printPair(label: string, p: PairedComparison): void {
+  console.log(
+    `${label} thời gian chuyến (ghép cặp theo seed): ${vi(p.diff.mean)} s, KTC95 ${ci(p.diff)}; ` +
+    `ON nhanh hơn ở ${p.wins}/${p.seeds} seed`,
+  );
+  console.log(
+    `${label} số xe đến nơi (ghép cặp theo seed): ${vi(p.arrived.diff.mean, 1)} xe, KTC95 ${ci(p.arrived.diff, 1)}; ` +
+    `ON nhiều hơn ở ${p.arrived.wins}/${p.seeds} seed`,
+  );
+}
+printPair('ON − OFF', summary.onOff);
+printPair('ON − OFF_FULL', summary.onOffFull);
+const bySeed = new Map<number, Partial<Record<RoutingBenchMode, { trip: number; arrived: number; active: number }>>>();
 for (const r of results) {
   const row = bySeed.get(r.seed) ?? {};
-  row[r.mode] = r.avgTripS;
+  row[r.mode] = { trip: r.avgTripS, arrived: r.arrived, active: r.active };
   bySeed.set(r.seed, row);
 }
 for (const [seed, row] of [...bySeed.entries()].sort((a, b) => a[0] - b[0])) {
-  console.log(`  seed ${String(seed).padStart(2)}: on=${vi(row.on ?? NaN)} off=${vi(row.off ?? NaN)} static=${vi(row.static ?? NaN)}`);
+  const parts = MODES.map((m) => {
+    const v = row[m];
+    return `${m}=${v ? `${vi(v.trip)}s/${v.arrived}đến/${v.active}chạy` : '—'}`;
+  });
+  console.log(`  seed ${String(seed).padStart(2)}: ${parts.join(' ')}`);
 }

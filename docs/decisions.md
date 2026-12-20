@@ -25,3 +25,10 @@ Một dòng một quyết định, kèm lý do.
 - 2026-12-21 M4: golden hash Hồ Gươm đổi chỉ vì offset làn sóng xanh (Sonnet xác minh: đặt offset 0 ra đúng hash cũ).
 - 2026-12-21 M4: ép pha tay qua vàng + đỏ toàn phần; thời hạn tay tính từ lúc nhóm ép bắt đầu xanh.
 - 2026-12-21 Điều phối: gộp M4 trước M3 (M4 xong trước); M3 gộp main vào nhánh nguyên mẫu rồi ghim lại golden hash kết hợp.
+- 2026-12-21 M3: worker soạn kế hoạch hết giờ sau khi xong nguyên mẫu; tài liệu kế hoạch viết hồi cứu (DeepSeek, chỉ đọc theo commit). Gộp thẳng nhánh nguyên mẫu sau Sonnet soát (PASS) + gộp main (M4) + một vòng sửa + `pnpm check` (CI=1).
+- 2026-12-21 M3: công tắc chống bầy đàn chỉ bật/tắt tải ảo; logit, trần 10%, shuffle luôn bật theo spec 5.1; benchmark báo thêm `off-full` (tắt cả 4 cờ).
+- 2026-12-21 M3: tiêu chí "bật chống bầy đàn giảm thời gian chuyến so với tắt" đạt YẾU: sáng cao điểm ON−OFF −0,34 s KTC95 [−0,65; −0,03] (9/10 seed); ON−OFF_FULL −0,25 s [−1,02; 0,51] (không có ý nghĩa); thử tải 3.000 xe không khác biệt. Kịch bản thử tải được chọn sau khi thấy kết quả ở vòng đầu (ghi trung thực). Không chỉnh tham số; ghi vào báo cáo đêm.
+- 2026-12-21 M3: A*/Yen dùng heuristic chính xác (Dijkstra ngược theo đích, dựng lại mỗi chu kỳ); có test thuộc tính riêng so Dijkstra tham chiếu và vét cạn (DAG). Yen theo nút có thể trả ít đường hơn vét cạn theo cạnh trên đồ thị có chu trình — test khẳng định bất biến trội.
+- 2026-12-21 M3: thêm lệnh `closeEdge`/`openEdge` ngoài spec để demo đổi đường; xe dừng trước cạnh đóng khi không còn đường (`noRoute` trong báo cáo định tuyến).
+- 2026-12-21 M3: test Hồ Gươm 3.600 bước đặt hạn 45 s (≈ 3× số đo 14,1 s); test logit dùng dung sai theo độ lớn `8·EPS·max(1,θ)·S` kèm phản ví dụ hồi quy.
+- 2026-12-21 M5: bắt đầu soạn nguyên mẫu M5 từ commit 8c475cb (M3+M4 trước vòng sửa M3) để tiết kiệm thời gian; sẽ gộp main trước khi vào.
