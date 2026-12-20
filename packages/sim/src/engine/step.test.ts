@@ -4,7 +4,7 @@ import { addRoute, createRouteTable, extractRoute, routeTree } from '../routing/
 import { makeGridNetwork } from '../testing/grid-network.ts';
 import { conservation, findOverlaps, laneConsistency } from './invariants.ts';
 import { compileNetwork, type SimNetwork } from './network.ts';
-import { CLASS_PARAMS, CLS_BUS, CLS_CAR, CLS_MOTORBIKE, LIGHT_GREEN, LIGHT_RED, STOP_EPS_M } from './params.ts';
+import { CLASS_PARAMS, CLS_BUS, CLS_CAR, CLS_MOTORBIKE, LIGHT_GREEN, LIGHT_RED, LIGHT_YELLOW, STOP_EPS_M } from './params.ts';
 import { placeVehicle } from './spawner.ts';
 import { createState, type SimState } from './state.ts';
 import { stepSim } from './step.ts';
@@ -62,6 +62,31 @@ describe('stepSim', () => {
       expect(st.store.pos[i]).toBeLessThanOrEqual(sn.edgeLength[entry]! - STOP_EPS_M + 1e-9);
     }
     expect(st.store.speed[i]).toBeLessThan(0.01);
+  });
+
+  it('đèn vàng: xe còn xa vạch hơn v²/(2b) thì dừng trước vạch', () => {
+    const { sn, routes, st, put, entry } = setup(1);
+    const i = put(CLS_CAR, 0, 50, { speed: 10 }); // cách vạch 50 m > 10²/(2×2) = 25 m
+    const yellow = new Uint8Array(sn.movementIds.length).fill(LIGHT_YELLOW);
+    for (let k = 0; k < 200; k++) {
+      stepSim(sn, st, routes, yellow);
+      expect(st.store.edge[i]).toBe(entry);
+      expect(st.store.pos[i]).toBeLessThanOrEqual(sn.edgeLength[entry]! - STOP_EPS_M + 1e-9);
+    }
+    expect(st.store.speed[i]).toBeLessThan(0.01);
+  });
+
+  it('đèn vàng: xe còn gần vạch hơn v²/(2b) thì đi qua nút', () => {
+    const { sn, routes, st, put, entry, route } = setup(1);
+    const i = put(CLS_CAR, 0, 85, { speed: 10 }); // cách vạch 15 m < 10²/(2×2) = 25 m
+    const yellow = new Uint8Array(sn.movementIds.length).fill(LIGHT_YELLOW);
+    let passed = false;
+    for (let k = 0; k < 20 && !passed; k++) {
+      stepSim(sn, st, routes, yellow);
+      passed = st.store.edge[i] !== entry;
+    }
+    expect(passed).toBe(true);
+    expect(st.store.edge[i]).toBe(routes.list[route]!.edges[1]);
   });
 
   it('hàng đợi 12 ô tô trước đèn đỏ: không xuyên nhau, mỗi xe chiếm ≈ dài xe + s0', () => {
