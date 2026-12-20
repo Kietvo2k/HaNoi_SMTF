@@ -1,13 +1,18 @@
-html, body, #root { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
+html, body, #root { height: 100%; margin: 0; font-family: system-ui, sans-serif; color: #0f172a; background: #fff; }
 .app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
 .app header { padding: 8px 16px; border-bottom: 1px solid #ddd; }
 .app h1 { font-size: 18px; margin: 0; }
+.workspace { display: grid; grid-template-rows: 1fr auto; min-height: 0; }
 .body { display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
 .map { width: 100%; height: 100%; }
 aside { padding: 12px 16px; border-left: 1px solid #ddd; overflow: auto; }
 dl { display: grid; grid-template-columns: auto auto; gap: 4px 12px; }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) { .body { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } aside { border-left: 0; } }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
 .map-wrap { position: relative; min-height: 0; }
 .vehicle-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .routing-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -49,10 +54,10 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .tabbar button { padding: 4px 8px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 4px; cursor: pointer; }
 .tabbar button[aria-selected=true] { font-weight: 700; background: #e0f2fe; border-color: #0284c7; }
 .decision-list { padding-left: 1.4em; margin: 6px 0; font-size: 12px; line-height: 1.4; }
-.decision-list .time { color: #64748b; font-variant-numeric: tabular-nums; }
+.decision-list .time { color: #475569; font-variant-numeric: tabular-nums; }
 .violation-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .violation-table th, .violation-table td { border-bottom: 1px solid #e2e8f0; padding: 2px 4px; text-align: left; }
-.hint { font-size: 11px; color: #64748b; margin: 4px 0; }
+.hint { font-size: 11px; color: #475569; margin: 4px 0; }
 .gating-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .gating-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gating-badge { position: absolute; transform: translate(-50%, -50%); width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; background: rgba(255,255,255,0.85); border: 1px solid #64748b; color: #334155; }
@@ -72,3 +77,18 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .edge-menu-title { margin-bottom: 4px; font-weight: 600; color: #0f172a; }
 .edge-menu button, .vehicle-panel button { padding: 3px 8px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 4px; cursor: pointer; }
 .vehicle-panel { margin-top: 10px; padding-top: 8px; border-top: 1px solid #e2e8f0; }
+
+/* M6: dòng thời gian dưới bản đồ */
+.timeline { padding: 6px 12px 8px; border-top: 1px solid #cbd5e1; background: #f8fafc; font-size: 12px; color: #1e293b; }
+.timeline-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.timeline-head [data-testid="timeline-time"] { font-weight: 700; font-variant-numeric: tabular-nums; }
+.timeline-track { position: relative; height: 12px; margin: 4px 0; border-radius: 6px; background: #e2e8f0; overflow: hidden; }
+.timeline-mark { position: absolute; top: 2px; width: 3px; height: 8px; border-radius: 2px; transform: translateX(-50%); opacity: 0.9; }
+.timeline-mark.quyet-dinh { background: #2563eb; }
+.timeline-mark.vi-pham { background: #dc2626; }
+.timeline-mark.cuu-thuong { background: #d97706; }
+.timeline-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: #334155; }
+.timeline-legend .dot { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; }
+.dot.quyet-dinh { background: #2563eb; }
+.dot.vi-pham { background: #dc2626; }
+.dot.cuu-thuong { background: #d97706; }

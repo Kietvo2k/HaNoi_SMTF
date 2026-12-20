@@ -1,3 +1,4 @@
+import { fmtVi } from '@smtf/sim';
 import type { SignalView } from '@smtf/shared';
 import { greenBands, wavePlans, waveWindowS } from './green-wave-chart.ts';
 
@@ -39,7 +40,7 @@ export function GreenWaveChart({ signals, simTimeS }: Props) {
           return (
             <g key={f}>
               <line x1={PAD_L} x2={W - PAD_R} y1={yOf(t)} y2={yOf(t)} stroke="#e2e8f0" />
-              <text x={PAD_L - 4} y={yOf(t) + 3} textAnchor="end" fontSize={9} fill="#475569">{Math.round(t)}s</text>
+              <text x={PAD_L - 4} y={yOf(t) + 3} textAnchor="end" fontSize={9} fill="#475569">{fmtVi(Math.round(t), 0)}s</text>
             </g>
           );
         })}
@@ -54,13 +55,13 @@ export function GreenWaveChart({ signals, simTimeS }: Props) {
               />
             ))}
             <text x={xOf(p.distanceM)} y={H - PAD_B + 13} textAnchor="middle" fontSize={9} fill="#334155">{p.id}</text>
-            <text x={xOf(p.distanceM)} y={H - PAD_B + 24} textAnchor="middle" fontSize={8} fill="#64748b">{Math.round(p.distanceM)} m</text>
+            <text x={xOf(p.distanceM)} y={H - PAD_B + 24} textAnchor="middle" fontSize={8} fill="#475569">{fmtVi(Math.round(p.distanceM), 0)} m</text>
           </g>
         ))}
         <line x1={PAD_L} x2={W - PAD_R} y1={yOf(tMarker)} y2={yOf(tMarker)} stroke="#2563eb" strokeWidth={1.5} strokeDasharray="4 2" />
-        <text x={W - PAD_R} y={yOf(tMarker) - 3} textAnchor="end" fontSize={9} fill="#2563eb">t = {simTimeS.toFixed(0)} s</text>
+        <text x={W - PAD_R} y={yOf(tMarker) - 3} textAnchor="end" fontSize={9} fill="#1d4ed8">t = {fmtVi(simTimeS, 0)} s</text>
       </svg>
-      <p className="hint">Vận tốc mục tiêu {targetKmh} km/h · quãng đường dọc trục (m) · cửa sổ {Math.round(winS)} s</p>
+      <p className="hint">Vận tốc mục tiêu {fmtVi(targetKmh, 0)} km/h · quãng đường dọc trục (m) · cửa sổ {fmtVi(Math.round(winS), 0)} s</p>
     </section>
   );
 }

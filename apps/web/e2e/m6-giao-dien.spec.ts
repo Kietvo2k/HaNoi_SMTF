@@ -17,6 +17,19 @@ test('M6 giao diện: lớp hiển thị mặc định, nhiệt kẹt, chuột p
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
 
+  // Tab mặc định là KPI; điều hướng bàn phím mũi tên/Home/End giữa 5 tab.
+  await expect(page.getByTestId('tab-kpi')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('panel-kpi')).toBeVisible();
+  await expect(page.getByTestId('timeline')).toBeVisible();
+  await page.getByTestId('tab-kpi').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('tab-mfd')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('tab-mfd')).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(page.getByTestId('tab-layers')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
+  await expect(page.getByTestId('tab-kpi')).toHaveAttribute('aria-selected', 'true');
+
   // Tab Lớp hiển thị: mặc định chỉ bật xe, nhiệt kẹt, vi phạm (spec mục 6).
   await page.getByTestId('tab-layers').click();
   await expect(page.getByTestId('layer-vehicles')).toBeChecked();

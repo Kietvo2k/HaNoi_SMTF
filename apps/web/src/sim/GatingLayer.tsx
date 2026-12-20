@@ -1,3 +1,4 @@
+import { fmtVi } from '@smtf/sim';
 import type { MfdView, NetworkData } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useMemo, useState } from 'react';
@@ -96,7 +97,7 @@ export function GatingLayer({ map, network, mfd }: Props) {
             data-testid={`gating-badge-${node.id}`}
             data-active={String(active)}
             style={{ left: p.x, top: p.y }}
-            title={active ? `Cửa ngõ ${node.id} đang gating: xanh vào ${green?.toFixed(1)} s` : `Cửa ngõ ${node.id}`}
+            title={active ? `Cửa ngõ ${node.id} đang gating: xanh vào ${fmtVi(green ?? 0, 1)} s` : `Cửa ngõ ${node.id}`}
           >
             {active ? '⇄' : '○'}
           </div>

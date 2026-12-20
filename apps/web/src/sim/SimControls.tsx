@@ -1,9 +1,9 @@
 import type { SimCommand } from '@smtf/shared';
 import { useState } from 'react';
+import { mmss } from './format.ts';
 import { simStore, useSimStore } from './store.ts';
 
 const vi = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
-const mmss = (s: number): string => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const SPEEDS = [1, 5, 10] as const;
 
 type Props = { send: (cmd: SimCommand) => Promise<void>; restart: () => void };

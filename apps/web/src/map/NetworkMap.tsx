@@ -60,5 +60,5 @@ export function NetworkMap({ network, basemap, onSelectEdge, onMapReady }: Props
     };
   }, [network, basemap, onSelectEdge, onMapReady]);
 
-  return <div ref={container} className="map" data-map-ready={ready ? 'true' : 'false'} />;
+  return <div ref={container} className="map" data-map-ready={ready ? 'true' : 'false'} role="region" aria-label="Bản đồ mạng đường khu Hồ Gươm" />;
 }

@@ -22,6 +22,7 @@ import type { SelectedVehicle } from './sim/vehicle-pick.ts';
 import { SignalLayer } from './sim/SignalLayer.tsx';
 import { SignalPanel } from './sim/SignalPanel.tsx';
 import { SimControls } from './sim/SimControls.tsx';
+import { Timeline } from './sim/Timeline.tsx';
 import { useSimStore } from './sim/store.ts';
 import { useSim } from './sim/useSim.ts';
 import { VehicleLayer } from './sim/VehicleLayer.tsx';
@@ -69,6 +70,7 @@ export function App() {
           <CompareView network={network} basemap={basemap} />
         </div>
       ) : (
+        <div className="workspace">
         <div className="body">
           <div className="map-wrap">
             <NetworkMap network={network} basemap={basemap} onSelectEdge={onSelectEdge} onMapReady={setMap} />
@@ -122,6 +124,8 @@ export function App() {
             ) : <p>Bấm vào một đoạn đường để xem chi tiết; chuột phải để chặn hoặc mở đường.</p>}
             <p>Xe máy = {vi.format(PCU.motorbike)} PCU</p>
           </aside>
+        </div>
+        <Timeline />
         </div>
       )}
     </div>
