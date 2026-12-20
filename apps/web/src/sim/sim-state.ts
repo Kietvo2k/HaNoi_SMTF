@@ -29,6 +29,7 @@ export function reduceSimEvent(s: SimUiState, ev: SimEvent): SimUiState {
       return { ...s, lastError: { code: ev.code, message: ev.message } };
     case 'ack':
     case 'snapshot':
+    case 'routing':
       return s;
   }
 }

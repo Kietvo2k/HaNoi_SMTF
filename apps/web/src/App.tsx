@@ -5,6 +5,8 @@ import { basemap, network } from './data/hoan-kiem.ts';
 import { NetworkMap } from './map/NetworkMap.tsx';
 import { networkStats, type EdgeProps } from './map/network-geojson.ts';
 import { installDebugHook } from './sim/debug-hook.ts';
+import { RoutingControls } from './sim/RoutingControls.tsx';
+import { RoutingLayer } from './sim/RoutingLayer.tsx';
 import { SimControls } from './sim/SimControls.tsx';
 import { useSimStore } from './sim/store.ts';
 import { useSim } from './sim/useSim.ts';
@@ -26,11 +28,13 @@ export function App() {
       <div className="body">
         <div className="map-wrap">
           <NetworkMap network={network} basemap={basemap} onSelectEdge={onSelectEdge} onMapReady={setMap} />
+          <RoutingLayer map={map} origin={origin} network={network} />
           <VehicleLayer map={map} frames={sim.frames} origin={origin} />
         </div>
         <aside>
           <h2>Mô phỏng</h2>
           <SimControls send={sim.send} restart={sim.restart} />
+          <RoutingControls send={sim.send} />
           <h2>Mạng đường khu Hồ Gươm</h2>
           <dl>
             <dt>Nút giao</dt><dd data-testid="stat-nodes">{vi.format(stats.interiorNodes)}</dd>
