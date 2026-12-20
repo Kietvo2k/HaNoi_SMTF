@@ -54,7 +54,7 @@ describe('buildRoutingGraph', () => {
   });
 
   it('dựng được trên mạng Hồ Gươm thật (793 cạnh, 1.145 chuyển động)', () => {
-    const g = buildRoutingGraph(networkJson as unknown);
+    const g = buildRoutingGraph(networkJson as unknown as NetworkData);
     expect(g.edgeCount).toBe(793);
     expect(g.nodeCount).toBe(459);
     let total = 0;

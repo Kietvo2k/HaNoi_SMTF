@@ -29,7 +29,9 @@ export const DEFAULT_RHO_C = 0.08; // PCU/(m·làn)
 const TURN_CODE: Readonly<Record<Turn, number>> = Object.freeze({ straight: 0, right: 1, left: 2, uturn: 3 });
 const TURNS: readonly Turn[] = Object.freeze(['straight', 'right', 'left', 'uturn']);
 
-const fail = (msg: string): never => { throw new Error(`Đồ thị dò đường: ${msg}`); };
+function fail(msg: string): never {
+  throw new Error(`Đồ thị dò đường: ${msg}`);
+}
 
 export function turnPenaltiesOf(partial?: Partial<Record<Turn, number>>): TurnPenalties {
   const out: Record<Turn, number> = { ...DEFAULT_TURN_PENALTIES };
@@ -105,8 +107,8 @@ export function buildRoutingGraph(net: NetworkData, opts: { rhoC?: number } = {}
     if (a === undefined || b === undefined) fail(`chuyển động ${m.id} trỏ tới cạnh không có`);
     const code = TURN_CODE[m.turn];
     if (code === undefined) fail(`chuyển động ${m.id} có nhãn rẽ lạ: ${String(m.turn)}`);
-    resolved.push({ from: a, to: b, turn: code, move: k });
-    counts[a]!++;
+    resolved.push({ from: a!, to: b!, turn: code!, move: k });
+    counts[a!] = counts[a!]! + 1;
   });
   for (let e = 0; e < edgeCount; e++) succStart[e + 1] = succStart[e]! + counts[e]!;
   const cursor = succStart.slice(0, edgeCount);
