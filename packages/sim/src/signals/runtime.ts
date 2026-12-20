@@ -1,25 +1,24 @@
 import type { SignalControllerView, SignalGroupView, SignalMode, SignalView } from '@smtf/shared';
 import type { SimNetwork } from '../engine/network.ts';
-import { ALL_RED_S, DT, LIGHT_GREEN, LIGHT_RED, LIGHT_YELLOW, YELLOW_S } from '../engine/params.ts';
+import { DT, LIGHT_GREEN, LIGHT_RED, LIGHT_YELLOW } from '../engine/params.ts';
 import type { SimState } from '../engine/state.ts';
 import type { RouteTable } from '../routing/static-route.ts';
 import { createSignalCounts, detectVehicles } from './detect.ts';
-import { groupStateAt, type FixedPlan } from './fixed-plan.ts';
-import { choosePressureGroup, groupPressure } from './pressure.ts';
+import { groupStateAt } from './fixed-plan.ts';
 import {
-  ACTUATED_GAP_S, ACTUATED_MAX_GREEN_S, ACTUATED_MIN_GREEN_S, MAX_PRESSURE_MIN_GREEN_S, PRESSURE_SMOOTHING,
-} from './signal-params.ts';
+  groupLights, manualLights, manualRemainingS, startManual, stepHandoff, stepManual,
+  type CurrentDisplay, type HandoffState, type ManualState,
+} from './manual.ts';
+import { planPhaseAt, stepActuated, stepMaxPressure, type MachineState, type StepContext } from './machine.ts';
+import { groupPressure } from './pressure.ts';
+import { ACTUATED_MIN_GREEN_S, MAX_PRESSURE_MIN_GREEN_S, PRESSURE_SMOOTHING } from './signal-params.ts';
 import type { SignalSystem } from './system.ts';
 
 // Điều khiển đèn theo 3 chế độ (spec mục 5.2): cố định Webster có offset làn sóng xanh, cảm ứng (khe 3 s, trần 60 s),
 // max-pressure (áp lực pha, xanh tối thiểu 7 s, trần chờ 90 s), kèm ghi đè pha tay có thời hạn.
-type Phase = 'green' | 'yellow' | 'all-red';
-
-interface CtrlState {
-  activeGroup: number; phase: Phase; phaseT: number; // phaseT = thời gian đã ở pha hiện tại (s)
-  nextGroup: number; lastDetectT: number;           // lastDetectT = phaseT lúc phát hiện xe gần nhất (cảm ứng)
-  waitS: Float64Array; maxWaitS: number; pressures: Float64Array;
-  manualGroup: number; manualEndS: number;          // manualGroup = -1 nếu không có điều khiển tay
+interface CtrlState extends MachineState {
+  maxWaitS: number;
+  manual: ManualState | null; handoff: HandoffState | null; // ép pha tay có thời hạn; chuyển an toàn khi hết hạn
 }
 
 export interface SignalRuntime {
@@ -32,29 +31,6 @@ export interface SignalRuntime {
   maxGroupWaitS(): number;
 }
 
-function groupLights(n: number, active: number, phase: 'green' | 'yellow' | 'red'): number[] {
-  const out = new Array<number>(n).fill(LIGHT_RED);
-  out[active] = phase === 'green' ? LIGHT_GREEN : phase === 'yellow' ? LIGHT_YELLOW : LIGHT_RED;
-  return out;
-}
-
-// Vị trí pha trong chu kỳ kế hoạch có offset tại thời điểm tS (dùng để khởi động đèn cảm ứng theo làn sóng xanh).
-function planPhaseAt(plan: FixedPlan, tS: number): { group: number; phase: Phase; phaseT: number } {
-  const n = plan.greensS.length;
-  if (n <= 1) return { group: 0, phase: 'green', phaseT: 0 };
-  let tc = (((tS + plan.offsetS) % plan.cycleS) + plan.cycleS) % plan.cycleS;
-  for (let g = 0; g < n; g++) {
-    const green = plan.greensS[g]!;
-    if (tc < green - 1e-9) return { group: g, phase: 'green', phaseT: tc };
-    tc -= green;
-    if (tc < plan.yellowS - 1e-9) return { group: g, phase: 'yellow', phaseT: tc };
-    tc -= plan.yellowS;
-    if (tc < plan.allRedS - 1e-9) return { group: g, phase: 'all-red', phaseT: tc };
-    tc -= plan.allRedS;
-  }
-  return { group: 0, phase: 'green', phaseT: 0 };
-}
-
 export function createSignalRuntime(
   sn: SimNetwork, routes: RouteTable, system: SignalSystem, initialMode: SignalMode = 'fixed',
 ): SignalRuntime {
@@ -64,7 +40,7 @@ export function createSignalRuntime(
   const states: CtrlState[] = ctrls.map((c) => ({
     activeGroup: 0, phase: 'green', phaseT: 0, nextGroup: c.groups.length > 1 ? 1 : 0,
     lastDetectT: -Infinity, waitS: new Float64Array(c.groups.length), maxWaitS: 0,
-    pressures: new Float64Array(c.groups.length), manualGroup: -1, manualEndS: 0,
+    pressures: new Float64Array(c.groups.length), manual: null, handoff: null,
   }));
   const groupMoves: number[][][] = ctrls.map((c) => c.groups.map(() => []));
   for (let m = 0; m < system.moveCtrl.length; m++) {
@@ -103,67 +79,30 @@ export function createSignalRuntime(
     cs.phaseT = snap.phaseT;
     cs.nextGroup = (snap.group + 1) % n;
   };
-  const stepActuated = (ci: number, cs: CtrlState, n: number): number[] => {
-    if (cs.phase === 'green') {
-      if (anyNearLine(ci, cs.activeGroup)) cs.lastDetectT = cs.phaseT;
-      const canEnd = cs.phaseT + 1e-9 >= ACTUATED_MAX_GREEN_S ||
-        (cs.phaseT + 1e-9 >= ACTUATED_MIN_GREEN_S && cs.phaseT - cs.lastDetectT + 1e-9 >= ACTUATED_GAP_S);
-      if (canEnd) {
-        cs.phase = 'yellow';
-        cs.phaseT = 0;
-        return groupLights(n, cs.activeGroup, 'yellow');
-      }
-      return groupLights(n, cs.activeGroup, 'green');
-    }
-    if (cs.phase === 'yellow') {
-      if (cs.phaseT + 1e-9 >= YELLOW_S) {
-        cs.phase = 'all-red';
-        cs.phaseT = 0;
-        return groupLights(n, cs.activeGroup, 'red');
-      }
-      return groupLights(n, cs.activeGroup, 'yellow');
-    }
-    if (cs.phaseT + 1e-9 >= ALL_RED_S) {
-      cs.activeGroup = chooseNextGroup(ci, cs.activeGroup);
-      cs.phase = 'green';
-      cs.phaseT = 0;
-      cs.lastDetectT = -Infinity;
-      return groupLights(n, cs.activeGroup, 'green');
-    }
-    return groupLights(n, cs.activeGroup, 'red');
-  };
-  const stepMaxPressure = (ci: number, cs: CtrlState, n: number): number[] => {
-    if (cs.phase === 'green') {
-      const target = choosePressureGroup({
-        activeGroup: cs.activeGroup, greenElapsedS: cs.phaseT, pressures: cs.pressures, groupWaitsS: cs.waitS,
-        groupDemands: demands[ci]!,
-      });
-      if (target !== null) {
-        cs.phase = 'yellow';
-        cs.phaseT = 0;
-        cs.nextGroup = target;
-        return groupLights(n, cs.activeGroup, 'yellow');
-      }
-      return groupLights(n, cs.activeGroup, 'green');
-    }
-    if (cs.phase === 'yellow') {
-      if (cs.phaseT + 1e-9 >= YELLOW_S) {
-        cs.phase = 'all-red';
-        cs.phaseT = 0;
-        return groupLights(n, cs.activeGroup, 'red');
-      }
-      return groupLights(n, cs.activeGroup, 'yellow');
-    }
-    if (cs.phaseT + 1e-9 >= ALL_RED_S) {
-      cs.activeGroup = cs.nextGroup;
-      cs.phase = 'green';
-      cs.phaseT = 0;
-      return groupLights(n, cs.activeGroup, 'green');
-    }
-    return groupLights(n, cs.activeGroup, 'red');
-  };
+  const stepCtx: StepContext[] = ctrls.map((_, ci) => ({
+    anyNearLine: (group) => anyNearLine(ci, group),
+    chooseNextGroup: (from) => chooseNextGroup(ci, from),
+    demands: demands[ci]!,
+  }));
 
   if (mode === 'actuated') states.forEach((_, ci) => initMachine(ci, 0, true));
+
+  const currentDisplay = (ci: number, cs: CtrlState, t: number, n: number): CurrentDisplay => {
+    if (n === 1) return { greenGroup: 0, yellowGroup: -1 };
+    if (mode === 'fixed') {
+      let greenGroup = -1;
+      let yellowGroup = -1;
+      for (let g = 0; g < n; g++) {
+        const state = groupStateAt(plans[ci]!, g, t);
+        if (state === LIGHT_GREEN) greenGroup = g;
+        else if (state === LIGHT_YELLOW) yellowGroup = g;
+      }
+      return { greenGroup, yellowGroup };
+    }
+    if (cs.phase === 'green') return { greenGroup: cs.activeGroup, yellowGroup: -1 };
+    if (cs.phase === 'yellow') return { greenGroup: -1, yellowGroup: cs.activeGroup };
+    return { greenGroup: -1, yellowGroup: -1 };
+  };
 
   const update = (st: SimState): void => {
     const t = st.time;
@@ -181,31 +120,50 @@ export function createSignalRuntime(
         for (const m of movesByGroup[g]!) d += counts.queueCount[m]!;
         demand[g] = d;
       }
-      if (cs.manualGroup >= 0 && t + 1e-9 >= cs.manualEndS) {
-        cs.manualGroup = -1;
-        cs.manualEndS = 0;
-        if (mode !== 'fixed' && n > 1) {
+      if (cs.manual && cs.manual.phase === 'green' && t + 1e-9 >= cs.manual.endS) {
+        const forced = cs.manual.group;
+        cs.manual = null;
+        if (n === 1) {
+          cs.activeGroup = 0;
+        } else if (mode === 'fixed') {
+          // Hết hạn tay mà kế hoạch cố định không còn xanh đúng nhóm vừa ép: qua vàng → đỏ toàn phần rồi trả quyền.
+          if (groupStateAt(plans[ci]!, forced, t) !== LIGHT_GREEN) {
+            cs.handoff = { group: forced, phase: 'yellow', phaseT: 0 };
+          }
+        } else {
+          cs.activeGroup = forced;
           cs.phase = 'green';
           cs.phaseT = mode === 'actuated' ? ACTUATED_MIN_GREEN_S : MAX_PRESSURE_MIN_GREEN_S;
           cs.lastDetectT = cs.phaseT;
         }
       }
-      let gs: number[];
-      if (cs.manualGroup >= 0) {
-        Object.assign(cs, { activeGroup: cs.manualGroup, phase: 'green', phaseT: 0 });
-        gs = groupLights(n, cs.manualGroup, 'green');
-      } else if (n === 1) {
-        cs.activeGroup = 0;
-        gs = [LIGHT_GREEN];
-      } else if (mode === 'fixed') {
-        gs = ctrl.groups.map((_, g) => groupStateAt(plans[ci]!, g, t));
-        const gi = gs.indexOf(LIGHT_GREEN);
-        const yi = gs.indexOf(LIGHT_YELLOW);
-        cs.activeGroup = gi >= 0 ? gi : yi >= 0 ? yi : 0;
-      } else if (mode === 'actuated') {
-        gs = stepActuated(ci, cs, n);
-      } else {
-        gs = stepMaxPressure(ci, cs, n);
+      let gs: number[] | null = null;
+      if (cs.manual) {
+        const m = cs.manual;
+        gs = stepManual(m, t, n);
+        cs.activeGroup = m.phase === 'green' ? m.group : m.phase === 'yellow' ? m.fromGroup : cs.activeGroup;
+      }
+      if (gs === null && cs.handoff) {
+        cs.activeGroup = cs.handoff.group;
+        gs = stepHandoff(cs.handoff, n);
+        if (gs === null) cs.handoff = null;
+      }
+      if (gs === null) {
+        if (n === 1) {
+          cs.activeGroup = 0;
+          gs = [LIGHT_GREEN];
+        } else if (mode === 'fixed') {
+          gs = ctrl.groups.map((_, g) => groupStateAt(plans[ci]!, g, t));
+          const gi = gs.indexOf(LIGHT_GREEN);
+          const yi = gs.indexOf(LIGHT_YELLOW);
+          cs.activeGroup = gi >= 0 ? gi : yi >= 0 ? yi : 0;
+        } else if (mode === 'actuated') {
+          gs = stepActuated(cs, n, stepCtx[ci]!);
+          cs.phaseT += DT;
+        } else {
+          gs = stepMaxPressure(cs, n, stepCtx[ci]!);
+          cs.phaseT += DT;
+        }
       }
       for (let g = 0; g < n; g++) {
         if (gs[g] === LIGHT_GREEN) cs.waitS[g] = 0;
@@ -215,7 +173,6 @@ export function createSignalRuntime(
         } else cs.waitS[g] = 0;
         for (const m of movesByGroup[g]!) system.moveState[m] = gs[g]!;
       }
-      if (mode !== 'fixed' && n > 1 && cs.manualGroup < 0) cs.phaseT += DT;
     });
   };
 
@@ -235,7 +192,42 @@ export function createSignalRuntime(
     }
     if (ci < 0) throw new Error(`Pha "${phaseId}" không thuộc bộ điều khiển đèn nào`);
     const cs = states[ci]!;
-    Object.assign(cs, { manualGroup: gi, manualEndS: nowS + durationS, activeGroup: gi, phase: 'green', phaseT: 0 });
+    const n = ctrls[ci]!.groups.length;
+    if (cs.manual) {
+      const m = cs.manual;
+      if (m.phase === 'green') {
+        if (m.group === gi) {
+          m.durationS = durationS;
+          m.endS = nowS + durationS;
+          cs.handoff = null;
+          return;
+        }
+        cs.manual = startManual({ target: gi, durationS, nowS, current: { greenGroup: m.group, yellowGroup: -1 } });
+      } else {
+        m.group = gi;
+        m.durationS = durationS;
+      }
+      cs.handoff = null;
+      return;
+    }
+    if (cs.handoff) {
+      const h = cs.handoff;
+      if (h.phase === 'all-red') {
+        cs.manual = { group: gi, phase: 'all-red', phaseT: h.phaseT, fromGroup: h.group, durationS, endS: 0 };
+      } else {
+        cs.manual = { ...startManual({ target: gi, durationS, nowS, current: { greenGroup: -1, yellowGroup: h.group } }), phaseT: h.phaseT };
+      }
+      cs.handoff = null;
+      return;
+    }
+    const m = startManual({ target: gi, durationS, nowS, current: currentDisplay(ci, cs, nowS, n) });
+    cs.manual = m;
+    cs.handoff = null;
+    if (m.phase === 'green') {
+      cs.activeGroup = gi;
+      cs.phase = 'green';
+      cs.phaseT = 0;
+    }
   };
 
   const view = (st: SimState): SignalView => {
@@ -245,15 +237,23 @@ export function createSignalRuntime(
       const cs = states[ci]!;
       const plan = plans[ci]!;
       const n = ctrl.groups.length;
-      const manualActive = cs.manualGroup >= 0 && t + 1e-9 < cs.manualEndS;
       let gs: number[];
-      if (manualActive) gs = groupLights(n, cs.manualGroup, 'green');
-      else if (n === 1) gs = [LIGHT_GREEN];
-      else if (mode === 'fixed') gs = ctrl.groups.map((_, g) => groupStateAt(plan, g, t));
-      else gs = groupLights(n, cs.activeGroup, cs.phase === 'green' ? 'green' : cs.phase === 'yellow' ? 'yellow' : 'red');
+      let manualRemain: number | null = null;
+      if (cs.manual) {
+        gs = manualLights(cs.manual, n);
+        manualRemain = manualRemainingS(cs.manual, t);
+      } else if (cs.handoff) {
+        gs = cs.handoff.phase === 'yellow' ? groupLights(n, cs.handoff.group, 'yellow') : new Array<number>(n).fill(LIGHT_RED);
+      } else if (n === 1) {
+        gs = [LIGHT_GREEN];
+      } else if (mode === 'fixed') {
+        gs = ctrl.groups.map((_, g) => groupStateAt(plan, g, t));
+      } else {
+        gs = groupLights(n, cs.activeGroup, cs.phase === 'green' ? 'green' : cs.phase === 'yellow' ? 'yellow' : 'red');
+      }
       const gi = gs.indexOf(LIGHT_GREEN);
       const yi = gs.indexOf(LIGHT_YELLOW);
-      const activeGroup = manualActive ? cs.manualGroup : gi >= 0 ? gi : yi >= 0 ? yi : cs.activeGroup;
+      const activeGroup = gi >= 0 ? gi : yi >= 0 ? yi : cs.activeGroup;
       const groups: SignalGroupView[] = ctrl.groups.map((phaseIds, g) => ({
         phaseIds: [...phaseIds],
         state: gs[g]!,
@@ -263,7 +263,7 @@ export function createSignalRuntime(
       return {
         id: ctrl.id, nodes: [...ctrl.nodes], groups,
         cycleS: plan.cycleS, offsetS: plan.offsetS, greensS: [...plan.greensS],
-        activeGroup, manualRemainingS: manualActive ? cs.manualEndS - t : null,
+        activeGroup, manualRemainingS: manualRemain,
       };
     });
     return { mode, controllers, wave: { targetSpeedMs: system.axis.targetSpeedMs, controllers: system.axis.controllers.map((e) => ({ ...e })) } };

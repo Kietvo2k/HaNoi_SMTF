@@ -270,6 +270,15 @@ describe('sim host', () => {
     expect(of('signals').at(-1)!.view.mode).toBe('actuated');
   });
 
+  it('setSignalMode từ chối chế độ ngoài hợp đồng bằng BAD_ARGUMENT và giữ nguyên chế độ hiện tại', () => {
+    const { send, of } = setup();
+    send(SAMPLE.setScenario);
+    expect(send({ type: 'setSignalMode', mode: 'actuated' })).toMatchObject({ type: 'ack', cmd: 'setSignalMode' });
+    const bad = send({ type: 'setSignalMode', mode: 'turbo' });
+    expect(bad).toMatchObject({ type: 'error', cmd: 'setSignalMode', code: 'BAD_ARGUMENT' });
+    expect(of('signals').at(-1)!.view.mode).toBe('actuated');
+  });
+
   it('setPhase ghi đè pha có thời hạn; pha/nút sai trả BAD_ARGUMENT', () => {
     const { send, of } = setup();
     expect(send({ type: 'setPhase', node: 'g1_1', phaseId: 'g1_1:A', durationS: 10 })).toMatchObject({ code: 'NO_SCENARIO' });

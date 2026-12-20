@@ -151,19 +151,63 @@ describe('max-pressure và chống bỏ đói', () => {
 });
 
 describe('điều khiển tay', () => {
-  it('setPhase ghi đè pha có thời hạn rồi tự trả về kế hoạch', () => {
+  it('ép nhóm khác nhóm đang xanh: vàng 3 s → đỏ toàn phần 1 s → nhóm ép xanh; thời hạn tính từ lúc nhóm ép xanh', () => {
     const h = harness('fixed');
     const m0 = moveOf(h.sys, 0, 0);
-    h.runtime.setPhase('g0_0', 'g0_0:B', 5, 0);
+    const m1 = moveOf(h.sys, 0, 1);
+    // t = 0, kế hoạch cố định đang xanh nhóm 0; ép nhóm 1 trong 1 s.
+    h.runtime.setPhase('g0_0', 'g0_0:B', 1, 0);
     const v = h.runtime.view(h.st).controllers[0]!;
-    expect(v.activeGroup).toBe(1);
-    expect(v.manualRemainingS).toBe(5);
-    expect(v.groups[1]!.state).toBe(LIGHT_GREEN);
-    expect(v.groups[0]!.state).toBe(LIGHT_RED);
-    const [a] = runSteps(h, 0, 12, [m0]);
-    for (let k = 0; k <= 9; k++) expect(a!.get(k), `bước ${k}`).toBe(LIGHT_RED); // t = 0..4,5 s
-    expect(a!.get(10)).toBe(LIGHT_GREEN); // t = 5,0 s: hết hạn, quay về kế hoạch cố định
-    expect(h.runtime.view(h.st).controllers[0]!.manualRemainingS).toBeNull();
+    expect(v.manualRemainingS).toBe(1);
+    expect(v.groups[0]!.state).toBe(LIGHT_YELLOW);
+    expect(v.groups[1]!.state).toBe(LIGHT_RED);
+    const rem = new Map<number, number | null>();
+    const [a, b] = runSteps(h, 0, 18, [m0, m1], (k) => {
+      if (k === 8 || k === 9 || k === 10) rem.set(k, h.runtime.view(h.st).controllers[0]!.manualRemainingS);
+    });
+    for (let k = 0; k <= 5; k++) {
+      expect(a!.get(k), `vàng nhóm 0 bước ${k}`).toBe(LIGHT_YELLOW);
+      expect(b!.get(k), `nhóm 1 đỏ bước ${k}`).toBe(LIGHT_RED);
+    }
+    for (let k = 6; k <= 7; k++) {
+      expect(a!.get(k), `đỏ toàn phần bước ${k}`).toBe(LIGHT_RED);
+      expect(b!.get(k), `đỏ toàn phần bước ${k}`).toBe(LIGHT_RED);
+    }
+    for (let k = 8; k <= 9; k++) {
+      expect(a!.get(k), `nhóm ép xanh bước ${k}`).toBe(LIGHT_RED);
+      expect(b!.get(k), `nhóm ép xanh bước ${k}`).toBe(LIGHT_GREEN);
+    }
+    // Hết hạn t=5 s (bước 10); kế hoạch lúc này đang xanh nhóm 0 nên phải vàng nhóm 1 → đỏ → trở lại kế hoạch.
+    for (let k = 10; k <= 15; k++) {
+      expect(a!.get(k), `trả nhóm vàng bước ${k}`).toBe(LIGHT_RED);
+      expect(b!.get(k), `trả nhóm vàng bước ${k}`).toBe(LIGHT_YELLOW);
+    }
+    for (let k = 16; k <= 17; k++) {
+      expect(a!.get(k), `trả nhóm đỏ toàn phần bước ${k}`).toBe(LIGHT_RED);
+      expect(b!.get(k), `trả nhóm đỏ toàn phần bước ${k}`).toBe(LIGHT_RED);
+    }
+    expect(a!.get(18)).toBe(LIGHT_GREEN); // t = 9 s: kế hoạch xanh nhóm 0
+    expect(b!.get(18)).toBe(LIGHT_RED);
+    expect(rem.get(8)).toBe(1); // t = 4 s: nhóm ép bắt đầu xanh, hạn 1 s tính từ đây
+    expect(rem.get(9)).toBeCloseTo(0.5, 9);
+    expect(rem.get(10)).toBeNull();
+  });
+
+  it('đèn cảm ứng: hết hạn tay rồi đổi nhóm tiếp theo cũng qua vàng 3 s → đỏ toàn phần 1 s → xanh', () => {
+    const h = harness('actuated');
+    const m0 = moveOf(h.sys, 0, 0);
+    const m1 = moveOf(h.sys, 0, 1);
+    h.runtime.setPhase('g0_0', 'g0_0:B', 1, 0);
+    const [a, b] = runSteps(h, 0, 24, [m0, m1]);
+    // t=0..2,5 vàng nhóm 0; t=3..3,5 đỏ toàn phần; t=4 nhóm 1 xanh (hạn 1 s → t=5 hết hạn)
+    for (let k = 8; k <= 15; k++) expect(b!.get(k), `nhóm ép xanh bước ${k}`).toBe(LIGHT_GREEN);
+    for (let k = 16; k <= 21; k++) expect(b!.get(k), `nhóm 1 vàng bước ${k}`).toBe(LIGHT_YELLOW);
+    for (let k = 22; k <= 23; k++) {
+      expect(a!.get(k), `đỏ toàn phần bước ${k}`).toBe(LIGHT_RED);
+      expect(b!.get(k), `đỏ toàn phần bước ${k}`).toBe(LIGHT_RED);
+    }
+    expect(a!.get(24)).toBe(LIGHT_GREEN); // nhóm 0 xanh sau đỏ toàn phần
+    expect(b!.get(24)).toBe(LIGHT_RED);
   });
 
   it('từ chối pha không có, sai nút, thời lượng không dương', () => {

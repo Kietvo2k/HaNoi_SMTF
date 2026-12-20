@@ -4,8 +4,8 @@ import { useCallback, useState } from 'react';
 import { useStore } from 'zustand';
 import { NetworkMap } from '../map/NetworkMap.tsx';
 import { VehicleLayer } from '../sim/VehicleLayer.tsx';
-import { formatPct, pctDiff } from './compare-kpi.ts';
-import { useCompareWorkers } from './compare-sim.ts';
+import { formatPct, isSynced, pctDiff, SYNCING_TEXT } from './compare-kpi.ts';
+import { loadCompare, useCompareWorkers } from './compare-sim.ts';
 
 const vi0 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 const vi1 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
@@ -66,21 +66,24 @@ export function CompareView({ network, basemap }: Props) {
       cmp.rightStore.getState().fail(e);
     });
   };
-  const loadAndPlay = (): void => fire(async () => {
-    await cmp.sendBoth({ type: 'setScenario', scenarioId, seed });
-    await cmp.sendSide('left', { type: 'setSignalMode', mode: leftMode });
-    await cmp.sendSide('right', { type: 'setSignalMode', mode: rightMode });
-    await cmp.sendBoth({ type: 'setSpeed', speed: 10 });
-    await cmp.sendBoth({ type: 'play' });
-  });
+  const loadAndPlay = (): void => fire(() => loadCompare(cmp, { scenarioId, seed, leftMode, rightMode, play: true }));
   const togglePlay = (): void => fire(() => cmp.sendBoth({ type: running ? 'pause' : 'play' }));
   const changeMode = (side: 'left' | 'right', mode: SignalMode): void => {
+    const nextLeft = side === 'left' ? mode : leftMode;
+    const nextRight = side === 'right' ? mode : rightMode;
     if (side === 'left') setLeftMode(mode);
     else setRightMode(mode);
-    if (leftInfo && rightInfo) fire(() => cmp.sendSide(side, { type: 'setSignalMode', mode }));
+    if (leftInfo && rightInfo) {
+      // Đổi chế độ khi đang chạy/đã nạp: nạp lại cả hai bên từ cùng seed để so công bằng từ cùng điểm xuất phát.
+      const wasRunning = leftStats?.running ?? false;
+      fire(() => loadCompare(cmp, {
+        scenarioId: leftInfo.id, seed: leftInfo.seed, leftMode: nextLeft, rightMode: nextRight, play: wasRunning,
+      }));
+    }
   };
   const options = leftScenarios.length > 0 ? leftScenarios : FALLBACK_SCENARIOS;
   const trim = (v: number | null): string => (v === null ? '' : String(Math.round(v * 100) / 100));
+  const synced = isSynced(leftStats?.simTimeS, rightStats?.simTimeS);
 
   return (
     <div className="compare" data-testid="compare-view">
@@ -115,14 +118,14 @@ export function CompareView({ network, basemap }: Props) {
         )}
       </section>
       <div className="compare-panes">
-        <section className="compare-pane" data-testid="compare-pane-left">
+        <section className="compare-pane" data-testid="compare-pane-left" data-seed={leftInfo?.seed ?? ''}>
           <h2>Trái: {modeLabel(leftMode)}</h2>
           <div className="compare-map">
             <NetworkMap network={network} basemap={basemap} onSelectEdge={noopEdge} onMapReady={onMapLeft} />
             <VehicleLayer map={mapLeft} frames={cmp.framesLeft} origin={leftInfo?.origin ?? null} />
           </div>
         </section>
-        <section className="compare-pane" data-testid="compare-pane-right">
+        <section className="compare-pane" data-testid="compare-pane-right" data-seed={rightInfo?.seed ?? ''}>
           <h2>Phải: {modeLabel(rightMode)}</h2>
           <div className="compare-map">
             <NetworkMap network={network} basemap={basemap} onSelectEdge={noopEdge} onMapReady={onMapRight} />
@@ -144,13 +147,16 @@ export function CompareView({ network, basemap }: Props) {
             {KPI_ROWS.map((row) => {
               const l = row.get(leftStats);
               const r = row.get(rightStats);
-              const diff = pctDiff(l, r);
+              const diff = synced ? pctDiff(l, r) : null;
               return (
                 <tr key={row.key}>
                   <td>{row.label}</td>
                   <td data-testid={`compare-kpi-${row.key}-left`} data-value={trim(l)}>{l === null ? '—' : row.fmt(l)}</td>
                   <td data-testid={`compare-kpi-${row.key}-right`} data-value={trim(r)}>{r === null ? '—' : row.fmt(r)}</td>
-                  <td data-testid={`compare-kpi-${row.key}-diff`} data-value={diff === null ? '' : String(Math.round(diff * 100) / 100)}>{formatPct(diff)}</td>
+                  <td data-testid={`compare-kpi-${row.key}-diff`} data-synced={synced ? 'true' : 'false'}
+                    data-value={diff === null ? '' : String(Math.round(diff * 100) / 100)}>
+                    {synced ? formatPct(diff) : SYNCING_TEXT}
+                  </td>
                 </tr>
               );
             })}

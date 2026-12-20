@@ -29,6 +29,9 @@ test('So sánh: chia đôi bản đồ, hai Worker cùng seed, KPI cạnh nhau k
   const timeRight = page.getByTestId('compare-time-right');
   await expect.poll(async () => Number(await timeLeft.getAttribute('data-value')), { timeout: 20_000 }).toBeGreaterThanOrEqual(10);
   await expect.poll(async () => Number(await timeRight.getAttribute('data-value')), { timeout: 20_000 }).toBeGreaterThanOrEqual(10);
+  // Hai bên phải nạp từ cùng seed (đọc từ DOM) để so công bằng từ cùng điểm xuất phát.
+  await expect(page.getByTestId('compare-pane-left')).toHaveAttribute('data-seed', '9');
+  await expect(page.getByTestId('compare-pane-right')).toHaveAttribute('data-seed', '9');
   for (const key of ['active', 'arrived', 'trip', 'wait', 'queue', 'throughput', 'avoided']) {
     await expect.poll(async () => await page.getByTestId(`compare-kpi-${key}-left`).getAttribute('data-value'), { timeout: 10_000 }).not.toBe('');
     await expect.poll(async () => await page.getByTestId(`compare-kpi-${key}-right`).getAttribute('data-value'), { timeout: 10_000 }).not.toBe('');

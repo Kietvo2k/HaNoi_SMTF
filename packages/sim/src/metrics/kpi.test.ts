@@ -52,12 +52,31 @@ describe('kpiOf', () => {
     st.arrivedPcu = 3.2;
     st.time = 120;
     st.maxQueue = 7;
-    expect(kpiOf(st)).toEqual({ avgWaitS: 5, maxQueue: 7, throughputPcuPerMin: 1.6, avoidedJams: 0 });
+    expect(kpiOf(st)).toEqual({ avgWaitS: 5, maxQueue: 7, throughputPcuPerMin: 1.6, avoidedJams: 0, pendingVehicles: 0 });
   });
 
-  it('chưa có xe đến hoặc thời gian 0 thì trả null/0, không NaN', () => {
+  it('tính cả xe đang kẹt chưa đến: mẫu số gồm xe đã đến + xe còn sống; pendingVehicles báo hàng chờ vào mạng', () => {
     const st = createState(sn, 1, 0);
-    expect(kpiOf(st)).toEqual({ avgWaitS: null, maxQueue: 0, throughputPcuPerMin: 0, avoidedJams: 0 });
+    const lane = sn.edgeLaneStart[0]!;
+    const car = placeVehicle(st, { id: 1, cls: CLS_CAR, route: 0, step: 0, edge: 0, lane, sub: -1, pos: 10, speed: 0, v0f: 1, spawnT: 0 });
+    updateKpi(st);
+    updateKpi(st); // xe kẹt 1 s, chưa đến đích
+    let k = kpiOf(st);
+    expect(k.avgWaitS).not.toBeNull();
+    expect(k.avgWaitS!).toBeCloseTo(2 * DT, 12);
+    expect(k.avgWaitS!).toBeGreaterThan(0);
+    expect(st.store.wait[car]).toBeCloseTo(2 * DT, 12);
+    st.arrived = 1;
+    st.waitTimeSum = 2;
+    st.pending[0]!.push({ id: 2, cls: CLS_CAR, route: 0, v0f: 1, spawnT: 0 });
+    k = kpiOf(st);
+    expect(k.avgWaitS!).toBeCloseTo((2 + 2 * DT) / 2, 12);
+    expect(k.pendingVehicles).toBe(1);
+  });
+
+  it('chưa có xe vào mạng hoặc thời gian 0 thì trả null/0, không NaN', () => {
+    const st = createState(sn, 1, 0);
+    expect(kpiOf(st)).toEqual({ avgWaitS: null, maxQueue: 0, throughputPcuPerMin: 0, avoidedJams: 0, pendingVehicles: 0 });
   });
 });
 
@@ -78,6 +97,7 @@ describe('createSim cộng KPI trong lúc chạy', () => {
     expect(c.kpi.avgWaitS!).toBeGreaterThanOrEqual(0);
     expect(c.kpi.maxQueue).toBeGreaterThan(0);
     expect(c.kpi.avoidedJams).toBe(0);
+    expect(c.kpi.pendingVehicles).toBeGreaterThanOrEqual(0);
     expect(c.arrived).toBeGreaterThan(0);
     expect(c.kpi.throughputPcuPerMin).toBeCloseTo(sim.state.arrivedPcu / (sim.state.time / 60), 12);
     expect(c.kpi.throughputPcuPerMin).toBeGreaterThan(0);

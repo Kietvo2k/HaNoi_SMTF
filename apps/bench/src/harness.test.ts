@@ -24,12 +24,13 @@ describe('runOnce', () => {
     }
   });
 
-  it('cùng seed cùng kết quả; khác chế độ thì có thể khác', () => {
+  it('cùng seed cùng kết quả; cùng seed khác chế độ trên lưới có đèn cho KPI khác nhau', () => {
     const a = runOnce({ network: grid, scenario, mode: 'max-pressure', seed: 5, simSeconds: 60 });
     const b = runOnce({ network: grid, scenario, mode: 'max-pressure', seed: 5, simSeconds: 60 });
     expect(b).toEqual(a);
     const c = runOnce({ network: grid, scenario, mode: 'fixed', seed: 5, simSeconds: 60 });
-    expect(typeof c.avgWaitS).toBe('number');
+    expect(c).not.toEqual(a);
+    expect(c.avgWaitS).not.toBeCloseTo(a.avgWaitS!, 6);
   });
 
   it('từ chối seed hoặc thời gian sai', () => {

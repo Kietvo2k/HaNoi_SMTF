@@ -57,10 +57,11 @@ export interface ScenarioInfo {
 
 /** KPI cho benchmark và chế độ So sánh (spec mục 5.6, 6). Thêm ở M4; host từ M4 luôn gửi kèm. */
 export interface SimKpi {
-  avgWaitS: number | null;     // thời gian chờ trung bình mỗi xe đã đến (giây)
+  avgWaitS: number | null;     // thời gian chờ trung bình mọi xe đã vào mạng (đã đến + còn đang chạy), giây
   maxQueue: number;            // số xe đang chờ lớn nhất tại một thời điểm
   throughputPcuPerMin: number; // PCU/phút ra khỏi khu
   avoidedJams: number;         // số xe né kẹt; chưa có M3 nên luôn 0
+  pendingVehicles?: number;    // M4: số xe đang chờ vào mạng tại cửa vào lúc đo (KPI phụ, không phải tiêu chí)
 }
 
 export interface SimStats {

@@ -4,8 +4,8 @@ import { formatReport, KPI_KEYS, smartBeatsBaseline, summarizeScenario } from '.
 import { runBenchmark } from './run.ts';
 import { parseScenario, GATES, makeGridNetwork } from '@smtf/sim';
 
-const sample = (avgWaitS: number): Sample => ({
-  avgWaitS, maxQueue: 10, throughputPcuPerMin: 50, avgTripS: 100, avoidedJams: 0,
+const sample = (avgWaitS: number | null): Sample => ({
+  avgWaitS, maxQueue: 10, throughputPcuPerMin: 50, avgTripS: 100, avoidedJams: 0, pendingVehicles: 0,
 });
 
 describe('tổng hợp KPI và tiêu chí thắng', () => {
@@ -30,6 +30,19 @@ describe('tổng hợp KPI và tiêu chí thắng', () => {
   it('thiếu chế độ thì không khẳng định thắng', () => {
     const s = summarizeScenario('thu', 'Thử', [{ mode: 'fixed' as const, samples: [1, 2].map(sample) }]);
     expect(smartBeatsBaseline(s)).toBe(false);
+  });
+
+  it('mẫu null ở KPI tiêu chí không bị coi là 0: không khẳng định thắng, báo cáo ghi "thiếu số liệu"', () => {
+    const s = summarizeScenario('thu', 'Thử', [
+      { mode: 'fixed' as const, samples: [20, 21, 20].map(sample) },
+      { mode: 'max-pressure' as const, samples: [10, null, 11].map(sample) },
+    ]);
+    expect(s.modes[1]!.kpi.avgWaitS).toBeNull();
+    expect(s.modes[1]!.kpi.maxQueue?.mean).toBe(10);
+    expect(smartBeatsBaseline(s)).toBe(false);
+    const text = formatReport([s], { seeds: 3, simSeconds: 900 });
+    expect(text).toContain('thiếu số liệu');
+    expect(text).not.toContain('max-pressure THẮNG fixed');
   });
 });
 

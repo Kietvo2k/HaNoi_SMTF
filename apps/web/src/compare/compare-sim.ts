@@ -1,4 +1,4 @@
-import type { SimCommand } from '@smtf/shared';
+import type { SignalMode, SimCommand } from '@smtf/shared';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { clearFrames, makeFrame, pushFrame, type FramePair } from '../sim/frames.ts';
 import { createSimClient, workerPort, type SimClient } from '../sim/sim-client.ts';
@@ -14,6 +14,25 @@ export interface CompareWorkers {
   framesRight: FramePair;
   sendBoth(cmd: SimCommand): Promise<void>;
   sendSide(side: CompareSide, cmd: SimCommand): Promise<void>;
+}
+
+export type CompareLoader = Pick<CompareWorkers, 'sendBoth' | 'sendSide'>;
+
+export interface CompareLoadOptions {
+  scenarioId: string;
+  seed: number;
+  leftMode: SignalMode;
+  rightMode: SignalMode;
+  play: boolean;
+}
+
+/** Nạp lại cả hai Worker từ cùng kịch bản và cùng seed rồi đặt chế độ đèn riêng từng bên (cùng điểm xuất phát). */
+export async function loadCompare(cmp: CompareLoader, o: CompareLoadOptions): Promise<void> {
+  await cmp.sendBoth({ type: 'setScenario', scenarioId: o.scenarioId, seed: o.seed });
+  await cmp.sendSide('left', { type: 'setSignalMode', mode: o.leftMode });
+  await cmp.sendSide('right', { type: 'setSignalMode', mode: o.rightMode });
+  await cmp.sendBoth({ type: 'setSpeed', speed: 10 });
+  if (o.play) await cmp.sendBoth({ type: 'play' });
 }
 
 export function useCompareWorkers(): CompareWorkers {

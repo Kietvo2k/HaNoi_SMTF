@@ -143,6 +143,9 @@ export function createSimHost(deps: HostDeps): SimHost {
         return;
       case 'setSignalMode': {
         const s = need();
+        if (cmd.mode !== 'fixed' && cmd.mode !== 'actuated' && cmd.mode !== 'max-pressure') {
+          throw new HostError('BAD_ARGUMENT', `Chế độ đèn không hợp lệ: ${String(cmd.mode)}`);
+        }
         s.setSignalMode(cmd.mode);
         postStats(s);
         return;
