@@ -19,7 +19,7 @@ export const STATS_EVERY_TICKS = 10;   // thống kê mỗi giây
 const MAX_CATCH_UP = 3;                // bù tối đa 3 lần số bước danh định mỗi nhịp
 
 const LATER: Partial<Record<SimCommandType, string>> = {
-  setSignalMode: 'M4', setPhase: 'M4', spawnEmergency: 'M5', setGating: 'M5',
+  spawnEmergency: 'M5', setGating: 'M5',
 };
 
 class HostError extends Error {
@@ -55,8 +55,10 @@ export function createSimHost(deps: HostDeps): SimHost {
     const c = s.counters();
     deps.post({ type: 'stats', stats: {
       simTimeS: c.timeS, steps: c.steps, active: c.active, pending: c.pending, spawned: c.spawned, arrived: c.arrived,
-      avgTripS: c.avgTripS, capacityX: last.capacityX, achievedX: last.achievedX, speed, running: stopTimer !== null, hash: s.hash(),
+      avgTripS: c.avgTripS, capacityX: last.capacityX, achievedX: last.achievedX, speed, running: stopTimer !== null,
+      hash: s.hash(), kpi: c.kpi,
     } }, []);
+    deps.post({ type: 'signals', view: s.signalView() }, []);
   };
   const pause = (): void => {
     stopTimer?.();
@@ -159,6 +161,25 @@ export function createSimHost(deps: HostDeps): SimHost {
         antiHerding = cmd.enabled;
         if (sim) sim.setAntiHerding(cmd.enabled);
         return;
+      case 'setSignalMode': {
+        const s = need();
+        if (cmd.mode !== 'fixed' && cmd.mode !== 'actuated' && cmd.mode !== 'max-pressure') {
+          throw new HostError('BAD_ARGUMENT', `Chế độ đèn không hợp lệ: ${String(cmd.mode)}`);
+        }
+        s.setSignalMode(cmd.mode);
+        postStats(s);
+        return;
+      }
+      case 'setPhase': {
+        const s = need();
+        try {
+          s.setPhase(cmd.node, cmd.phaseId, cmd.durationS);
+        } catch (err) {
+          throw new HostError('BAD_ARGUMENT', (err as Error).message);
+        }
+        postStats(s);
+        return;
+      }
       default:
         throw new HostError('NOT_IMPLEMENTED', `Lệnh ${cmd.type} thuộc mốc ${LATER[cmd.type] ?? 'sau'}, M2 chưa hỗ trợ`);
     }

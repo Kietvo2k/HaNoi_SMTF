@@ -33,6 +33,7 @@ export function placeVehicle(st: SimState, o: PlaceOptions): number {
   s.lastReroute[i] = o.lastReroute ?? -Infinity;
   s.lastLc[i] = -Infinity;
   s.mark[i] = 0;
+  s.wait[i] = 0;
   insertSorted(st, o.lane, i);
   return i;
 }

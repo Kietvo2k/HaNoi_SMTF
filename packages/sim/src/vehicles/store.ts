@@ -21,6 +21,7 @@ export interface VehicleStore {
   dest: Int32Array;     // nút đích của xe (chỉ số nút trong RoutingGraph)
   app: Uint8Array;      // 1 nếu xe dùng app dẫn đường
   lastReroute: Float64Array; // thời điểm sim đổi đường gần nhất (s)
+  wait: Float64Array;   // thời gian chờ cộng dồn của xe (s), cho KPI M4
 }
 
 function freeList(from: number, to: number): number[] {
@@ -38,6 +39,7 @@ export function createStore(cap = 1024): VehicleStore {
     mark: new Int32Array(cap), pos: new Float64Array(cap), speed: new Float64Array(cap), v0f: new Float64Array(cap),
     spawnT: new Float64Array(cap), lastLc: new Float64Array(cap).fill(-Infinity),
     dest: new Int32Array(cap).fill(-1), app: new Uint8Array(cap), lastReroute: new Float64Array(cap).fill(-Infinity),
+    wait: new Float64Array(cap),
   };
 }
 
@@ -66,6 +68,7 @@ function grow(s: VehicleStore): void {
   s.dest = grown(s.dest, (n) => new Int32Array(n).fill(-1), cap);
   s.app = grown(s.app, (n) => new Uint8Array(n), cap);
   s.lastReroute = grown(s.lastReroute, (n) => new Float64Array(n).fill(-Infinity), cap);
+  s.wait = grown(s.wait, (n) => new Float64Array(n), cap);
   s.free.push(...freeList(s.cap, cap));
   s.cap = cap;
 }

@@ -62,7 +62,8 @@ describe('createSim trên lưới tổng hợp', () => {
     expect(run(2026)).toBe(a);
     expect(run(2027)).not.toBe(a);
     // Hash golden ghim cứng: lệch phải là thay đổi hành vi có chủ ý, kèm lý do trong báo cáo.
-    // M3: cập nhật vì định tuyến A* + Yen/logit ban đầu + chu kỳ đổi đường 30 s và thêm trường dest/app/lastReroute vào hash.
+    // M3+M4: cập nhật vì định tuyến động (A*/Yen/logit/đổi đường 30 s) và thêm dest/app/lastReroute;
+    // lưới đối xứng nên offset làn sóng xanh bằng 0, hash trùng bản M3.
     expect(a).toBe('49d92a6e');
   });
 
@@ -86,8 +87,8 @@ describe('createSim trên mạng Hồ Gươm, 3 kịch bản', () => {
   const files: Array<[string, unknown]> = [['sang-cao-diem', sangJson], ['trua', truaJson], ['toi-cuoi-tuan', toiJson]];
   // Hash golden Hồ Gươm phụ thuộc data/hoan-kiem/network.json (git blob bb1bbc8715827ebad89cab4031be0c77a70a3291).
   // Dựng lại mạng thì phải cập nhật hash kèm lý do.
-  // M3: cập nhật hash vì định tuyến động (A*, BPR, Holt, Yen, logit, chống bầy đàn) thay đường tĩnh M2.
-  const HK_HASH: Record<string, string> = { 'sang-cao-diem': 'af6b9e25', trua: '13826cf8', 'toi-cuoi-tuan': 'd3550af4' };
+  // M3+M4: định tuyến động + offset làn sóng xanh (offset khác 0 tại c:n75618029) cho chế độ cố định (spec mục 5.2).
+  const HK_HASH: Record<string, string> = { 'sang-cao-diem': 'e087430a', trua: '43bc892e', 'toi-cuoi-tuan': 'b6af1a1e' };
 
   // M3: mỗi kịch bản chạy 2 lần 3.600 bước kèm kiểm bất biến từng bước; định tuyến A* + Yen mỗi 30 s
   // làm test dài hơn 5 s mặc định của Vitest nên đặt hạn tường minh.
