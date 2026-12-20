@@ -1,6 +1,7 @@
 html, body, #root { height: 100%; margin: 0; font-family: system-ui, sans-serif; color: #0f172a; background: #fff; }
 .app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
-.app header { padding: 8px 16px; border-bottom: 1px solid #ddd; }
+.app header { border-bottom: 1px solid #ddd; }
+.header-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; }
 .app h1 { font-size: 18px; margin: 0; }
 .workspace { display: grid; grid-template-rows: 1fr auto; min-height: 0; }
 .workspace.has-present { grid-template-rows: auto 1fr auto; }
@@ -18,13 +19,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .vehicle-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .routing-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .sim-controls .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.sim-controls button[aria-pressed=true] { font-weight: 700; }
 .routing-controls .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
 .routing-controls input[type=range] { vertical-align: middle; width: 8em; }
 .routing-controls ol { padding-left: 1.2em; margin: 4px 0; }
-.sim-controls input[type=number] { width: 6em; }
-.sim-controls button[aria-pressed=true] { font-weight: 700; }
 [role=alert] { color: #b91c1c; }
-.app header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.topbar-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 16px; border-top: 1px solid #e2e8f0; background: #f8fafc; font-size: 13px; }
+.topbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.topbar-group button { padding: 3px 8px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; cursor: pointer; }
+.topbar-group button[aria-pressed=true] { font-weight: 700; background: #e0f2fe; border-color: #0284c7; }
+.topbar-group input[type=number] { width: 5em; }
+.topbar-label { color: #334155; }
 .signal-layer { position: absolute; inset: 0; pointer-events: none; }
 .signal-ring { position: absolute; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); cursor: pointer; pointer-events: auto; border-radius: 50%; }
 .signal-ring.selected { outline: 2px solid #2563eb; outline-offset: 1px; }

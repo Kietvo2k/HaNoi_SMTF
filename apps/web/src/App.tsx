@@ -23,6 +23,7 @@ import { SignalLayer } from './sim/SignalLayer.tsx';
 import { SignalPanel } from './sim/SignalPanel.tsx';
 import { SimControls } from './sim/SimControls.tsx';
 import { Timeline } from './sim/Timeline.tsx';
+import { TopBar } from './sim/TopBar.tsx';
 import { routingStore } from './sim/routing-store.ts';
 import { simStore, useSimStore } from './sim/store.ts';
 import { useSim } from './sim/useSim.ts';
@@ -110,21 +111,24 @@ export function App() {
   return (
     <div className="app">
       <header>
-        <h1>SMTF Hà Nội — Trung tâm mô phỏng</h1>
-        <div className="header-actions">
-          <button
-            type="button" data-testid="present-toggle" aria-pressed={presenting}
-            onClick={() => (presenting ? exitPresentation() : startPresentation())}
-          >
-            {presenting ? 'Thoát thuyết trình' : 'Thuyết trình'}
-          </button>
-          <button
-            type="button" data-testid="compare-toggle" aria-pressed={compare}
-            onClick={() => { if (!compare) setPresenting(false); setCompare((c) => !c); }}
-          >
-            So sánh
-          </button>
+        <div className="header-main">
+          <h1>SMTF Hà Nội — Trung tâm mô phỏng</h1>
+          <div className="header-actions">
+            <button
+              type="button" data-testid="present-toggle" aria-pressed={presenting}
+              onClick={() => (presenting ? exitPresentation() : startPresentation())}
+            >
+              {presenting ? 'Thoát thuyết trình' : 'Thuyết trình'}
+            </button>
+            <button
+              type="button" data-testid="compare-toggle" aria-pressed={compare}
+              onClick={() => { if (!compare) setPresenting(false); setCompare((c) => !c); }}
+            >
+              So sánh
+            </button>
+          </div>
         </div>
+        <TopBar send={sim.send} />
       </header>
       {compare ? (
         <div className="compare-wrap">
@@ -159,7 +163,7 @@ export function App() {
           </div>
           <aside>
             <h2>Mô phỏng</h2>
-            <SimControls send={sim.send} restart={sim.restart} />
+            <SimControls restart={sim.restart} />
             <EmergencyPanel network={network} emergency={emergency} send={sim.send} />
             <RoutingControls send={sim.send} />
             <SignalPanel

@@ -1,15 +1,10 @@
 import { fmtVi } from '@smtf/sim';
-import type { SignalMode, SignalView, SimCommand } from '@smtf/shared';
+import type { SignalView, SimCommand } from '@smtf/shared';
 import { useState } from 'react';
 import { GreenWaveChart } from './GreenWaveChart.tsx';
 import { useLayers } from './layers-store.ts';
 import { simStore } from './store.ts';
 
-const MODES: ReadonlyArray<{ id: SignalMode; label: string }> = [
-  { id: 'fixed', label: 'Cố định Webster' },
-  { id: 'actuated', label: 'Cảm ứng' },
-  { id: 'max-pressure', label: 'Max-pressure' },
-];
 const STATE_LABEL: Readonly<Record<number, string>> = { 0: 'Đỏ', 1: 'Vàng', 2: 'Xanh' };
 const STATE_COLOR: Readonly<Record<number, string>> = { 0: '#dc2626', 1: '#b45309', 2: '#15803d' };
 
@@ -32,17 +27,6 @@ export function SignalPanel({ send, signals, selectedId, onSelect, simTimeS }: P
   return (
     <section className="signal-panel" data-testid="signal-panel" aria-label="Đèn tín hiệu">
       <h2>Đèn tín hiệu</h2>
-      <div className="row">
-        {MODES.map((m) => (
-          <button
-            key={m.id} type="button" data-testid={`signal-mode-${m.id}`}
-            aria-pressed={signals?.mode === m.id} disabled={!signals}
-            onClick={() => fire({ type: 'setSignalMode', mode: m.id })}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
       {!signals && <p>Chưa nạp kịch bản để hiện trạng thái đèn.</p>}
       {signals && current && (
         <>
