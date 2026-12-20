@@ -70,7 +70,9 @@ const SAMPLE: Record<SimCommandType, SimCommand> = {
   step: { type: 'step', count: 2 },
   setSpeed: { type: 'setSpeed', speed: 5 },
 };
-const IMPLEMENTED: SimCommandType[] = ['setScenario', 'play', 'pause', 'step', 'setSpeed'];
+const IMPLEMENTED: SimCommandType[] = [
+  'setScenario', 'closeEdge', 'openEdge', 'setGuidanceShare', 'setAntiHerding', 'play', 'pause', 'step', 'setSpeed',
+];
 
 describe('ảnh chụp', () => {
   it('pointAlong nội suy trên đường gấp khúc và cho hướng', () => {
@@ -246,5 +248,23 @@ describe('sim host', () => {
     const direct = createSim({ network, scenario, seed: 3 });
     direct.step(40);
     expect(of('stats').at(-1)!.stats.hash).toBe(direct.hash());
+  });
+
+  it('lệnh M3: setGuidanceShare/setAntiHerding nhận cả trước khi nạp kịch bản; cạnh lạ trả BAD_ARGUMENT', () => {
+    const { send, of } = setup();
+    expect(send({ type: 'setGuidanceShare', share: 1 })).toMatchObject({ type: 'ack' });
+    expect(send({ type: 'setAntiHerding', enabled: false })).toMatchObject({ type: 'ack' });
+    expect(send(SAMPLE.setScenario)).toMatchObject({ type: 'ack' });
+    expect(send({ type: 'closeEdge', edgeId: 'khong-co' })).toMatchObject({ type: 'error', code: 'BAD_ARGUMENT', cmd: 'closeEdge' });
+    expect(send(SAMPLE.closeEdge)).toMatchObject({ type: 'ack' });
+    expect(send(SAMPLE.openEdge)).toMatchObject({ type: 'ack' });
+    expect(send(SAMPLE.closeEdge)).toMatchObject({ type: 'ack' });
+    send({ type: 'step', count: 60 });
+    const report = of('routing').at(-1)!.report;
+    expect(report.simTimeS).toBe(30);
+    expect(report.guidanceShare).toBe(1);
+    expect(report.antiHerding).toBe(false);
+    expect(report.guidedActive).toBeGreaterThan(0);
+    expect(report.decision).not.toBeNull();
   });
 });
