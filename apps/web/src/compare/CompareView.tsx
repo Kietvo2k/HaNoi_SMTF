@@ -16,6 +16,7 @@ const MODE_OPTIONS: ReadonlyArray<{ id: SignalMode; label: string }> = [
 ];
 const FALLBACK_SCENARIOS = [
   { id: 'sang-cao-diem', name: 'Sáng cao điểm' },
+  { id: 'cao-diem-tang-dan', name: 'Cao điểm tăng dần' },
   { id: 'trua', name: 'Buổi trưa' },
   { id: 'toi-cuoi-tuan', name: 'Tối cuối tuần (phố đi bộ)' },
 ];

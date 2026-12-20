@@ -6,6 +6,7 @@ import gatingRegionJson from '../../../../data/hoan-kiem/gating-region.json';
 import mfdJson from '../../../../data/hoan-kiem/mfd.json';
 import rulesJson from '../../../../data/hoan-kiem/rules.json';
 import networkJson from '../../../../data/hoan-kiem/network.json';
+import caoJson from '../../../../data/hoan-kiem/scenarios/cao-diem-tang-dan.json';
 import sangJson from '../../../../data/hoan-kiem/scenarios/sang-cao-diem.json';
 import toiJson from '../../../../data/hoan-kiem/scenarios/toi-cuoi-tuan.json';
 import truaJson from '../../../../data/hoan-kiem/scenarios/trua.json';
@@ -19,8 +20,9 @@ const scope = self as unknown as WorkerScope;
 
 const network = loadNetwork(networkJson as unknown);
 const base = [sangJson, truaJson, toiJson].map((j) => parseScenario(j as unknown));
+const caoDiemTangDan = parseScenario(caoJson as unknown);
 const bannedTurns = (rulesJson as { bannedTurns?: BannedTurnRule[] }).bannedTurns ?? [];
-const scenarios: ScenarioEntry[] = [...base, loadTestScenario(base[0]!)]
+const scenarios: ScenarioEntry[] = [...base, caoDiemTangDan, loadTestScenario(base[0]!)]
   .map((scenario) => ({ id: scenario.id, name: scenario.name, network, scenario, bannedTurns }));
 
 const host = createSimHost({

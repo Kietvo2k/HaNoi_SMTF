@@ -25,6 +25,7 @@ export interface SceneDef {
   emergency: boolean;
   focusTab: FocusTab;
   layers: SceneLayers;
+  advanceSteps?: number; // số bước chạy nhanh khi đang tạm dừng trước khi phát (cảnh cần thời điểm muộn)
 }
 
 const EDGE_TRANG_TIEN = '9965723:0:f';
@@ -56,9 +57,11 @@ export const SCENES: readonly SceneDef[] = Object.freeze([
   },
   {
     id: 'gating', title: 'Gating vùng',
-    caption: 'Đèn max-pressure kèm điều tiết MFD: bộ PI rút ngắn xanh vào vùng khi mật độ vượt 70% k_c để giữ quanh k_c.',
-    scenarioId: 'sang-cao-diem', seed: 7, signalMode: 'max-pressure', closedEdgeIds: [], gating: true,
+    caption: 'Cao điểm tải tăng dần: đèn max-pressure kèm điều tiết MFD, bộ PI rút ngắn xanh vào vùng khi mật độ vượt 70% k_c để giữ quanh k_c.',
+    scenarioId: 'cao-diem-tang-dan', seed: 7, signalMode: 'max-pressure', closedEdgeIds: [], gating: true,
     guidanceShare: 0.3, antiHerding: true, emergency: false, focusTab: 'mfd', layers: { gating: true },
+    // Tua sẵn 1.800 s (3.600 bước) khi tạm dừng: đến lúc đó tải tăng dần đã kích hoạt PI thật (seed 7).
+    advanceSteps: 3600,
   },
   {
     id: 'cuu-thuong', title: 'Cứu thương',
@@ -79,6 +82,16 @@ export function sceneCommands(scene: SceneDef, network: NetworkData): SimCommand
     { type: 'setGating', enabled: scene.gating },
   ];
   for (const edgeId of scene.closedEdgeIds) cmds.push({ type: 'closeEdge', edgeId });
+  if (scene.advanceSteps && scene.advanceSteps > 0) {
+    // Chia nhỏ mỗi lệnh 200 bước: host cho tối đa 1000 nhưng client watchdog 5 s/lệnh nên
+    // bước 1000 có thể quá hạn khi chạy song song trong e2e.
+    let left = scene.advanceSteps;
+    while (left > 0) {
+      const count = Math.min(200, left);
+      cmds.push({ type: 'step', count });
+      left -= count;
+    }
+  }
   if (scene.emergency) {
     const [fromNode, toNode] = defaultEmergencyPair(network);
     cmds.push({ type: 'spawnEmergency', fromNode, toNode });
