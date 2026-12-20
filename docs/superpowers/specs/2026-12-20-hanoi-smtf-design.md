@@ -32,7 +32,7 @@ Ba nhóm việc phải làm được, gồm so sánh đèn thông minh với đ�
 
 ```
 SMTF_REFACTOR/
-├─ data/hoan-kiem/        # OSM thô, đồ thị đã xử lý, luật giao thông, kịch bản OD, PMTiles nền
+├─ data/hoan-kiem/        # OSM thô, đồ thị đã xử lý, luật giao thông, kịch bản OD, nền GeoJSON
 ├─ packages/
 │  ├─ shared/             # kiểu dữ liệu, hợp đồng lệnh/sự kiện, hằng số
 │  ├─ network/            # OSM → đồ thị làn, nút giao, pha đèn, luật; chạy offline
@@ -156,7 +156,7 @@ UI ──lệnh có kiểu──▶ sim.worker ──ảnh chụp 10 Hz (Float32
 - **Nhiệt kẹt:** màu cạnh theo `v/c`, làm mượt trên 10 giây, thang xanh lá → vàng → đỏ.
 - **So sánh:** chia đôi bản đồ, hai Worker cùng seed; KPI đặt cạnh nhau kèm chênh lệch %.
 - **Thuyết trình:** 6 cảnh theo thứ tự bình thường → cao điểm → tai nạn chặn đường → né kẹt → gating → cứu thương. Mỗi cảnh có một câu chú thích và nút "Tiếp".
-- **Nền bản đồ:** PMTiles tự đóng gói cho khu Hồ Gươm, nằm trong repo; không gọi máy chủ bản đồ ngoài.
+- **Nền bản đồ:** GeoJSON trích từ OSM (mặt nước, đường) cho khu Hồ Gươm, nằm trong repo; không gọi máy chủ bản đồ ngoài. Nếu cần nền chi tiết hơn thì thêm PMTiles ở M6.
 - **Hiển thị chung:** giao diện tiếng Việt, số theo định dạng Việt Nam. Desktop trước; mobile xem được.
 
 ## 7. Hạ tầng
@@ -194,7 +194,7 @@ Mỗi giai đoạn từ 2 trở đi có spec riêng trước khi làm. Spec này
 | Mốc | Nội dung | Tiêu chí xong |
 |---|---|---|
 | **M0 Nền** | Monorepo pnpm, TS strict, ESLint, Vitest, Playwright, `pnpm check`, CI GitHub Actions, `AGENTS.md`, `PLAN.md` | `pnpm check` xanh trên repo rỗng có 1 test mẫu |
-| **M1 Mạng đường** | Trích OSM khu Hồ Gươm, dựng đồ thị làn, nút giao, pha đèn mặc định, luật; PMTiles nền; trang xem đồ thị trên MapLibre | Test liên thông, không cạnh cụt, luật khớp bảng; golden hình học; xem được trên web |
+| **M1 Mạng đường** | Trích OSM khu Hồ Gươm, dựng đồ thị làn, nút giao, pha đèn mặc định, luật; nền GeoJSON; trang xem đồ thị trên MapLibre | Test liên thông, không cạnh cụt, luật khớp bảng; golden hình học; xem được trên web |
 | **M2 Lõi mô phỏng** | Engine, RNG seed, sinh xe theo OD, xe máy/ô tô/buýt, đèn Webster, Worker, lớp vẽ xe | Bảo toàn số xe; hash trạng thái cố định sau 3.600 bước cùng seed; 3.000 xe ở 10× thời gian thật |
 | **M3 Dò đường** | A*, BPR, dự báo Holt, Yen k=3, logit, chống bầy đàn, đổi đường; các lớp hiển thị tương ứng | A* khớp Dijkstra (kiểm theo thuộc tính); bật chống bầy đàn giảm thời gian chuyến so với tắt trong benchmark |
 | **M4 Đèn thông minh** | Cảm ứng, max-pressure, làn sóng xanh, điều khiển tay; chế độ So sánh; `apps/bench` | Max-pressure không vi phạm trần chờ 90 giây; chế độ thông minh thắng Webster về thời gian chờ ở cả 3 kịch bản, khoảng tin cậy 95% không chồng nhau |
