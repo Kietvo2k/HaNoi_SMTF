@@ -69,10 +69,12 @@ export interface GatingState { active: boolean; u: number; kPrev: number }
 export const createGatingState = (): GatingState => ({ active: false, u: 0, kPrev: 0 });
 
 export interface GatingMeasurement { k: number; inflowByNode: ReadonlyMap<string, number>; simTime: number }
+export interface GatingClampEvent { nodeId: string; raw: number; applied: number; bound: 'min' | 'max' }
 export interface GatingStepResult {
   state: GatingState;
   greenByNode: ReadonlyMap<string, number> | null;
   clamped: string[];
+  clampEvents: GatingClampEvent[];
 }
 
 const SAT = 0.5;
@@ -84,7 +86,7 @@ export function gatingStep(cfg: GatingConfig, st: GatingState, m: GatingMeasurem
   const active = nextActive(st.active, m.k, cfg.kc, cfg.on, cfg.off);
   if (!active) {
     // Tắt/chưa bật: trả quyền cho đèn hiện tại và xoá trạng thái tích phân.
-    return { state: st.active ? { active: false, u: 0, kPrev: m.k } : st, greenByNode: null, clamped: [] };
+    return { state: st.active ? { active: false, u: 0, kPrev: m.k } : st, greenByNode: null, clamped: [], clampEvents: [] };
   }
   let u: number;
   let kPrev: number;
@@ -104,12 +106,16 @@ export function gatingStep(cfg: GatingConfig, st: GatingState, m: GatingMeasurem
   const Tc = cfg.tcS ?? TC;
   const green = new Map<string, number>();
   const clamped: string[] = [];
+  const clampEvents: GatingClampEvent[] = [];
   for (const g of cfg.gateways) {
     const ui = alloc.get(g.nodeId) ?? 0;
     const raw = inflowGreenRaw(ui, g, s, Tc);
     const gi = inflowToGreen(ui, g, s, Tc);
     green.set(g.nodeId, gi);
-    if (raw < g.gMin || raw > g.gCap) clamped.push(g.nodeId);
+    if (raw < g.gMin || raw > g.gCap) {
+      clamped.push(g.nodeId);
+      clampEvents.push({ nodeId: g.nodeId, raw, applied: gi, bound: raw < g.gMin ? 'min' : 'max' });
+    }
   }
-  return { state: { active: true, u, kPrev }, greenByNode: green, clamped };
+  return { state: { active: true, u, kPrev }, greenByNode: green, clamped, clampEvents };
 }

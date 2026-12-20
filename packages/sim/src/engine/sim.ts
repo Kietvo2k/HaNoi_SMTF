@@ -4,6 +4,7 @@ import { EmergencyManager, type EmergencyRecord, type EmergencyView } from './em
 import { ViolationMonitor } from '../violations/monitor.ts';
 import { RecklessBehavior } from '../violations/behavior.ts';
 import { DEFAULT_RECKLESS_SHARE } from '../violations/reckless.ts';
+import { DecisionLog, type DecisionInput } from '../explain/log.ts';
 import { compileDemand, type Demand } from '../demand/demand.ts';
 import type { Scenario } from '../demand/scenario.ts';
 import { PCU_BY_CLASS, kpiOf, updateKpi } from '../metrics/kpi.ts';
@@ -34,6 +35,7 @@ export interface SimOptions {
   emergencyPriority?: boolean; // M5: ưu tiên đèn cho cứu thương (mặc định bật)
   recklessShare?: number;      // M5: tỷ lệ xe liều (mặc định 0,02, trong 0..1)
   bannedTurns?: readonly BannedTurnRule[]; // M5: luật cấm rẽ (cho vi phạm rẽ trái cấm)
+  explain?: boolean; // M5: bật/tắt ghi nhật ký "vì sao" (mặc định bật; không đổi hash)
 }
 
 export interface SimCounters {
@@ -64,6 +66,7 @@ export interface Sim {
   setEmergencyPriority(enabled: boolean): void;
   emergencyView(): EmergencyView;
   violations(): readonly ViolationRecord[];
+  readonly decisionLog: DecisionLog;
 }
 
 export function createSim(o: SimOptions): Sim {
@@ -71,7 +74,9 @@ export function createSim(o: SimOptions): Sim {
   const net = compileNetwork(o.network, { bannedTurns });
   const demand = compileDemand(net, o.scenario);
   const signals = buildSignalSystem(net, demand.movementFlowPcuh);
-  const runtime = createSignalRuntime(net, demand.routes, signals, o.signalMode ?? 'fixed');
+  const decisionLog = new DecisionLog();
+  const sink = o.explain === false ? null : (d: DecisionInput): void => { decisionLog.tryPush(d); };
+  const runtime = createSignalRuntime(net, demand.routes, signals, o.signalMode ?? 'fixed', sink ?? undefined);
   const state = createState(net, o.seed, demand.streams.length);
   initArrivals(state, demand);
   const routing = new RoutingEngine(buildRoutingGraph(net.source), demand.routes, demand.closed, o.seed, {
@@ -79,6 +84,10 @@ export function createSim(o: SimOptions): Sim {
     ...(o.antiHerding !== undefined ? { antiHerding: o.antiHerding } : {}),
     ...(o.antiHerdingFlags !== undefined ? { antiHerdingFlags: o.antiHerdingFlags } : {}),
     ...(o.onRoutingReport ? { onReport: o.onRoutingReport } : {}),
+    ...(sink ? { onReroute: (info: { vehicleId: number; costOld: number; costNew: number; forced: boolean; timeS: number }) => {
+      const gainPct = info.costOld > 0 ? ((info.costOld - info.costNew) / info.costOld) * 100 : 0;
+      sink({ kind: 'reroute', code: info.forced ? 'reroute.forced' : 'reroute.accept', simTime: info.timeS, vehicleId: info.vehicleId, choice: info.forced ? 'buộc' : 'đổi', factors: info.forced ? { costOld: info.costOld, costNew: info.costNew } : { costOld: info.costOld, costNew: info.costNew, gainPct } });
+    } } : {}),
   });
   const emergencies = new EmergencyManager({
     net, graph: routing.graph, routes: demand.routes, closed: routing.closed, runtime,
@@ -92,6 +101,8 @@ export function createSim(o: SimOptions): Sim {
     ? new GatingController(net, signals, o.gating.region, o.gating.calibration, o.gating.enabled ?? true, demand.closed)
     : null;
   let gatingRev = -1;
+  gating?.setDecisionSink(sink);
+  emergencies.setDecisionSink(sink);
   const observer = {
     onCross: (st: SimState, id: number, from: number, to: number, m: number, tp: number, pp: number, pn: number, cls: number): void => {
       gating?.observeCross(from, to, PCU_BY_CLASS[cls]!);
@@ -159,5 +170,6 @@ export function createSim(o: SimOptions): Sim {
     setEmergencyPriority: (enabled) => emergencies.setPriority(enabled),
     emergencyView: () => emergencies.view(),
     violations: () => monitor.records,
+    decisionLog,
   };
 }

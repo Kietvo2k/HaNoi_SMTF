@@ -14,6 +14,8 @@ import { planPhaseAt, stepActuated, stepMaxPressure, type MachineState, type Ste
 import { groupPressure } from './pressure.ts';
 import { ACTUATED_MIN_GREEN_S, MAX_PRESSURE_MIN_GREEN_S, PRESSURE_SMOOTHING } from './signal-params.ts';
 import type { SignalSystem } from './system.ts';
+import type { DecisionInput } from '../explain/log.ts';
+import { capturePhase, emitSwitchDecision } from './signal-explain.ts';
 
 // Điều khiển đèn theo 3 chế độ (spec mục 5.2): cố định Webster có offset làn sóng xanh, cảm ứng (khe 3 s, trần 60 s),
 // max-pressure (áp lực pha, xanh tối thiểu 7 s, trần chờ 90 s), kèm ghi đè pha tay có thời hạn.
@@ -26,7 +28,7 @@ export interface SignalRuntime {
   readonly system: SignalSystem;
   readonly mode: SignalMode;
   setMode(mode: SignalMode): void;
-  setPhase(node: string, phaseId: string, durationS: number, nowS?: number): void;
+  setPhase(node: string, phaseId: string, durationS: number, nowS?: number, silent?: boolean): void;
   update(st: SimState): void;
   setGatingPlans(plans: ReadonlyMap<string, number[]> | null): void;
   view(st: SimState): SignalView;
@@ -35,6 +37,7 @@ export interface SignalRuntime {
 
 export function createSignalRuntime(
   sn: SimNetwork, routes: RouteTable, system: SignalSystem, initialMode: SignalMode = 'fixed',
+  onDecision?: (d: DecisionInput) => void,
 ): SignalRuntime {
   const ctrls = system.controllers;
   const plans = system.plans;
@@ -170,11 +173,15 @@ export function createSignalRuntime(
           const yi = gs.indexOf(LIGHT_YELLOW);
           cs.activeGroup = gi >= 0 ? gi : yi >= 0 ? yi : 0;
         } else if (mode === 'actuated') {
+          const pre = capturePhase(cs);
           gs = stepActuated(cs, n, stepCtx[ci]!);
           cs.phaseT += DT;
+          emitSwitchDecision(onDecision, t, ctrl.nodes[0]!, 'actuated', pre, cs, n);
         } else {
+          const pre = capturePhase(cs);
           gs = stepMaxPressure(cs, n, stepCtx[ci]!);
           cs.phaseT += DT;
+          emitSwitchDecision(onDecision, t, ctrl.nodes[0]!, 'max-pressure', pre, cs, n);
         }
       }
       for (let g = 0; g < n; g++) {
@@ -188,7 +195,7 @@ export function createSignalRuntime(
     });
   };
 
-  const setPhase = (node: string, phaseId: string, durationS: number, nowS = lastTime): void => {
+  const setPhase = (node: string, phaseId: string, durationS: number, nowS = lastTime, silent = false): void => {
     if (!Number.isFinite(durationS) || !(durationS > 0)) throw new Error(`Thời lượng pha phải > 0, nhận ${durationS}`);
     const phase = sn.source.phases.find((p) => p.id === phaseId);
     if (!phase) throw new Error(`Không có pha "${phaseId}" trong mạng`);
@@ -203,6 +210,9 @@ export function createSignalRuntime(
       }
     }
     if (ci < 0) throw new Error(`Pha "${phaseId}" không thuộc bộ điều khiển đèn nào`);
+    if (!silent && onDecision) {
+      onDecision({ kind: 'signal_override', code: 'manual.force', simTime: nowS, nodeId: node, choice: String.fromCharCode(65 + gi), factors: { durationS } });
+    }
     const cs = states[ci]!;
     const n = ctrls[ci]!.groups.length;
     if (cs.manual) {

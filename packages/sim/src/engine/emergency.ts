@@ -14,6 +14,7 @@ import type { SimNetwork } from './network.ts';
 import { bestSlotAt, createSlotPick, placeVehicle } from './spawner.ts';
 import { CLASS_PARAMS, CLS_CAR } from './params.ts';
 import type { SimState } from './state.ts';
+import type { DecisionInput } from '../explain/log.ts';
 
 export interface EmergencyRecord {
   vehicleId: number; fromNode: string; toNode: string;
@@ -51,6 +52,8 @@ export class EmergencyManager {
   private readonly records: EmergencyRecord[] = [];
   private readonly holdStart = new Map<string, number>();
   private preemptions: EmergencyPreemption[] = [];
+  private sink: ((d: DecisionInput) => void) | null = null;
+  private prevPreemptKeys = new Set<string>();
   private readonly phaseNode = new Map<string, string>();
 
   constructor(d: EmergencyDeps) {
@@ -60,6 +63,7 @@ export class EmergencyManager {
   }
 
   get priorityEnabled(): boolean { return this.priority; }
+  setDecisionSink(fn: ((d: DecisionInput) => void) | null): void { this.sink = fn; }
   setPriority(enabled: boolean): void {
     this.priority = enabled;
     if (!enabled) this.preemptions = [];
@@ -89,6 +93,7 @@ export class EmergencyManager {
     };
     this.records.push(rec);
     if (this.records.length > MAX_RECORDS) this.records.shift();
+    this.sink?.({ kind: 'emergency', code: 'emergency.spawn', simTime: nowS, vehicleId: id, choice: `${fromNode} → ${toNode}`, factors: { estPriorityS: rEmg.cost, estNoPriorityS: rNormal.cost } });
     const act: Active = { rec, slot: -1, queued: true, routeId };
     this.active.set(id, act);
     this.tryPlace(st, act);
@@ -152,6 +157,7 @@ export class EmergencyManager {
     cands.sort((x, y) => x.etaS - y.etaS || x.rec.vehicleId - y.rec.vehicleId);
     const usedCtrl = new Set<number>();
     const applied: EmergencyPreemption[] = [];
+    const appliedKeys = new Set<string>();
     for (const c of cands) {
       if (usedCtrl.has(c.ci)) continue;
       const key = `${c.rec.vehicleId}:${c.ci}`;
@@ -160,10 +166,15 @@ export class EmergencyManager {
       if (remain <= 0.5) continue;
       usedCtrl.add(c.ci);
       const duration = Math.max(0.5, Math.min(c.etaS + EMERGENCY_HOLD_EXTRA_S + 0.5, remain));
-      this.d.runtime.setPhase(c.nodeId, c.phaseId, duration, st.time);
+      this.d.runtime.setPhase(c.nodeId, c.phaseId, duration, st.time, true);
       applied.push({ controllerId: this.d.runtime.system.controllers[c.ci]!.id, nodeId: c.nodeId, vehicleId: c.rec.vehicleId, etaS: c.etaS, tauS: c.tauS });
+      if (!this.prevPreemptKeys.has(key)) {
+        this.sink?.({ kind: 'emergency', code: 'emergency.request', simTime: st.time, nodeId: c.nodeId, vehicleId: c.rec.vehicleId, choice: String.fromCharCode(65 + c.gi), factors: { etaS: c.etaS, tauS: c.tauS } });
+      }
+      appliedKeys.add(key);
     }
     this.preemptions = applied;
+    this.prevPreemptKeys = appliedKeys;
   }
 
   private checkRedStop(st: SimState, a: Active): void {

@@ -160,3 +160,10 @@ export interface ViolationRecord {
   id: string; kind: ViolationKind; nodeId?: string; edgeId?: string; simTime: number;
   plate: string; vehicleClass: VehicleClass; vehicleId: number;
 }
+
+// M5: nhật ký quyết định "vì sao" (spec mục 5.6). Văn bản không lưu trong bộ đệm; dựng khi hiển thị từ factors.
+export type DecisionKind = 'signal_phase' | 'signal_override' | 'reroute' | 'gating' | 'emergency';
+export interface DecisionRecord {
+  seq: number; simTime: number; kind: DecisionKind; nodeId?: string; edgeId?: string; vehicleId?: number;
+  choice: string; factors: Record<string, number>; code: string;
+}

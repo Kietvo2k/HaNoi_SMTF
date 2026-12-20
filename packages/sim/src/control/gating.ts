@@ -4,6 +4,7 @@ import type { SimNetwork } from '../engine/network.ts';
 import type { SimState } from '../engine/state.ts';
 import type { SignalSystem } from '../signals/system.ts';
 import { DT, SAT_FLOW_PCU_PER_LANE_H } from '../engine/params.ts';
+import type { DecisionInput } from '../explain/log.ts';
 import { createGatingState, gatingStep, type GatingConfig, type GatingState } from './pi.ts';
 
 // Vùng điều tiết + bộ điều khiển gating bám vào sim: đo k/q mỗi bước, chốt PI mỗi chu kỳ 60 s,
@@ -63,6 +64,8 @@ export class GatingController {
   private decisionCount = 0;
   private closedCount = 0;
   private plansRevision = 0;
+  private sink: ((d: DecisionInput) => void) | null = null;
+  private lastLoggedU: number | null = null;
 
   constructor(sn: SimNetwork, signals: SignalSystem, region: GatingRegionData, cal: MfdCalibration, enabled: boolean,
     closed: Uint8Array) {
@@ -141,6 +144,7 @@ export class GatingController {
   get plansForRuntime(): ReadonlyMap<string, number[]> { return this.plans; }
   get plansRev(): number { return this.plansRevision; }
   get decisions(): number { return this.decisionCount; }
+  setDecisionSink(fn: ((d: DecisionInput) => void) | null): void { this.sink = fn; }
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
@@ -149,6 +153,7 @@ export class GatingController {
       this.green = null;
       this.plans = new Map();
       this.plansRevision++;
+      this.lastLoggedU = null;
     }
   }
 
@@ -208,7 +213,28 @@ export class GatingController {
       this.inflow.clear();
       return;
     }
+    const prevActive = this.state.active;
     const res = gatingStep(this.config, this.state, { k: kAvg, inflowByNode: this.inflow, simTime: st.time });
+    const sink = this.sink;
+    if (sink) {
+      if (!prevActive && res.state.active) {
+        sink({ kind: 'gating', code: 'gating.on', simTime: st.time, choice: 'on', factors: { k: kAvg, threshold: this.config.on * this.config.kc } });
+        this.lastLoggedU = res.state.u;
+      } else if (prevActive && !res.state.active) {
+        sink({ kind: 'gating', code: 'gating.off', simTime: st.time, choice: 'off', factors: { k: kAvg, threshold: this.config.off * this.config.kc } });
+        this.lastLoggedU = null;
+      } else if (res.state.active) {
+        if (this.lastLoggedU === null || Math.abs(res.state.u - this.lastLoggedU) > 0.1 * Math.max(1, Math.abs(this.lastLoggedU))) {
+          sink({ kind: 'gating', code: 'gating.update', simTime: st.time, choice: 'update', factors: { u: res.state.u, k: kAvg, kc: this.config.kc } });
+          this.lastLoggedU = res.state.u;
+        }
+      }
+      if (res.state.active) {
+        for (const ce of res.clampEvents) {
+          sink({ kind: 'gating', code: ce.bound === 'min' ? 'gating.clamp' : 'gating.clamp.max', simTime: st.time, nodeId: ce.nodeId, choice: 'clamp', factors: { applied: ce.applied, raw: ce.raw } });
+        }
+      }
+    }
     this.state = res.state;
     this.green = res.greenByNode ? new Map(res.greenByNode) : null;
     this.inflow.clear();

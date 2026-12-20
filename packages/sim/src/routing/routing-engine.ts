@@ -27,6 +27,7 @@ export interface RoutingOptions {
   antiHerding?: boolean;
   antiHerdingFlags?: AntiHerding;
   onReport?: (report: RoutingReport) => void;
+  onReroute?: (info: { vehicleId: number; costOld: number; costNew: number; forced: boolean; timeS: number }) => void;
 }
 
 // Spec 5.1: logit và trần 10% là luật của chu kỳ đổi đường; công tắc chống bầy đàn bật/tắt tải ảo.
@@ -63,6 +64,7 @@ export class RoutingEngine {
   private readonly edgeLoad: Float64Array;
   private readonly forecast: Float64Array;
   private readonly onReport: ((r: RoutingReport) => void) | null;
+  private readonly onReroute: ((info: { vehicleId: number; costOld: number; costNew: number; forced: boolean; timeS: number }) => void) | null;
   private readonly initCache = new Map<number, KPath[]>();
   private initHeur: (destNode: number) => (edge: number) => number;
   private closedCount = 0;
@@ -93,6 +95,7 @@ export class RoutingEngine {
     this.antiHerding = opts.antiHerding ?? true;
     this.flags = opts.antiHerdingFlags ?? (this.antiHerding ? ENGINE_ON : ENGINE_OFF);
     this.onReport = opts.onReport ?? null;
+    this.onReroute = opts.onReroute ?? null;
   }
 
   /** Gọi ngay sau khi một xe được đặt vào mạng: gán đích, cờ app và chọn tuyến ban đầu nếu có app. */
@@ -237,6 +240,7 @@ export class RoutingEngine {
     const entries: DecisionEntry[] = [];
     for (const item of nonGuidedForced) {
       this.applyDecision(st, item.slot, item.entry.d, `fr:${this.cycle}:${item.entry.d.vehicleId}`, st.time);
+      this.onReroute?.({ vehicleId: item.entry.d.vehicleId, costOld: item.entry.d.costOld, costNew: item.entry.d.costNew, forced: true, timeS: st.time });
       entries.push(item.entry);
       this.avoided++;
     }
@@ -244,6 +248,8 @@ export class RoutingEngine {
       const slot = slotById.get(d.vehicleId);
       if (slot === undefined) continue;
       this.applyDecision(st, slot, d, `rr:${this.cycle}:${d.vehicleId}`, st.time);
+      const forcedD = Array.from(d.oldRoute).some((x) => this.closed[x]);
+      this.onReroute?.({ vehicleId: d.vehicleId, costOld: d.costOld, costNew: d.costNew, forced: forcedD, timeS: st.time });
       entries.push({ d, destNode: s.dest[slot]! });
       this.avoided++;
     }
