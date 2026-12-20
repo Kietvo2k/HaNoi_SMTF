@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { CompareView } from './compare/CompareView.tsx';
 import { basemap, network } from './data/hoan-kiem.ts';
 import { NetworkMap } from './map/NetworkMap.tsx';
+import { EmergencyPanel } from './sim/EmergencyPanel.tsx';
+import { GatingLayer } from './sim/GatingLayer.tsx';
+import { InfoTabs } from './sim/InfoTabs.tsx';
 import { networkStats, type EdgeProps } from './map/network-geojson.ts';
 import { installDebugHook } from './sim/debug-hook.ts';
 import { RoutingControls } from './sim/RoutingControls.tsx';
@@ -28,6 +31,11 @@ export function App() {
   const origin = useSimStore((s) => s.scenario?.origin ?? null);
   const signals = useSimStore((s) => s.signals);
   const simTimeS = useSimStore((s) => s.stats?.simTimeS ?? 0);
+  const mfd = useSimStore((s) => s.mfd);
+  const decisions = useSimStore((s) => s.decisions);
+  const violations = useSimStore((s) => s.violations);
+  const explainMeta = useSimStore((s) => s.explainMeta);
+  const emergency = useSimStore((s) => s.emergency);
   useEffect(() => installDebugHook(sim.send, sim.crashWorker), [sim.send, sim.crashWorker]);
   return (
     <div className="app">
@@ -48,14 +56,17 @@ export function App() {
             <RoutingLayer map={map} origin={origin} network={network} />
             <VehicleLayer map={map} frames={sim.frames} origin={origin} />
             <SignalLayer map={map} nodes={network.nodes} signals={signals} selectedId={selectedCtrl} onSelect={setSelectedCtrl} />
+            <GatingLayer map={map} network={network} mfd={mfd} />
           </div>
           <aside>
             <h2>Mô phỏng</h2>
             <SimControls send={sim.send} restart={sim.restart} />
+            <EmergencyPanel network={network} emergency={emergency} send={sim.send} />
             <RoutingControls send={sim.send} />
             <SignalPanel
               send={sim.send} signals={signals} selectedId={selectedCtrl} onSelect={setSelectedCtrl} simTimeS={simTimeS}
             />
+            <InfoTabs network={network} mfd={mfd} decisions={decisions} violations={violations} explainMeta={explainMeta} />
             <h2>Mạng đường khu Hồ Gươm</h2>
             <dl>
               <dt>Nút giao</dt><dd data-testid="stat-nodes">{vi.format(stats.interiorNodes)}</dd>

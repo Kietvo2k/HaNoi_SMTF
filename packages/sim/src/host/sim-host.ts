@@ -1,6 +1,7 @@
 import {
-  parseEnvelope, type NetworkData, type SimCommand, type SimCommandType, type SimErrorCode, type SimEvent, type SimSpeed,
+  parseEnvelope, type BannedTurnRule, type NetworkData, type SimCommand, type SimErrorCode, type SimEvent, type SimSpeed,
 } from '@smtf/shared';
+import type { GatingOptions } from '../control/gating.ts';
 import type { Scenario } from '../demand/scenario.ts';
 import { totalVehPerHour } from '../demand/scenario.ts';
 import { DT } from '../engine/params.ts';
@@ -9,18 +10,17 @@ import { writeSnapshot } from '../engine/snapshot.ts';
 
 // Lõi của sim.worker, không phụ thuộc Worker hay DOM: nhận thông điệp thô, trả sự kiện qua `post`.
 // Mọi lệnh đều có đúng một phản hồi `ack` hoặc `error` có mã (spec mục 3.3, 11).
-export interface ScenarioEntry { id: string; name: string; network: NetworkData; scenario: Scenario }
+export interface ScenarioEntry { id: string; name: string; network: NetworkData; scenario: Scenario; bannedTurns?: readonly BannedTurnRule[] }
 export interface HostClock { now(): number; every(ms: number, fn: () => void): () => void }
-export interface HostDeps { scenarios: readonly ScenarioEntry[]; post: (ev: SimEvent, transfer: ArrayBuffer[]) => void; clock: HostClock }
+export interface HostDeps {
+  scenarios: readonly ScenarioEntry[]; post: (ev: SimEvent, transfer: ArrayBuffer[]) => void; clock: HostClock;
+  gating?: GatingOptions; recklessShare?: number; emergencyPriority?: boolean;
+}
 export interface SimHost { handle(raw: unknown): void; dispose(): void }
 
 export const TICK_MS = 100;            // 10 Hz ảnh chụp
 export const STATS_EVERY_TICKS = 10;   // thống kê mỗi giây
 const MAX_CATCH_UP = 3;                // bù tối đa 3 lần số bước danh định mỗi nhịp
-
-const LATER: Partial<Record<SimCommandType, string>> = {
-  spawnEmergency: 'M5', setGating: 'M5',
-};
 
 class HostError extends Error {
   readonly code: SimErrorCode;
@@ -42,6 +42,8 @@ export function createSimHost(deps: HostDeps): SimHost {
   let tick = 0;
   let win = { wallMs: 0, computeMs: 0, simS: 0 };
   let last = { capacityX: null as number | null, achievedX: null as number | null };
+  let sentViolationId = 0;
+  let sentDecisionSeq = 0;
 
   const need = (): Sim => {
     if (!sim) throw new HostError('NO_SCENARIO', 'Chưa nạp kịch bản: gửi setScenario trước');
@@ -59,6 +61,20 @@ export function createSimHost(deps: HostDeps): SimHost {
       hash: s.hash(), kpi: c.kpi,
     } }, []);
     deps.post({ type: 'signals', view: s.signalView() }, []);
+    const vs = s.violations();
+    const fresh = vs.filter((r) => Number(r.id.slice(2)) > sentViolationId);
+    if (fresh.length > 0) {
+      sentViolationId = Number(fresh[fresh.length - 1]!.id.slice(2));
+      deps.post({ type: 'violations', items: fresh.map((r) => ({ ...r })) }, []);
+    }
+    const log = s.decisionLog;
+    const decisions = log.since(sentDecisionSeq).map((d) => ({ ...d, factors: { ...d.factors } }));
+    sentDecisionSeq = log.lastSeq;
+    if (decisions.length > 0 || log.dropped > 0 || log.suppressed > 0) {
+      deps.post({ type: 'explain', decisions, nextSeq: log.lastSeq, dropped: log.dropped, suppressed: log.suppressed }, []);
+    }
+    deps.post({ type: 'mfd', view: s.mfdView() }, []);
+    deps.post({ type: 'emergency', view: s.emergencyView() }, []);
   };
   const pause = (): void => {
     stopTimer?.();
@@ -107,8 +123,14 @@ export function createSimHost(deps: HostDeps): SimHost {
         sim = createSim({
           network: found.network, scenario: found.scenario, seed: cmd.seed,
           guidanceShare, antiHerding,
+          bannedTurns: found.bannedTurns ?? [],
+          ...(deps.gating ? { gating: deps.gating } : {}),
+          ...(deps.recklessShare !== undefined ? { recklessShare: deps.recklessShare } : {}),
+          ...(deps.emergencyPriority !== undefined ? { emergencyPriority: deps.emergencyPriority } : {}),
           onRoutingReport: (report) => deps.post({ type: 'routing', report }, []),
         });
+        sentViolationId = 0;
+        sentDecisionSeq = 0;
         seed = cmd.seed;
         last = { capacityX: null, achievedX: null };
         deps.post({ type: 'scenarioLoaded', info: {
@@ -136,7 +158,7 @@ export function createSimHost(deps: HostDeps): SimHost {
         return;
       case 'step': {
         const s = need();
-        pause();
+        if (stopTimer) throw new HostError('NOT_PAUSED', 'Mô phỏng đang chạy: gọi pause trước khi step');
         s.step(cmd.count);
         postSnapshot(s);
         postStats(s);
@@ -180,8 +202,25 @@ export function createSimHost(deps: HostDeps): SimHost {
         postStats(s);
         return;
       }
+      case 'spawnEmergency': {
+        const s = need();
+        try {
+          s.spawnEmergency(cmd.fromNode, cmd.toNode);
+        } catch (err) {
+          throw new HostError('BAD_ARGUMENT', (err as Error).message);
+        }
+        postStats(s);
+        return;
+      }
+      case 'setGating': {
+        const s = need();
+        if (!s.gating) throw new HostError('BAD_ARGUMENT', 'Không có vùng gating: chưa cấu hình vùng điều tiết');
+        s.setGating(cmd.enabled);
+        postStats(s);
+        return;
+      }
       default:
-        throw new HostError('NOT_IMPLEMENTED', `Lệnh ${cmd.type} thuộc mốc ${LATER[cmd.type] ?? 'sau'}, M2 chưa hỗ trợ`);
+        throw new HostError('NOT_IMPLEMENTED', `Lệnh ${String((cmd as { type?: unknown }).type)} chưa được hỗ trợ`);
     }
   };
 

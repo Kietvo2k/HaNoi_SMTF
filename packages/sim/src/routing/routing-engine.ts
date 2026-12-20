@@ -3,8 +3,10 @@ import {
   type RoutingDecisionView, type RoutingReport,
 } from '@smtf/shared';
 import { createRng, rngNext } from '../engine/rng.ts';
+import { emergencyEdgeCost } from '../signals/emergency.ts';
 import type { SimState } from '../engine/state.ts';
 import { fillEdgeCosts } from './bpr.ts';
+import { appScore, ENGINE_OFF, ENGINE_ON, mix32, sameRoute } from './engine-config.ts';
 import { createExactHeuristic } from './exact-heuristic.ts';
 import { forcedDetourFor } from './forced-detour.ts';
 import { DEFAULT_TURN_PENALTIES, type RoutingGraph } from './graph.ts';
@@ -27,28 +29,10 @@ export interface RoutingOptions {
   antiHerding?: boolean;
   antiHerdingFlags?: AntiHerding;
   onReport?: (report: RoutingReport) => void;
+  onReroute?: (info: { vehicleId: number; costOld: number; costNew: number; forced: boolean; timeS: number }) => void;
 }
 
-// Spec 5.1: logit và trần 10% là luật của chu kỳ đổi đường; công tắc chống bầy đàn bật/tắt tải ảo.
-// (Ref 7.5 để ngỏ việc OFF có bỏ cả trần hay không; ở đây giữ logit + trần, chỉ tắt cơ chế tải ảo.)
-export const ENGINE_ON: AntiHerding = Object.freeze({ logit: true, shuffle: true, cap: true, virtualLoad: true });
-export const ENGINE_OFF: AntiHerding = Object.freeze({ logit: true, shuffle: false, cap: true, virtualLoad: false });
-function mix32(a: number, b: number, c: number): number {
-  let h = ((a >>> 0) ^ Math.imul(b | 0, 0x9e3779b1) ^ Math.imul(c | 0, 0x85ebca6b)) >>> 0;
-  h ^= h >>> 16;
-  h = Math.imul(h, 0x7feb352d) >>> 0;
-  h ^= h >>> 15;
-  h = Math.imul(h, 0x846ca68b) >>> 0;
-  h ^= h >>> 16;
-  return h >>> 0;
-}
-const appScore = (seed: number, id: number): number => mix32(seed, id, 0x4852) / 4294967296;
-
-const sameRoute = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-};
+export { ENGINE_OFF, ENGINE_ON } from './engine-config.ts';
 
 export class RoutingEngine {
   readonly graph: RoutingGraph;
@@ -61,6 +45,7 @@ export class RoutingEngine {
   private readonly edgeLoad: Float64Array;
   private readonly forecast: Float64Array;
   private readonly onReport: ((r: RoutingReport) => void) | null;
+  private readonly onReroute: ((info: { vehicleId: number; costOld: number; costNew: number; forced: boolean; timeS: number }) => void) | null;
   private readonly initCache = new Map<number, KPath[]>();
   private initHeur: (destNode: number) => (edge: number) => number;
   private closedCount = 0;
@@ -92,6 +77,7 @@ export class RoutingEngine {
     this.antiHerding = opts.antiHerding ?? true;
     this.flags = opts.antiHerdingFlags ?? (this.antiHerding ? ENGINE_ON : ENGINE_OFF);
     this.onReport = opts.onReport ?? null;
+    this.onReroute = opts.onReroute ?? null;
   }
 
   /** Gọi ngay sau khi một xe được đặt vào mạng: gán đích, cờ app và chọn tuyến ban đầu nếu có app. */
@@ -166,12 +152,29 @@ export class RoutingEngine {
     this.initHeur = createExactHeuristic(this.graph, this.edgeCost, DEFAULT_TURN_PENALTIES, this.closed);
   }
 
+  /** M5: chi phí cạnh hiện tại cho xe thường (bản sao) để cứu thương so sánh/đi khi tắt ưu tiên. */
+  normalEdgeCosts(): Float64Array {
+    return this.edgeCost.slice();
+  }
+
+  /** M5: chi phí cạnh cho xe cứu thương theo cùng dự báo tải nhưng giảm trọng số kẹt (ω mặc định 0,25). */
+  emergencyEdgeCosts(omega = 0.25): Float64Array {
+    const out = new Float64Array(this.graph.edgeCount);
+    for (let e = 0; e < out.length; e++) {
+      const ratio = this.edgeLoad[e]! / this.graph.capacityPcu[e]!;
+      out[e] = emergencyEdgeCost(this.graph.t0[e]!, ratio, omega);
+    }
+    return out;
+  }
+
   /** Gọi sau mỗi bước mô phỏng: cộng PCU theo cạnh; đủ 60 bước thì cập nhật dự báo và xét đổi đường. */
   afterStep(st: SimState): void {
     const s = st.store;
     const accum = this.accum;
     for (let i = 0; i < s.cap; i++) {
-      if (s.alive[i]) accum[s.edge[i]!] = accum[s.edge[i]!]! + PCU_BY_CLS[s.cls[i]!]!;
+      if (!s.alive[i]) continue;
+      const e = s.edge[i]!;
+      if (e < accum.length) accum[e] = accum[e]! + PCU_BY_CLS[s.cls[i]!]!;
     }
     this.cycleSteps++;
     if (st.steps % ROUTING_CYCLE_STEPS !== 0) return;
@@ -201,6 +204,7 @@ export class RoutingEngine {
     const nonGuidedForced: Array<{ slot: number; entry: DecisionEntry }> = [];
     for (let i = 0; i < s.cap; i++) {
       if (!s.alive[i]) continue;
+      if (s.emg[i] === 1 || s.reckless[i] !== 0 || s.edge[i]! >= g.edgeCount) continue; // M5: cứu thương/xe liều/cạnh bóng không đổi đường
       const id = s.id[i]!;
       slotById.set(id, i);
       const route = this.routes.list[s.route[i]!]!;
@@ -231,6 +235,7 @@ export class RoutingEngine {
     const entries: DecisionEntry[] = [];
     for (const item of nonGuidedForced) {
       this.applyDecision(st, item.slot, item.entry.d, `fr:${this.cycle}:${item.entry.d.vehicleId}`, st.time);
+      this.onReroute?.({ vehicleId: item.entry.d.vehicleId, costOld: item.entry.d.costOld, costNew: item.entry.d.costNew, forced: true, timeS: st.time });
       entries.push(item.entry);
       this.avoided++;
     }
@@ -238,6 +243,8 @@ export class RoutingEngine {
       const slot = slotById.get(d.vehicleId);
       if (slot === undefined) continue;
       this.applyDecision(st, slot, d, `rr:${this.cycle}:${d.vehicleId}`, st.time);
+      const forcedD = Array.from(d.oldRoute).some((x) => this.closed[x]);
+      this.onReroute?.({ vehicleId: d.vehicleId, costOld: d.costOld, costNew: d.costNew, forced: forcedD, timeS: st.time });
       entries.push({ d, destNode: s.dest[slot]! });
       this.avoided++;
     }

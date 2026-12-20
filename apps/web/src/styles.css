@@ -42,3 +42,21 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .compare-kpis td:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
 .compare-kpis .hint { font-size: 12px; color: #475569; }
 @media (max-width: 900px) { .compare-panes { grid-template-columns: 1fr; } }
+
+/* M5: tab MFD / Vì sao / Vi phạm, viền vùng gating, cứu thương */
+.info-tabs { margin-top: 12px; border-top: 1px solid #e2e8f0; padding-top: 8px; }
+.tabbar { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+.tabbar button { padding: 4px 8px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 4px; cursor: pointer; }
+.tabbar button[aria-selected=true] { font-weight: 700; background: #e0f2fe; border-color: #0284c7; }
+.decision-list { padding-left: 1.4em; margin: 6px 0; font-size: 12px; line-height: 1.4; }
+.decision-list .time { color: #64748b; font-variant-numeric: tabular-nums; }
+.violation-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.violation-table th, .violation-table td { border-bottom: 1px solid #e2e8f0; padding: 2px 4px; text-align: left; }
+.hint { font-size: 11px; color: #64748b; margin: 4px 0; }
+.gating-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.gating-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gating-badge { position: absolute; transform: translate(-50%, -50%); width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; background: rgba(255,255,255,0.85); border: 1px solid #64748b; color: #334155; }
+.gating-badge.active { background: #16a34a; color: #fff; border-color: #166534; box-shadow: 0 0 0 3px rgba(22,163,74,0.25); }
+.emergency-panel .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.emergency-panel select { max-width: 100%; }
+.emergency-latest { margin-top: 6px; }

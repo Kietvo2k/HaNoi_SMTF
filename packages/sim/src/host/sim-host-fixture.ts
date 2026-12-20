@@ -70,6 +70,6 @@ export const SAMPLE: Record<SimCommandType, SimCommand> = {
 };
 
 export const IMPLEMENTED: SimCommandType[] = [
-  'setScenario', 'setSignalMode', 'setPhase', 'closeEdge', 'openEdge', 'setGuidanceShare', 'setAntiHerding',
-  'play', 'pause', 'step', 'setSpeed',
+  'setScenario', 'setSignalMode', 'setPhase', 'closeEdge', 'openEdge', 'spawnEmergency', 'setGuidanceShare', 'setAntiHerding',
+  'setGating', 'play', 'pause', 'step', 'setSpeed',
 ];

@@ -22,6 +22,8 @@ export interface VehicleStore {
   app: Uint8Array;      // 1 nếu xe dùng app dẫn đường
   lastReroute: Float64Array; // thời điểm sim đổi đường gần nhất (s)
   wait: Float64Array;   // thời gian chờ cộng dồn của xe (s), cho KPI M4
+  emg: Uint8Array;      // M5: 1 nếu là xe cứu thương
+  reckless: Uint8Array; // M5: kiểu xe liều (0 không, 1 vượt đỏ, 2 sai chiều, 3 rẽ trái cấm)
 }
 
 function freeList(from: number, to: number): number[] {
@@ -39,7 +41,7 @@ export function createStore(cap = 1024): VehicleStore {
     mark: new Int32Array(cap), pos: new Float64Array(cap), speed: new Float64Array(cap), v0f: new Float64Array(cap),
     spawnT: new Float64Array(cap), lastLc: new Float64Array(cap).fill(-Infinity),
     dest: new Int32Array(cap).fill(-1), app: new Uint8Array(cap), lastReroute: new Float64Array(cap).fill(-Infinity),
-    wait: new Float64Array(cap),
+    wait: new Float64Array(cap), emg: new Uint8Array(cap), reckless: new Uint8Array(cap),
   };
 }
 
@@ -69,6 +71,8 @@ function grow(s: VehicleStore): void {
   s.app = grown(s.app, (n) => new Uint8Array(n), cap);
   s.lastReroute = grown(s.lastReroute, (n) => new Float64Array(n).fill(-Infinity), cap);
   s.wait = grown(s.wait, (n) => new Float64Array(n), cap);
+  s.emg = grown(s.emg, (n) => new Uint8Array(n), cap);
+  s.reckless = grown(s.reckless, (n) => new Uint8Array(n), cap);
   s.free.push(...freeList(s.cap, cap));
   s.cap = cap;
 }
