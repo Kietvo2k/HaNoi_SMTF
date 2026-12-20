@@ -61,6 +61,12 @@ importers:
         specifier: ^8.4.4
         version: 8.4.4(@types/node@26.6.12)
 
+  packages/network:
+    dependencies:
+      '@smtf/shared':
+        specifier: workspace:*
+        version: link:../shared
+
   packages/shared: {}
 
 packages:
