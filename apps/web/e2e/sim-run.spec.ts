@@ -18,7 +18,8 @@ test('nạp kịch bản sáng cao điểm, chạy 10×: xe được vẽ trên 
   await page.goto('/');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
-  await expect(page.getByTestId('sim-scenario').locator('option')).toHaveCount(4);
+  await expect(page.getByTestId('sim-scenario').locator('option')).toHaveCount(5); // gồm kịch bản cao điểm tăng dần
+  await expect(page.getByTestId('sim-scenario').locator('option', { hasText: 'Cao điểm tăng dần' })).toHaveCount(1);
   await page.getByTestId('sim-scenario').selectOption('sang-cao-diem');
   await page.getByTestId('sim-seed').fill('7');
   await page.getByTestId('sim-load').click();

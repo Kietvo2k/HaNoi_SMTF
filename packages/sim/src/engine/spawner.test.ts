@@ -73,6 +73,71 @@ describe('sinh xe theo OD', () => {
   });
 });
 
+describe('sinh xe Poisson không thuần nhất (profile + thinning)', () => {
+  const profScenario = parseScenario({
+    id: 'thu-profile', name: 'Thử profile', description: 'Tải tăng dần', source: 'giả định',
+    mix: { motorbike: 0.75, car: 0.22, bus: 0.03 },
+    od: [{ from: 'tay', to: 'dong', vehPerHour: 3600 }],
+    closedStreets: [], warmStartVehicles: 0,
+    profile: [{ tS: 0, factor: 1 }, { tS: 600, factor: 3 }, { tS: 1200, factor: 3 }],
+  });
+  const profDemand = compileDemand(sn, profScenario);
+
+  it('cùng seed tất định, khác seed thì khác dãy', () => {
+    const a = createState(sn, 3, profDemand.streams.length);
+    const b = createState(sn, 3, profDemand.streams.length);
+    const c = createState(sn, 4, profDemand.streams.length);
+    initArrivals(a, profDemand);
+    initArrivals(b, profDemand);
+    initArrivals(c, profDemand);
+    generateArrivals(a, profDemand, 1200);
+    generateArrivals(b, profDemand, 1200);
+    generateArrivals(c, profDemand, 1200);
+    expect(b.pending).toEqual(a.pending);
+    expect(c.spawned).toBeGreaterThan(0);
+    expect(JSON.stringify(c.pending)).not.toBe(JSON.stringify(a.pending));
+  });
+
+  it('số xe sinh trong các cửa sổ khớp ∫ rate·factor (nhiều seed)', () => {
+    // rate = 3600 xe/giờ = 1 xe/s. factor: 1→3 trên [0,600] (TB 2), 3 trên [600,1200].
+    // Cửa sổ [0,300] (f TB 1,5): 450 xe; [300,600] (f TB 2,5): 750; [600,900]: 900; [900,1200]: 900.
+    const want = [450, 750, 900, 900];
+    const got = [0, 0, 0, 0];
+    const seeds = Array.from({ length: 20 }, (_, i) => i + 1);
+    for (const seed of seeds) {
+      const st = createState(sn, seed, profDemand.streams.length);
+      initArrivals(st, profDemand);
+      let prev = 0;
+      for (let k = 0; k < 4; k++) {
+        generateArrivals(st, profDemand, (k + 1) * 300);
+        got[k]! += st.spawned - prev;
+        prev = st.spawned;
+      }
+    }
+    for (let k = 0; k < 4; k++) {
+      const avg = got[k]! / seeds.length;
+      expect(Math.abs(avg - want[k]!) / want[k]!, `cửa sổ ${k}: TB ${avg} so với ${want[k]}`).toBeLessThan(0.08);
+    }
+  });
+
+  it('profile factor 0 thì không sinh xe trong khoảng đó, hết 0 thì sinh lại', () => {
+    const zeroScenario = parseScenario({
+      id: 'thu-zero', name: 'Thử 0', description: 'Tắt rồi bật', source: 'giả định',
+      mix: { motorbike: 0.75, car: 0.22, bus: 0.03 },
+      od: [{ from: 'tay', to: 'dong', vehPerHour: 3600 }],
+      closedStreets: [], warmStartVehicles: 0,
+      profile: [{ tS: 0, factor: 0 }, { tS: 600, factor: 0 }, { tS: 601, factor: 2 }],
+    });
+    const d = compileDemand(sn, zeroScenario);
+    const st = createState(sn, 1, d.streams.length);
+    initArrivals(st, d);
+    generateArrivals(st, d, 600);
+    expect(st.spawned).toBe(0);
+    generateArrivals(st, d, 900);
+    expect(st.spawned).toBeGreaterThan(400);
+  });
+});
+
 describe('chèn xe vào cửa', () => {
   it('xe vào đầu cạnh khi có chỗ; hàng chờ còn lại được giữ; bảo toàn số xe', () => {
     const st = fresh(2);

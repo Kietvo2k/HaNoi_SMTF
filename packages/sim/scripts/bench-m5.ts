@@ -95,12 +95,13 @@ async function calibrate(): Promise<void> {
   console.log(JSON.stringify({ ok: true, ...out }));
 }
 
-function finalDeviation(history: readonly { t: number; k: number }[], kc: number): { devMeanPct: number; points: number } {
-  if (history.length === 0) return { devMeanPct: NaN, points: 0 };
+function finalDeviation(history: readonly { t: number; k: number }[], kc: number): { devMeanPct: number; points: number; meanK: number } {
+  if (history.length === 0) return { devMeanPct: NaN, points: 0, meanK: NaN };
   const end = history[history.length - 1]!.t;
   const tail = history.filter((p) => p.t > end - 600); // 10 chu kỳ điều khiển 60 s cuối
   const dev = tail.reduce((s, p) => s + Math.abs(p.k - kc) / kc, 0) / Math.max(1, tail.length);
-  return { devMeanPct: dev * 100, points: tail.length };
+  const meanK = tail.reduce((s, p) => s + p.k, 0) / Math.max(1, tail.length);
+  return { devMeanPct: dev * 100, points: tail.length, meanK };
 }
 
 interface Stat { n: number; mean: number; sd: number; se: number; ci95: [number, number] | null }
@@ -145,15 +146,25 @@ async function pi(): Promise<void> {
     const view = sim.mfdView()!;
     const tail = finalDeviation(view.history, cal.kc);
     const c = sim.counters();
-    return { activeSamples, totalSamples, tail, maxK, firstActiveT, avgTripS: c.avgTripS, arrived: c.arrived };
+    return {
+      activeSamples, totalSamples, tail, maxK, firstActiveT, avgTripS: c.avgTripS, arrived: c.arrived, pending: c.pending,
+    };
   };
   const rows = seeds.map((seed) => {
     const off = run(seed, false);
     const on = run(seed, true);
     return {
       seed,
-      ungated: { maxK: off.maxK, activeSamples: off.activeSamples, activeTotal: off.totalSamples, devMeanPct: off.tail.devMeanPct, devPoints: off.tail.points, avgTripS: off.avgTripS, arrived: off.arrived },
-      gated: { maxK: on.maxK, activeSamples: on.activeSamples, activeTotal: on.totalSamples, firstActiveT: on.firstActiveT, devMeanPct: on.tail.devMeanPct, devPoints: on.tail.points, avgTripS: on.avgTripS, arrived: on.arrived },
+      ungated: {
+        maxK: off.maxK, activeSamples: off.activeSamples, activeTotal: off.totalSamples,
+        devMeanPct: off.tail.devMeanPct, devPoints: off.tail.points, tailMeanK: off.tail.meanK,
+        avgTripS: off.avgTripS, arrived: off.arrived, pending: off.pending,
+      },
+      gated: {
+        maxK: on.maxK, activeSamples: on.activeSamples, activeTotal: on.totalSamples, firstActiveT: on.firstActiveT,
+        devMeanPct: on.tail.devMeanPct, devPoints: on.tail.points, tailMeanK: on.tail.meanK,
+        avgTripS: on.avgTripS, arrived: on.arrived, pending: on.pending,
+      },
       criterion: {
         thresholdPct: 10,
         preconditionMaxKOver1_2Kc: off.maxK > 1.2 * cal.kc,
@@ -176,6 +187,10 @@ async function pi(): Promise<void> {
     seedsWithGatingActive: rows.filter((r) => r.gated.activeSamples > 0).length,
     devMeanPctUngated: statOf(rows.map((r) => r.ungated.devMeanPct)),
     devMeanPctGated: devOn,
+    tailMeanKUngated: statOf(rows.map((r) => r.ungated.tailMeanK)),
+    tailMeanKGated: statOf(rows.map((r) => r.gated.tailMeanK)),
+    pendingUngated: statOf(rows.map((r) => r.ungated.pending)),
+    pendingGated: statOf(rows.map((r) => r.gated.pending)),
     avgTripSUngated: statOf(tripOff),
     avgTripSGated: statOf(tripOn),
     avgTripSDiffOffMinusOn: statOf(tripDiff),
@@ -188,9 +203,9 @@ async function pi(): Promise<void> {
     },
     note: 'Sai lệch = trung bình |k−k_c|/k_c trên 600 s cuối (10 chu kỳ điều khiển 60 s); ngưỡng 10% chốt trước khi đo (kế hoạch M5 mục 5).',
   };
-  const out = { fields: ['maxK', 'activeSamples', 'devMeanPct', 'avgTripS'], rows, summary };
+  const out = { fields: ['maxK', 'activeSamples', 'devMeanPct', 'tailMeanK', 'avgTripS', 'pending'], rows, summary };
   console.log(JSON.stringify(out, null, 2));
-  console.log(`Tóm tắt PI ${scenarioId} (n=${rows.length}, k_c=${cal.kc}): max k không gating ${fmtVi(summary.maxKUngated.mean, 2)}, có gating ${fmtVi(summary.maxKGated.mean, 2)}; mẫu bật ${summary.activeSamplesGated}/${summary.activeTotalGated}; sai lệch có gating ${fmtVi(devOn.mean, 2)}% (KTC 95% ${devOn.ci95 ? `[${fmtVi(devOn.ci95[0], 2)}; ${fmtVi(devOn.ci95[1], 2)}]` : 'n/a'}); thời gian chuyến TB không gating ${fmtVi(summary.avgTripSUngated.mean, 1)} s, có gating ${fmtVi(summary.avgTripSGated.mean, 1)} s.`);
+  console.log(`Tóm tắt PI ${scenarioId} (n=${rows.length}, k_c=${cal.kc}): max k không gating ${fmtVi(summary.maxKUngated.mean, 2)}, có gating ${fmtVi(summary.maxKGated.mean, 2)}; mẫu bật ${summary.activeSamplesGated}/${summary.activeTotalGated}; sai lệch có gating ${fmtVi(devOn.mean, 2)}% (KTC 95% ${devOn.ci95 ? `[${fmtVi(devOn.ci95[0], 2)}; ${fmtVi(devOn.ci95[1], 2)}]` : 'n/a'}); mật độ TB 600 s cuối không gating ${fmtVi(summary.tailMeanKUngated.mean, 2)}, có gating ${fmtVi(summary.tailMeanKGated.mean, 2)}; thời gian chuyến TB không gating ${fmtVi(summary.avgTripSUngated.mean, 1)} s, có gating ${fmtVi(summary.avgTripSGated.mean, 1)} s; xe chờ vào mạng cuối kỳ không gating ${fmtVi(summary.pendingUngated.mean, 1)}, có gating ${fmtVi(summary.pendingGated.mean, 1)}.`);
 }
 
 async function emergency(): Promise<void> {

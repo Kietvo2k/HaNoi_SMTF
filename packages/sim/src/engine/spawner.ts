@@ -1,4 +1,5 @@
 import type { Demand, DemandStream } from '../demand/demand.ts';
+import { profileFactor, type ProfilePoint } from '../demand/scenario.ts';
 import { nearestAhead, slotGaps } from '../vehicles/motorbike.ts';
 import { allocSlot } from '../vehicles/store.ts';
 import { insertSorted } from './lanes.ts';
@@ -72,9 +73,23 @@ export function bestSlotAt(sn: SimNetwork, st: SimState, edge: number, cls: numb
   }
 }
 
+function profileMax(profile: readonly ProfilePoint[]): number {
+  let m = 0;
+  for (const p of profile) if (p.factor > m) m = p.factor;
+  return m;
+}
+
 export function initArrivals(st: SimState, demand: Demand): void {
+  const profile = demand.scenario.profile;
+  if (!profile) {
+    demand.streams.forEach((sm, k) => {
+      st.nextArrival[k] = rngExp(st.rng, sm.ratePerS);
+    });
+    return;
+  }
+  const max = profileMax(profile);
   demand.streams.forEach((sm, k) => {
-    st.nextArrival[k] = rngExp(st.rng, sm.ratePerS);
+    st.nextArrival[k] = max > 0 ? rngExp(st.rng, sm.ratePerS * max) : Infinity;
   });
 }
 
@@ -86,13 +101,35 @@ function newPending(st: SimState, demand: Demand, sm: DemandStream, t: number): 
   return { id: st.nextId++, cls, route, v0f, spawnT: t };
 }
 
-/** Sinh mọi xe có thời điểm đến ≤ untilT vào hàng chờ của cạnh vào (dòng Poisson theo từng dòng nhu cầu). */
+/**
+ * Sinh mọi xe có thời điểm đến ≤ untilT vào hàng chờ của cạnh vào (dòng Poisson theo từng dòng nhu cầu).
+ * Có `profile`: Poisson không thuần nhất bằng thinning — ứng viên theo rate·factorMax, nhận với xác suất
+ * factor(t)/factorMax (RNG của sim). Không có `profile`: giữ nguyên chuỗi RNG và hành vi cũ.
+ */
 export function generateArrivals(st: SimState, demand: Demand, untilT: number): void {
+  const profile = demand.scenario.profile;
+  if (!profile) {
+    demand.streams.forEach((sm, k) => {
+      while (st.nextArrival[k]! <= untilT) {
+        const t = st.nextArrival[k]!;
+        st.pending[sm.entryEdge]!.push(newPending(st, demand, sm, t));
+        st.nextArrival[k] = t + rngExp(st.rng, sm.ratePerS);
+      }
+    });
+    return;
+  }
+  const max = profileMax(profile);
+  if (!(max > 0)) return;
   demand.streams.forEach((sm, k) => {
+    const candRate = sm.ratePerS * max;
     while (st.nextArrival[k]! <= untilT) {
       const t = st.nextArrival[k]!;
-      st.pending[sm.entryEdge]!.push(newPending(st, demand, sm, t));
-      st.nextArrival[k] = t + rngExp(st.rng, sm.ratePerS);
+      const f = profileFactor(profile, t);
+      const u = rngNext(st.rng);
+      if (f > 0 && u < f / max) {
+        st.pending[sm.entryEdge]!.push(newPending(st, demand, sm, t));
+      }
+      st.nextArrival[k] = t + rngExp(st.rng, candRate);
     }
   });
 }

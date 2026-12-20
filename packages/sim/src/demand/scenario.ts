@@ -7,6 +7,9 @@ export const GATES: readonly Gate[] = Object.freeze(['bac', 'dong', 'nam', 'tay'
 
 export interface OdRow { from: Gate; to: Gate; vehPerHour: number }
 
+/** Hồ sơ tải theo thời gian mô phỏng: hệ số nhân cường độ đến (nội suy tuyến tính từng đoạn). */
+export interface ProfilePoint { tS: number; factor: number }
+
 export interface Scenario {
   id: string;
   name: string;
@@ -16,6 +19,7 @@ export interface Scenario {
   od: OdRow[];
   closedStreets: string[];              // tên phố đóng cho xe (phố đi bộ), so sau chuẩn hoá NFC
   warmStartVehicles: number;            // số xe đặt sẵn trên mạng lúc bắt đầu
+  profile?: ProfilePoint[];             // hệ số tải theo tS (giây); không có ⇒ hệ số 1
 }
 
 function fail(msg: string): never {
@@ -51,10 +55,47 @@ export function parseScenario(json: unknown): Scenario {
   if (!Array.isArray(closed) || !closed.every((s) => typeof s === 'string' && s !== '')) fail('closedStreets phải là mảng tên phố');
   const warm = json.warmStartVehicles;
   if (!Number.isInteger(warm) || (warm as number) < 0 || (warm as number) > 5000) fail('warmStartVehicles phải nguyên 0..5000');
+  let profile: ProfilePoint[] | undefined;
+  if (json.profile !== undefined) {
+    if (!Array.isArray(json.profile)) fail('profile phải là mảng');
+    if (json.profile.length === 0) fail('profile phải là mảng khác rỗng');
+    const raw = json.profile;
+    const out: ProfilePoint[] = [];
+    raw.forEach((pt: unknown, i: number) => {
+      if (!isObj(pt)) fail(`profile[${i}] phải là object { tS, factor }`);
+      const tS = pt.tS;
+      const factor = pt.factor;
+      if (typeof tS !== 'number' || !Number.isFinite(tS)) fail(`profile[${i}].tS phải là số hữu hạn`);
+      if (typeof factor !== 'number' || !Number.isFinite(factor) || factor < 0) fail(`profile[${i}].factor phải là số hữu hạn ≥ 0`);
+      if (i === 0 && tS !== 0) fail('profile: tS đầu tiên phải bằng 0');
+      if (i > 0 && tS <= out[i - 1]!.tS) fail(`profile: tS phải tăng dần (điểm thứ ${i})`);
+      out.push({ tS, factor });
+    });
+    profile = out;
+  }
   return {
     id, name: json.name as string, description: json.description as string, source: json.source as string,
     mix: m, od, closedStreets: (closed as string[]).map((s) => s.normalize('NFC')), warmStartVehicles: warm as number,
+    ...(profile ? { profile } : {}),
   };
+}
+
+/** Hệ số tải tại thời điểm `tS`: nội suy tuyến tính từng đoạn, giữ giá trị cuối sau điểm cuối; không có profile ⇒ 1. */
+export function profileFactor(profile: readonly ProfilePoint[] | undefined, tS: number): number {
+  if (!profile || profile.length === 0) return 1;
+  const first = profile[0]!;
+  if (tS <= first.tS) return first.factor;
+  const last = profile[profile.length - 1]!;
+  if (tS >= last.tS) return last.factor;
+  for (let i = 0; i < profile.length - 1; i++) {
+    const a = profile[i]!;
+    const b = profile[i + 1]!;
+    if (tS <= b.tS) {
+      const w = (tS - a.tS) / (b.tS - a.tS);
+      return a.factor + (b.factor - a.factor) * w;
+    }
+  }
+  return last.factor;
 }
 
 export function totalVehPerHour(s: Scenario): number {

@@ -44,7 +44,8 @@ async function waitSceneReady(page: Page, i: number): Promise<void> {
   await expect(page.getByTestId('present-caption')).not.toBeEmpty();
   const ws = page.locator('.workspace');
   await expect(ws).toHaveAttribute('data-scene-id', scene.id);
-  await expect(ws).toHaveAttribute('data-scene-ready', 'true', { timeout: 20_000 });
+  // Cảnh gating tua trước 3.600 bước trong Worker nên cần thêm thời gian so với cảnh thường.
+  await expect(ws).toHaveAttribute('data-scene-ready', 'true', { timeout: scene.id === 'gating' ? 45_000 : 20_000 });
   await expect(page.getByTestId(`tab-${scene.focusTab}`)).toHaveAttribute('aria-selected', 'true');
   await expect.poll(async () => {
     const st = await readState(page);
@@ -57,6 +58,7 @@ async function waitSceneReady(page: Page, i: number): Promise<void> {
 }
 
 test('M6 thuyết trình: chạy hết 6 cảnh tất định, không lỗi console, không request ra ngoài origin', async ({ page }) => {
+  test.setTimeout(90_000); // gồm thời gian tua trước 1.800 s của cảnh gating
   const w = watch(page);
   await page.goto('/?debug=1');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
@@ -84,7 +86,11 @@ test('M6 thuyết trình: chạy hết 6 cảnh tất định, không lỗi cons
       await expect(page.getByTestId('mfd-kc')).toHaveAttribute('data-value', String(MFD.kc));
       await expect(page.getByTestId('gating-layer')).toBeVisible();
       await expect(page.locator('.gating-badge')).toHaveCount(3);
-      await expect(page.getByTestId('mfd-active')).not.toHaveText('Đã tắt');
+      // Cảnh dùng kịch bản cao điểm tăng dần, tua sẵn 1.800 s nên PI đã bật thật (không chỉ "chờ ngưỡng").
+      await expect(page.getByTestId('mfd-active')).toHaveAttribute('data-value', 'true', { timeout: 15_000 });
+      await expect(page.getByTestId('mfd-active')).toHaveText('Đang bật (PI)');
+      await expect(page.getByTestId('gating-layer')).toHaveAttribute('data-active', 'true');
+      await expect(page.locator('.gating-badge[data-active="true"]')).toHaveCount(3);
     }
     if (SCENES[i]!.id === 'cuu-thuong') {
       await expect(page.getByTestId('emergency-latest')).toBeVisible({ timeout: 10_000 });

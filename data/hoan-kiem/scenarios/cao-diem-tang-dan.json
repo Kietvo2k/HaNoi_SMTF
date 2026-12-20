@@ -1,0 +1,28 @@
+{
+  "id": "cao-diem-tang-dan",
+  "name": "Cao điểm tăng dần",
+  "description": "Tải tăng dần từ OD sáng cao điểm: hệ số 1 tại 0 s, tăng tuyến tính tới 2 tại 1.800 s rồi giữ tới 3.600 s, không nạp sẵn quá k_c.",
+  "source": "Nguồn: giả định cho thử điều tiết, tải tăng dần từ OD sáng cao điểm (sang-cao-diem); KHÔNG phải số đo. OD giữ nguyên của sang-cao-diem, nạp sẵn như sang-cao-diem, hệ số tải tăng tuyến tính 1→2 trong 1.800 s đầu. Hệ số 2 chọn theo quy tắc đã chốt trước (F nhỏ nhất trong {2, 3, 5, 8} sao cho không gating, 5 seed 1–5, 3.600 s, trung bình max k > 1,2·k_c). Sẽ hiệu chỉnh bằng số đếm camera ở giai đoạn 4.",
+  "mix": { "motorbike": 0.75, "car": 0.22, "bus": 0.03 },
+  "od": [
+    { "from": "nam", "to": "bac", "vehPerHour": 1500 },
+    { "from": "nam", "to": "tay", "vehPerHour": 1100 },
+    { "from": "nam", "to": "dong", "vehPerHour": 600 },
+    { "from": "dong", "to": "tay", "vehPerHour": 1300 },
+    { "from": "dong", "to": "bac", "vehPerHour": 700 },
+    { "from": "dong", "to": "nam", "vehPerHour": 500 },
+    { "from": "tay", "to": "dong", "vehPerHour": 1000 },
+    { "from": "tay", "to": "nam", "vehPerHour": 700 },
+    { "from": "tay", "to": "bac", "vehPerHour": 500 },
+    { "from": "bac", "to": "nam", "vehPerHour": 900 },
+    { "from": "bac", "to": "tay", "vehPerHour": 600 },
+    { "from": "bac", "to": "dong", "vehPerHour": 500 }
+  ],
+  "closedStreets": [],
+  "warmStartVehicles": 400,
+  "profile": [
+    { "tS": 0, "factor": 1 },
+    { "tS": 1800, "factor": 2 },
+    { "tS": 3600, "factor": 2 }
+  ]
+}
