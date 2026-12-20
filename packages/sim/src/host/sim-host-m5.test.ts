@@ -40,13 +40,15 @@ describe('sim host — lệnh và sự kiện M5', () => {
     expect(send({ type: 'spawnEmergency', fromNode: 'a', toNode: 'b' })).toMatchObject({ type: 'error', cmd: 'spawnEmergency', code: 'BAD_ARGUMENT' });
     expect(send({ type: 'spawnEmergency', fromNode: 'g0_0', toNode: 'g0_0' })).toMatchObject({ code: 'BAD_ARGUMENT' });
     expect(send(SAMPLE.spawnEmergency)).toMatchObject({ type: 'ack', cmd: 'spawnEmergency' });
-    expect(send({ type: 'setGating', enabled: false })).toMatchObject({ type: 'ack', cmd: 'setGating' });
-    expect(send({ type: 'setGating', enabled: true })).toMatchObject({ type: 'ack', cmd: 'setGating' });
+    expect(send({ type: 'setGating', enabled: false })).toMatchObject({ type: 'error', cmd: 'setGating', code: 'BAD_ARGUMENT' });
+    expect(send({ type: 'setGating', enabled: true })).toMatchObject({ type: 'error', cmd: 'setGating', code: 'BAD_ARGUMENT' });
   });
 
   it('mỗi lần stats/step gửi sự kiện violations, explain, mfd, emergency; step khi chạy trả NOT_PAUSED', () => {
     const { send, of, clock } = m5Setup();
     send(SAMPLE.setScenario);
+    expect(send({ type: 'setGating', enabled: false })).toMatchObject({ type: 'ack', cmd: 'setGating' });
+    expect(send({ type: 'setGating', enabled: true })).toMatchObject({ type: 'ack', cmd: 'setGating' });
     send({ type: 'setSignalMode', mode: 'max-pressure' });
     send({ type: 'step', count: 130 });
     expect(of('mfd').at(-1)!.view).toMatchObject({ enabled: true, active: true, method: 'test' });
@@ -77,5 +79,16 @@ describe('sim host — lệnh và sự kiện M5', () => {
     send({ type: 'step', count: 130 });
     expect(of('mfd').at(-1)!.view).toBeNull();
     expect(of('explain').length).toBeGreaterThan(0);
+  });
+
+  it('không cấu hình vùng gating: lệnh setGating trả BAD_ARGUMENT và không ack', () => {
+    const { send, events } = setup();
+    expect(send(SAMPLE.setScenario)).toMatchObject({ type: 'ack' });
+    const before = events.length;
+    const reply = send({ type: 'setGating', enabled: true });
+    expect(reply).toMatchObject({ type: 'error', cmd: 'setGating', code: 'BAD_ARGUMENT' });
+    const acks = events.slice(before).map((e) => e.ev).filter((e) => e.type === 'ack');
+    expect(acks).toEqual([]);
+    expect(send({ type: 'setGating', enabled: false })).toMatchObject({ type: 'error', code: 'BAD_ARGUMENT' });
   });
 });

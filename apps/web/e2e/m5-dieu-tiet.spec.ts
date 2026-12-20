@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const ORIGIN = 'http://127.0.0.1:4173';
+const MFD = JSON.parse(readFileSync(new URL('../../../data/hoan-kiem/mfd.json', import.meta.url), 'utf8')) as {
+  kc: number;
+};
 
 function watch(page: Page): { errors: string[]; requests: string[] } {
   const errors: string[] = [];
@@ -33,7 +37,7 @@ test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, c�
   await expect(page.getByTestId('mfd-chart')).toBeVisible();
   await expect(page.getByTestId('mfd-current')).toBeVisible();
   expect(Number(await page.getByTestId('mfd-current').getAttribute('data-k'))).toBeGreaterThanOrEqual(0);
-  await expect(page.getByTestId('mfd-kc')).toHaveAttribute('data-value', '9');
+  await expect(page.getByTestId('mfd-kc')).toHaveAttribute('data-value', String(MFD.kc));
   await expect(page.getByTestId('gating-layer')).toBeVisible();
   await expect(page.getByTestId('gating-region')).toBeVisible();
   expect(await page.locator('.gating-badge').count()).toBe(3);
@@ -47,9 +51,16 @@ test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, c�
   expect(codes.some((c) => c.startsWith('maxpressure.'))).toBe(true);
   await expect(page.getByTestId('panel-explain')).toContainText('chọn pha');
 
-  // Tab Vi phạm: chỉ bản ghi có loại hợp lệ, biển giả dạng GIẢ-*
+  // Tab Vi phạm: chờ hàng thật xuất hiện; biển số là biển giả GIẢ-*
   await page.getByRole('tab', { name: /Vi phạm/ }).click();
   await expect(page.getByTestId('panel-violations')).toBeVisible();
+  const vrows = page.getByTestId('violation-item');
+  await expect(vrows.first()).toBeVisible({ timeout: 15_000 });
+  const plates = await vrows.evaluateAll((els) => els.map((e) => e.querySelectorAll('td')[3]?.textContent?.trim() ?? ''));
+  expect(plates.length).toBeGreaterThan(0);
+  for (const plate of plates) expect(plate.startsWith('GIẢ-'), `biển giả bất thường: ${plate}`).toBe(true);
+  const vkinds = await vrows.evaluateAll((els) => els.map((e) => e.getAttribute('data-kind') ?? ''));
+  expect(vkinds.every((k) => ['red_light', 'wrong_way', 'banned_left_turn'].includes(k))).toBe(true);
   await expect(page.getByTestId('panel-violations')).toContainText('biển giả');
 
   // Nút bước: đang tạm dừng thì step đúng 0,5 s

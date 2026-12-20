@@ -55,7 +55,7 @@ describe('DecisionLog bộ đệm vòng', () => {
     expect(() => new DecisionLog(1.5)).toThrow();
   });
 
-  it('gộp theo (nodeId, kind) tối đa 1 bản ghi / 5 s sim; reroute không gộp', () => {
+  it('gộp theo (nodeId, code, vehicleId) tối đa 1 bản ghi / 5 s sim; reroute không gộp', () => {
     const log = new DecisionLog(10);
     expect(log.tryPush(rec(0))).toBe(1);
     expect(log.tryPush(rec(0.5))).toBeNull();
@@ -65,6 +65,31 @@ describe('DecisionLog bộ đệm vòng', () => {
     expect(log.tryPush(rec(10, { kind: 'reroute', vehicleId: 3, factors: { costOld: 10, costNew: 8, gainPct: 20 }, code: 'reroute.accept' }))).toBe(3);
     expect(log.tryPush(rec(10, { kind: 'reroute', vehicleId: 4, factors: { costOld: 10, costNew: 8, gainPct: 20 }, code: 'reroute.accept' }))).toBe(4);
     expect(log.since(2).map((d) => d.seq)).toEqual([3, 4]);
+  });
+
+  it('khoá gộp gồm code và vehicleId: gating.on/off và cứu thương nhiều xe không bị nuốt', () => {
+    const log = new DecisionLog(20);
+    const gating = (t: number, code: string, k: number): Omit<DecisionRecord, 'seq'> => ({
+      simTime: t, kind: 'gating', choice: code, code, factors: { k, threshold: 0.7 },
+    });
+    expect(log.tryPush(gating(0, 'gating.on', 1))).toBe(1);
+    expect(log.tryPush(gating(1, 'gating.off', 0.5))).toBe(2);
+    expect(log.tryPush(gating(2, 'gating.on', 1.1))).toBeNull(); // cùng code vẫn gộp trong 5 s
+    expect(log.tryPush(gating(5, 'gating.on', 1.2))).toBe(3);
+    const emg = (t: number, vehicleId: number, code: string): Omit<DecisionRecord, 'seq'> => ({
+      simTime: t, kind: 'emergency', vehicleId, choice: 'A', code,
+      factors: { estPriorityS: 20, estNoPriorityS: 30 },
+    });
+    expect(log.tryPush(emg(5, 10, 'emergency.spawn'))).toBe(4);
+    expect(log.tryPush(emg(5, 11, 'emergency.spawn'))).toBe(5);
+    expect(log.tryPush(emg(5.5, 10, 'emergency.spawn'))).toBeNull(); // cùng xe vẫn gộp
+    expect(log.tryPush(emg(6, 10, 'emergency.request'))).toBe(6); // khác code không gộp
+    const mp = (t: number, code: string): Omit<DecisionRecord, 'seq'> => ({
+      simTime: t, kind: 'signal_phase', nodeId: 'n1', choice: 'B', code,
+      factors: { pressureChosen: 5, pressureNext: 3 },
+    });
+    expect(log.tryPush(mp(7, 'maxpressure.argmax'))).toBe(7);
+    expect(log.tryPush(mp(7.5, 'maxpressure.tie'))).toBe(8);
   });
 });
 
@@ -114,15 +139,42 @@ describe('describeDecision và tên nút', () => {
       .toBe('Nút Tràng Tiền chuyển xanh trước xe cứu thương 7: còn 18,0 giây tới nút (ngưỡng 20,0)');
   });
 
-  it('thuộc tính P-LOG-3: mọi số trong factors xuất hiện trong câu với đúng fmtVi', () => {
-    const d: DecisionRecord = {
-      seq: 1, simTime: 0, kind: 'signal_phase', nodeId: 'n1', choice: 'A',
+  it('thuộc tính P-LOG-3: mọi mã quyết định, mọi số trong factors xuất hiện với đúng fmtVi', () => {
+    const base: DecisionRecord = {
+      seq: 1, simTime: 0, kind: 'signal_phase', nodeId: 'n1', choice: 'B',
       factors: { pressureChosen: 14.2, pressureNext: 9.8 }, code: 'maxpressure.argmax',
     };
-    const s = describeDecision(d, label);
-    for (const [k, v] of Object.entries(d.factors)) {
-      expect(s, k).toContain(fmtVi(v, k === 'pressureChosen' || k === 'pressureNext' ? 1 : 0));
+    const digitsOf = (k: string): number => (k === 'maxWaitS' || k === 'maxGreenS' ? 0 : 1);
+    const samples: Array<Partial<DecisionRecord> & { code: string; factors: Record<string, number> }> = [
+      { code: 'maxpressure.argmax', kind: 'signal_phase', factors: { pressureChosen: 14.2, pressureNext: 9.8 } },
+      { code: 'maxpressure.tie', kind: 'signal_override', factors: { pressureChosen: 11.1, pressureNext: 22.2 } },
+      { code: 'maxpressure.starvation', kind: 'signal_override', factors: { waitS: 91.5, maxWaitS: 90 } },
+      { code: 'actuated.gap', kind: 'signal_phase', factors: { greenS: 31.5, gapS: 3.5 } },
+      { code: 'actuated.maxgreen', kind: 'signal_phase', factors: { greenS: 57.5, maxGreenS: 60 } },
+      { code: 'actuated.mingreen', kind: 'signal_phase', factors: { greenS: 6.5, minGreenS: 7.5 } },
+      { code: 'manual.force', kind: 'signal_override', factors: { durationS: 13.5 } },
+      { code: 'reroute.accept', kind: 'reroute', vehicleId: 31, factors: { costOld: 41.5, costNew: 32.5, gainPct: 21.5 } },
+      { code: 'reroute.forced', kind: 'reroute', vehicleId: 32, factors: { costOld: 43.5, costNew: 34.5 } },
+      { code: 'gating.on', kind: 'gating', factors: { k: 14.2, threshold: 12.2 } },
+      { code: 'gating.off', kind: 'gating', factors: { k: 11.9, threshold: 10.9 } },
+      { code: 'gating.update', kind: 'gating', factors: { u: 76.5, k: 24.5, kc: 20.5 } },
+      { code: 'gating.clamp', kind: 'gating', factors: { applied: 7.5, raw: 5.5 } },
+      { code: 'gating.clamp.max', kind: 'gating', factors: { applied: 48.5, raw: 52.5 } },
+      { code: 'emergency.spawn', kind: 'emergency', vehicleId: 71, factors: { estPriorityS: 25.5, estNoPriorityS: 35.5 } },
+      { code: 'emergency.request', kind: 'emergency', vehicleId: 72, factors: { etaS: 18.5, tauS: 20.5 } },
+    ];
+    const seen = new Set(samples.map((s) => s.code));
+    expect(seen.size).toBe(16);
+    for (const sm of samples) {
+      const d: DecisionRecord = { ...base, ...sm };
+      const s = describeDecision(d, label);
+      for (const [k, v] of Object.entries(d.factors)) {
+        expect(s, `${d.code}.${k}`).toContain(fmtVi(v, digitsOf(k)));
+      }
+      expect(s, d.code).not.toContain('NaN');
     }
+    const d = base;
+    expect(describeDecision(d, (id) => id)).toBe('Nút n1 chọn pha B: áp lực 14,2 > 9,8');
     fc.assert(fc.property(fc.double({ min: -99, max: 99, noNaN: true }), (x) => {
       const txt = describeDecision({ ...d, factors: { pressureChosen: x, pressureNext: 0 } }, label);
       expect(txt).toContain(fmtVi(x, 1));

@@ -1,16 +1,181 @@
 {
-  "kc": 9,
-  "qMax": 246.0992133921835,
-  "binWidth": 2,
-  "minPerBin": 20,
-  "smoothWindow": 3,
-  "method": "mfd-peak-bins-median-smooth3; calibration scenario sang-cao-diem x5 overload, seeds 101,102, 900s each, sample every 5s",
+  "kc": 7.5,
+  "qMax": 218.1481498259681,
+  "bins": [
+    {
+      "k": 1.5,
+      "q": 85.24967123395358,
+      "samples": 5
+    },
+    {
+      "k": 2.5,
+      "q": 120.9249924387909,
+      "samples": 47
+    },
+    {
+      "k": 3.5,
+      "q": 153.58738135662244,
+      "samples": 67
+    },
+    {
+      "k": 4.5,
+      "q": 187.577679908214,
+      "samples": 51
+    },
+    {
+      "k": 5.5,
+      "q": 208.1369932126235,
+      "samples": 34
+    },
+    {
+      "k": 6.5,
+      "q": 208.31905278750853,
+      "samples": 17
+    },
+    {
+      "k": 7.5,
+      "q": 218.1481498259681,
+      "samples": 25
+    },
+    {
+      "k": 8.5,
+      "q": 195.01616408850398,
+      "samples": 15
+    },
+    {
+      "k": 9.5,
+      "q": 190.88892131120699,
+      "samples": 19
+    },
+    {
+      "k": 10.5,
+      "q": 214.45435447456853,
+      "samples": 10
+    },
+    {
+      "k": 11.5,
+      "q": 214.10711702131596,
+      "samples": 16
+    },
+    {
+      "k": 12.5,
+      "q": 171.73411856586299,
+      "samples": 19
+    },
+    {
+      "k": 13.5,
+      "q": 188.9293210821425,
+      "samples": 15
+    },
+    {
+      "k": 14.5,
+      "q": 197.4609303614022,
+      "samples": 13
+    },
+    {
+      "k": 15.5,
+      "q": 139.67687133430152,
+      "samples": 11
+    },
+    {
+      "k": 16.5,
+      "q": 165.8397018977719,
+      "samples": 13
+    },
+    {
+      "k": 17.5,
+      "q": 162.59754429852498,
+      "samples": 7
+    },
+    {
+      "k": 18.5,
+      "q": 190.38565132912296,
+      "samples": 9
+    },
+    {
+      "k": 19.5,
+      "q": 162.47462777607947,
+      "samples": 9
+    },
+    {
+      "k": 20.5,
+      "q": 153.4964116625426,
+      "samples": 5
+    },
+    {
+      "k": 21.5,
+      "q": 133.21102170316925,
+      "samples": 12
+    },
+    {
+      "k": 22.5,
+      "q": 112.17885873656915,
+      "samples": 11
+    },
+    {
+      "k": 23.5,
+      "q": 106.40831838452641,
+      "samples": 11
+    },
+    {
+      "k": 24.5,
+      "q": 101.38167745909472,
+      "samples": 9
+    },
+    {
+      "k": 25.5,
+      "q": 103.13693963756735,
+      "samples": 6
+    },
+    {
+      "k": 26.5,
+      "q": 88.59220172208418,
+      "samples": 10
+    },
+    {
+      "k": 29.5,
+      "q": 86.492240585766,
+      "samples": 5
+    },
+    {
+      "k": 31.5,
+      "q": 63.341700699792945,
+      "samples": 5
+    }
+  ],
+  "kcCi95": [
+    7.5,
+    14.5
+  ],
+  "bootstrap": {
+    "method": "seed",
+    "resamples": 500,
+    "used": 500,
+    "seed": 20261221
+  },
+  "fallingBranchObserved": true,
+  "fallingBranchNote": "có nhánh giảm: có ô k > k_c với q nhỏ hơn qMax",
+  "method": "ô mật độ rộng 1 PCU/km/làn, minPerBin 5 mẫu; bỏ 300 s đầu, mẫu mỗi 30 s; sang-cao-diem nhân OD ×{1,2,3,5,8}, 5 seed 101,102,103,104,105 × 900 s; k_c = tâm ô q trung bình lớn nhất; KTC bootstrap theo seed 500 lần (RNG seed 20261221)",
+  "binWidth": 1,
+  "minPerBin": 5,
+  "discardS": 300,
+  "sampleEveryS": 30,
+  "durationS": 900,
+  "loads": [
+    1,
+    2,
+    3,
+    5,
+    8
+  ],
   "sourceSeeds": [
     101,
-    102
+    102,
+    103,
+    104,
+    105
   ],
-  "overloadMultiplier": 5,
-  "samples": 360,
-  "wallS": 37.4,
+  "samples": 500,
+  "wallS": 350.9,
   "generatedBy": "packages/sim/scripts/bench-m5.ts calibrate"
 }

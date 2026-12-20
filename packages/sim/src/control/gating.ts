@@ -178,15 +178,21 @@ export class GatingController {
   afterStep(sn: SimNetwork, st: SimState): void {
     const s = st.store;
     const pcu = new Map<string, number>();
-    const vel = new Map<string, number>();
+    const flowNum = new Map<string, number>();
     for (let i = 0; i < s.cap; i++) {
       if (!s.alive[i]) continue;
       const e = s.edge[i]!;
       if (this.regionMask[e] !== 1) continue;
       const id = sn.edgeIds[e]!;
       const p = PCU_BY_CLASS[s.cls[i]!]!;
+      const v = s.speed[i]! * 3.6;
       pcu.set(id, (pcu.get(id) ?? 0) + p);
-      vel.set(id, s.speed[i]! * 3.6);
+      flowNum.set(id, (flowNum.get(id) ?? 0) + p * v);
+    }
+    const vel = new Map<string, number>();
+    for (const [id, num] of flowNum) {
+      const p = pcu.get(id)!;
+      vel.set(id, p > 0 ? num / p : 0);
     }
     try {
       this.curK = this.closedCount >= this.regionEdges.length ? 0 : regionDensity(pcu, this.regionEdges);

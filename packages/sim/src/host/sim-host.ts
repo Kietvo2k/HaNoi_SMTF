@@ -42,7 +42,7 @@ export function createSimHost(deps: HostDeps): SimHost {
   let tick = 0;
   let win = { wallMs: 0, computeMs: 0, simS: 0 };
   let last = { capacityX: null as number | null, achievedX: null as number | null };
-  let sentViolations = 0;
+  let sentViolationId = 0;
   let sentDecisionSeq = 0;
 
   const need = (): Sim => {
@@ -62,10 +62,10 @@ export function createSimHost(deps: HostDeps): SimHost {
     } }, []);
     deps.post({ type: 'signals', view: s.signalView() }, []);
     const vs = s.violations();
-    if (vs.length > sentViolations) {
-      const items = vs.slice(sentViolations).map((r) => ({ ...r }));
-      sentViolations = vs.length;
-      deps.post({ type: 'violations', items }, []);
+    const fresh = vs.filter((r) => Number(r.id.slice(2)) > sentViolationId);
+    if (fresh.length > 0) {
+      sentViolationId = Number(fresh[fresh.length - 1]!.id.slice(2));
+      deps.post({ type: 'violations', items: fresh.map((r) => ({ ...r })) }, []);
     }
     const log = s.decisionLog;
     const decisions = log.since(sentDecisionSeq).map((d) => ({ ...d, factors: { ...d.factors } }));
@@ -129,7 +129,7 @@ export function createSimHost(deps: HostDeps): SimHost {
           ...(deps.emergencyPriority !== undefined ? { emergencyPriority: deps.emergencyPriority } : {}),
           onRoutingReport: (report) => deps.post({ type: 'routing', report }, []),
         });
-        sentViolations = 0;
+        sentViolationId = 0;
         sentDecisionSeq = 0;
         seed = cmd.seed;
         last = { capacityX: null, achievedX: null };
@@ -214,6 +214,7 @@ export function createSimHost(deps: HostDeps): SimHost {
       }
       case 'setGating': {
         const s = need();
+        if (!s.gating) throw new HostError('BAD_ARGUMENT', 'Không có vùng gating: chưa cấu hình vùng điều tiết');
         s.setGating(cmd.enabled);
         postStats(s);
         return;

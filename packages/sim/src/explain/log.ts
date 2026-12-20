@@ -42,10 +42,10 @@ export class DecisionLog {
     return rec.seq;
   }
 
-  /** Như push nhưng gộp theo (nodeId, kind) tối đa 1 bản ghi / 5 s sim (trừ reroute để giữ mọi lần đổi đường). */
+  /** Như push nhưng gộp theo (nodeId, kind, code, vehicleId) tối đa 1 bản ghi / 5 s sim (trừ reroute để giữ mọi lần đổi đường). */
   tryPush(d: DecisionInput): number | null {
     if (d.kind !== 'reroute') {
-      const key = `${d.nodeId ?? ''}|${d.kind}`;
+      const key = `${d.nodeId ?? ''}|${d.kind}|${d.code}|${d.vehicleId ?? ''}`;
       const last = this.lastByKey.get(key);
       if (last !== undefined && d.simTime - last < MIN_INTERVAL_S - 1e-9) {
         this.suppressedCount++;

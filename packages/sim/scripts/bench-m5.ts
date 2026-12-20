@@ -1,19 +1,18 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadNetwork } from '@smtf/network';
-import { buildRoutingGraph, DEFAULT_TURN_PENALTIES } from '../src/routing/graph.ts';
-import { astar } from '../src/routing/astar.ts';
-import { haversineM } from '@smtf/shared';
 import { parseScenario } from '../src/demand/scenario.ts';
-import { createSim, type Sim } from '../src/engine/sim.ts';
-import { estimateKc, type MfdSample } from '../src/metrics/mfd.ts';
+import { createSim } from '../src/engine/sim.ts';
+import { bootstrapKcBySeed, estimateKcByBinMean, type MfdSample, type SeedMfdSamples } from '../src/metrics/mfd.ts';
 import { loadTestScenario } from '../src/bench/perf.ts';
 import { fmtVi } from '../src/explain/fmt.ts';
+import { tCrit975 } from './m5-stats.ts';
+import { runEmergencyBench } from './m5-emergency.ts';
 
 // Đo tiêu chí M5 trên mạng Hồ Gươm thật (spec mục 9 M5):
-//   node packages/sim/scripts/bench-m5.ts calibrate   — ước lượng k_c từ kịch bản quá tải, ghi data/hoan-kiem/mfd.json
+//   node packages/sim/scripts/bench-m5.ts calibrate   — hiệu chuẩn k_c (phương pháp chốt trước, kế hoạch mục 6.7)
 //   node packages/sim/scripts/bench-m5.ts pi [--scenario=thu-tai-3000] [--seeds=1,2,3,4,5] [--seconds=1800]
 //                                                     — PI có/không gating; mặc định kịch bản sang-cao-diem, seed 42
-//   node packages/sim/scripts/bench-m5.ts emergency   — thời gian đến cứu thương có/không ưu tiên, 10 seed cặp
+//   node packages/sim/scripts/bench-m5.ts emergency   — thời gian đến cứu thương có/không ưu tiên, 3 cặp O–D × 20 seed
 //   node packages/sim/scripts/bench-m5.ts violations  — đếm vi phạm mặc định (2% xe liều)
 const args = process.argv.slice(2);
 const what = args.find((a) => !a.startsWith('--')) ?? 'all';
@@ -26,37 +25,70 @@ const region = read('gating-region.json') as { regionEdgeIds: string[]; gateways
 const sang = parseScenario(read('scenarios/sang-cao-diem.json'));
 const scaled = (mult: number) => ({ ...sang, od: sang.od.map((r) => ({ ...r, vehPerHour: r.vehPerHour * mult })) });
 
+const CAL_LOADS = [1, 2, 3, 5, 8] as const;
+const CAL_SEEDS = [101, 102, 103, 104, 105] as const;
+const CAL_DURATION_S = 900;
+const CAL_DISCARD_S = 300;
+const CAL_SAMPLE_S = 30;
+const CAL_BIN_WIDTH = 1;
+const CAL_MIN_PER_BIN = 5;
+const CAL_RESAMPLES = 500;
+const CAL_RNG_SEED = 20261221;
+
 async function calibrate(): Promise<void> {
-  const mult = Number(args.find((a) => a.startsWith('--mult='))?.split('=')[1] ?? 5);
-  const seeds = (args.find((a) => a.startsWith('--seeds='))?.split('=')[1] ?? '101,102').split(',').map(Number);
-  const binWidth = Number(args.find((a) => a.startsWith('--bin-width='))?.split('=')[1] ?? 2);
-  const simSeconds = Number(args.find((a) => a.startsWith('--seconds='))?.split('=')[1] ?? 900);
-  const sampleEveryS = Number(args.find((a) => a.startsWith('--sample='))?.split('=')[1] ?? 5);
-  const minPerBin = Number(args.find((a) => a.startsWith('--min-per-bin='))?.split('=')[1] ?? 20);
-  const samples: MfdSample[] = [];
   const t0 = performance.now();
-  for (const seed of seeds) {
-    const sim = createSim({
-      network: hk, scenario: scaled(mult), seed, signalMode: 'max-pressure',
-      gating: { region, calibration: { kc: 1, method: 'calib' }, enabled: false },
-    });
-    for (let t = 0; t < simSeconds / 0.5; t += sampleEveryS / 0.5) {
-      sim.step(sampleEveryS / 0.5);
-      const v = sim.mfdView()!;
-      samples.push({ k: v.k, q: v.q });
+  const groups: SeedMfdSamples[] = [];
+  const all: MfdSample[] = [];
+  for (const seed of CAL_SEEDS) {
+    const group: MfdSample[] = [];
+    for (const mult of CAL_LOADS) {
+      const sim = createSim({
+        network: hk, scenario: scaled(mult), seed, signalMode: 'max-pressure',
+        gating: { region, calibration: { kc: 1, method: 'calib' }, enabled: false },
+      });
+      const stepsPerSample = CAL_SAMPLE_S / 0.5;
+      for (let k = 1; k <= CAL_DURATION_S / CAL_SAMPLE_S; k++) {
+        sim.step(stepsPerSample);
+        const t = sim.counters().timeS;
+        if (t <= CAL_DISCARD_S + 1e-9) continue; // bỏ giai đoạn chuyển tiếp ≥ 300 s đầu
+        const v = sim.mfdView()!;
+        group.push({ k: v.k, q: v.q });
+      }
     }
+    groups.push({ seed, samples: group });
+    all.push(...group);
   }
-  const res = estimateKc(samples, { binWidth, minPerBin, smoothWindow: 3 });
+  const res = estimateKcByBinMean(all, { binWidth: CAL_BIN_WIDTH, minPerBin: CAL_MIN_PER_BIN });
   const wallS = (performance.now() - t0) / 1000;
   if (!res.ok) {
-    console.log(JSON.stringify({ ok: false, error: res.error, samples: samples.length, wallS, mult, seeds, simSeconds }));
+    console.log(JSON.stringify({
+      ok: false, error: res.error, samples: all.length, wallS, loads: CAL_LOADS, seeds: CAL_SEEDS,
+    }));
     process.exitCode = 2;
     return;
   }
+  const boot = bootstrapKcBySeed(groups, {
+    binWidth: CAL_BIN_WIDTH, minPerBin: CAL_MIN_PER_BIN, resamples: CAL_RESAMPLES, seed: CAL_RNG_SEED,
+  });
+  if (boot.ci95 === null) {
+    console.log(JSON.stringify({ ok: false, error: 'BOOTSTRAP_EMPTY', samples: all.length, wallS }));
+    process.exitCode = 2;
+    return;
+  }
+  const falling = res.bins.some((b) => b.center > res.kc && b.qMean < res.qMax - 1e-12);
+  const method = `ô mật độ rộng ${CAL_BIN_WIDTH} PCU/km/làn, minPerBin ${CAL_MIN_PER_BIN} mẫu; bỏ ${CAL_DISCARD_S} s đầu, mẫu mỗi ${CAL_SAMPLE_S} s; `
+    + `sang-cao-diem nhân OD ×{${CAL_LOADS.join(',')}}, 5 seed ${CAL_SEEDS.join(',')} × ${CAL_DURATION_S} s; `
+    + `k_c = tâm ô q trung bình lớn nhất; KTC bootstrap theo seed ${CAL_RESAMPLES} lần (RNG seed ${CAL_RNG_SEED})`;
   const out = {
-    kc: res.kc, qMax: res.qMax, binWidth, minPerBin, smoothWindow: 3,
-    method: `mfd-peak-bins-median-smooth3; calibration scenario sang-cao-diem x${mult} overload, seeds ${seeds.join(',')}, ${simSeconds}s each, sample every ${sampleEveryS}s`,
-    sourceSeeds: seeds, overloadMultiplier: mult, samples: samples.length, wallS: Math.round(wallS * 10) / 10,
+    kc: res.kc, qMax: res.qMax,
+    bins: res.bins.map((b) => ({ k: b.center, q: b.qMean, samples: b.samples })),
+    kcCi95: boot.ci95,
+    bootstrap: { method: 'seed', resamples: boot.resamples, used: boot.used, seed: boot.seed },
+    fallingBranchObserved: falling,
+    fallingBranchNote: falling ? 'có nhánh giảm: có ô k > k_c với q nhỏ hơn qMax' : 'chưa quan sát được nhánh giảm',
+    method, binWidth: CAL_BIN_WIDTH, minPerBin: CAL_MIN_PER_BIN, discardS: CAL_DISCARD_S,
+    sampleEveryS: CAL_SAMPLE_S, durationS: CAL_DURATION_S, loads: CAL_LOADS, sourceSeeds: CAL_SEEDS,
+    samples: all.length, wallS: Math.round(wallS * 10) / 10,
     generatedBy: 'packages/sim/scripts/bench-m5.ts calibrate',
   };
   write('mfd.json', out);
@@ -161,69 +193,13 @@ async function pi(): Promise<void> {
   console.log(`Tóm tắt PI ${scenarioId} (n=${rows.length}, k_c=${cal.kc}): max k không gating ${fmtVi(summary.maxKUngated.mean, 2)}, có gating ${fmtVi(summary.maxKGated.mean, 2)}; mẫu bật ${summary.activeSamplesGated}/${summary.activeTotalGated}; sai lệch có gating ${fmtVi(devOn.mean, 2)}% (KTC 95% ${devOn.ci95 ? `[${fmtVi(devOn.ci95[0], 2)}; ${fmtVi(devOn.ci95[1], 2)}]` : 'n/a'}); thời gian chuyến TB không gating ${fmtVi(summary.avgTripSUngated.mean, 1)} s, có gating ${fmtVi(summary.avgTripSGated.mean, 1)} s.`);
 }
 
-function tCrit975(df: number): number {
-  const table: Record<number, number> = { 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228 };
-  return table[df] ?? 1.96;
-}
-
 async function emergency(): Promise<void> {
-  const bset = new Set(hk.nodes.filter((n) => n.boundary).map((n) => n.id));
-  const byId = new Map(hk.nodes.map((n) => [n.id, n]));
-  const orig = [...new Set(hk.edges.filter((e) => bset.has(e.from) && !bset.has(e.to)).map((e) => e.from))].sort();
-  const dest = [...new Set(hk.edges.filter((e) => !bset.has(e.from) && bset.has(e.to)).map((e) => e.to))].sort();
-  const g = buildRoutingGraph(networkJson as never);
-  const nodeIdx = new Map(hk.nodes.map((n, i) => [n.id, i]));
-  let from = byId.get(orig[0]!)!;
-  let to = byId.get(dest[0]!)!;
-  let chosenCost = -1;
-  for (const a of orig) for (const z of dest) {
-    if (a === z) continue;
-    const na = byId.get(a)!;
-    const nz = byId.get(z)!;
-    const d = haversineM([na.lon, na.lat], [nz.lon, nz.lat]);
-    if (d < 420 || d > 700) continue;
-    const r = astar(g, { kind: 'node', node: nodeIdx.get(a)! }, nodeIdx.get(z)!, { edgeCost: g.t0, turnPenalty: DEFAULT_TURN_PENALTIES });
-    if (r.found && r.cost > chosenCost && r.cost <= 140) { chosenCost = r.cost; from = na; to = nz; }
-  }
-  const seeds = Array.from({ length: 10 }, (_, i) => i + 1);
-  const warmS = Number(args.find((a) => a.startsWith('--warm='))?.split('=')[1] ?? 600);
-  const simSeconds = Number(args.find((a) => a.startsWith('--seconds='))?.split('=')[1] ?? 1500);
-  const waitArrival = (sim: Sim, id: number): number | null => {
-    for (let k = 0; k < simSeconds / 0.5; k++) {
-      sim.step(1);
-      const r = sim.emergencies.recordByVehicle(id)!;
-      if (r.arrivalS !== null) return r.arrivalS - r.spawnTimeS;
-    }
-    return null;
-  };
-  const rows: Array<{ seed: number; on: number | null; off: number | null; d: number | null; offStoppedRed: boolean; onStoppedRed: boolean }> = [];
-  const t0 = performance.now();
-  for (const seed of seeds) {
-    const a = createSim({ network: hk, scenario: sang, seed, signalMode: 'max-pressure', emergencyPriority: true });
-    const b = createSim({ network: hk, scenario: sang, seed, signalMode: 'max-pressure', emergencyPriority: false });
-    a.step(Math.round(warmS / 0.5));
-    b.step(Math.round(warmS / 0.5));
-    const ra = a.spawnEmergency(from.id, to.id);
-    const rb = b.spawnEmergency(from.id, to.id);
-    const on = waitArrival(a, ra.vehicleId);
-    const off = waitArrival(b, rb.vehicleId);
-    const d = on !== null && off !== null ? off - on : null;
-    rows.push({ seed, on, off, d, offStoppedRed: b.emergencies.recordByVehicle(rb.vehicleId)!.stoppedAtRed, onStoppedRed: a.emergencies.recordByVehicle(ra.vehicleId)!.stoppedAtRed });
-  }
-  const ds = rows.map((r) => r.d).filter((x): x is number => x !== null);
-  const n = ds.length;
-  const mean = n > 0 ? ds.reduce((s, x) => s + x, 0) / n : NaN;
-  const sd = n > 1 ? Math.sqrt(ds.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1)) : 0;
-  const se = n > 1 ? sd / Math.sqrt(n) : 0;
-  const half = n > 1 ? tCrit975(n - 1) * se : NaN;
-  const out = {
-    fromNode: from.id, toNode: to.id, scenario: sang.id, warmS, simSeconds, seeds, n,
-    rows, meanDiffS: mean, sdS: sd, ci95: [mean - half, mean + half], lowerAboveZero: mean - half > 0,
-    offStoppedAtRedSeeds: rows.filter((r) => r.offStoppedRed).map((r) => r.seed),
-    wallS: Math.round((performance.now() - t0) / 100) / 10,
-  };
+  const out = runEmergencyBench(hk, networkJson, sang);
   console.log(JSON.stringify(out, null, 2));
-  console.log(`Tóm tắt cứu thương: d = ${fmtVi(mean, 1)} s, KTC 95% [${fmtVi(mean - half, 1)}; ${fmtVi(mean + half, 1)}] s, n = ${n}`);
+  const o = out.overall as { mean?: number; ci95?: [number, number]; paired: number };
+  if (o.mean !== undefined && o.ci95) {
+    console.log(`Tóm tắt cứu thương: d = ${fmtVi(o.mean, 1)} s, KTC 95% [${fmtVi(o.ci95[0], 1)}; ${fmtVi(o.ci95[1], 1)}] s, n = ${o.paired}`);
+  }
 }
 
 async function violations(): Promise<void> {
