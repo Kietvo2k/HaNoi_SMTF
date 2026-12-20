@@ -40,3 +40,6 @@ Một dòng một quyết định, kèm lý do.
 - 2026-12-21 M6: không deploy Vercel (cấm trong ca đêm); chỉ `vercel.json` (SPA rewrites, outputDirectory apps/web/dist) + e2e trên bản build tĩnh (vite preview) kiểm 0 request ngoài origin. Hướng dẫn deploy cho người dùng ở kế hoạch M6.
 - 2026-12-21 M6: nhiệt kẹt dùng proxy v/c = mật độ PCU / 0,14 PCU/m/làn, làm mượt EMA 10 s theo thời gian mô phỏng.
 - 2026-12-21 M6: Playwright `workers: 4` để e2e So sánh ổn định (không nới assert); a11y bằng @axe-core/playwright, WCAG 2.1 A/AA, 0 vi phạm mọi mức trên trạng thái tĩnh.
+- 2026-12-21 06:13 Người dùng chọn hướng "tải tăng dần" cho tiêu chí PI: thêm `profile` (hệ số tải tuyến tính từng đoạn) vào kịch bản, sinh xe Poisson không thuần nhất bằng thinning chỉ khi có profile (golden hash cũ giữ nguyên). PI vẫn chưa đạt (PLAN.md Blocked).
+- 2026-12-21 06:13 Người dùng yêu cầu 3D ngay (spec xếp 3D ở giai đoạn 6, tùy chọn). Làm như "M7 3D" ngoài lộ trình: dựng từ chính network.json/basemap.json đã kiểm (không tải dữ liệu nhà), three.js qua CustomLayerInterface, nạp lười; rào hiệu năng đặt trước (mở ≤ 3 s, ≥ 20 FPS với ≥ 3.000 xe) — bài học bản cũ 29–35 s.
+- 2026-12-21 Từ 06:00 và theo người dùng: không dùng quota Claude cho viết mã; DeepSeek làm toàn bộ, Haiku test thực tế.
