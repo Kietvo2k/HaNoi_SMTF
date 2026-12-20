@@ -1,0 +1,23 @@
+{
+  "id": "sang-cao-diem",
+  "name": "Sáng cao điểm",
+  "description": "7:00–8:30 ngày thường; dòng chính từ phía Nam và phía Đông đi vào trung tâm và lên phía Bắc.",
+  "source": "Số giả định do nhóm dự án ước lượng, KHÔNG phải số đo. Căn cứ định tính: giờ cao điểm các trục nội đô Hà Nội thường vài nghìn xe/giờ mỗi trục, đa số là xe máy; tỉ lệ loại xe theo spec mục 4. Sẽ hiệu chỉnh bằng số đếm camera ở giai đoạn 4.",
+  "mix": { "motorbike": 0.75, "car": 0.22, "bus": 0.03 },
+  "od": [
+    { "from": "nam", "to": "bac", "vehPerHour": 1500 },
+    { "from": "nam", "to": "tay", "vehPerHour": 1100 },
+    { "from": "nam", "to": "dong", "vehPerHour": 600 },
+    { "from": "dong", "to": "tay", "vehPerHour": 1300 },
+    { "from": "dong", "to": "bac", "vehPerHour": 700 },
+    { "from": "dong", "to": "nam", "vehPerHour": 500 },
+    { "from": "tay", "to": "dong", "vehPerHour": 1000 },
+    { "from": "tay", "to": "nam", "vehPerHour": 700 },
+    { "from": "tay", "to": "bac", "vehPerHour": 500 },
+    { "from": "bac", "to": "nam", "vehPerHour": 900 },
+    { "from": "bac", "to": "tay", "vehPerHour": 600 },
+    { "from": "bac", "to": "dong", "vehPerHour": 500 }
+  ],
+  "closedStreets": [],
+  "warmStartVehicles": 400
+}

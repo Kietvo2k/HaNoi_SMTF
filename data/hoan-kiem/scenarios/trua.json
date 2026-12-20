@@ -1,0 +1,23 @@
+{
+  "id": "trua",
+  "name": "Buổi trưa",
+  "description": "11:00–13:00 ngày thường; lưu lượng khoảng 60% cao điểm sáng, phân bố đều các hướng.",
+  "source": "Số giả định do nhóm dự án ước lượng, KHÔNG phải số đo. Căn cứ định tính: giờ cao điểm các trục nội đô Hà Nội thường vài nghìn xe/giờ mỗi trục, đa số là xe máy; tỉ lệ loại xe theo spec mục 4. Sẽ hiệu chỉnh bằng số đếm camera ở giai đoạn 4.",
+  "mix": { "motorbike": 0.72, "car": 0.25, "bus": 0.03 },
+  "od": [
+    { "from": "nam", "to": "bac", "vehPerHour": 700 },
+    { "from": "nam", "to": "tay", "vehPerHour": 550 },
+    { "from": "nam", "to": "dong", "vehPerHour": 400 },
+    { "from": "dong", "to": "tay", "vehPerHour": 650 },
+    { "from": "dong", "to": "bac", "vehPerHour": 450 },
+    { "from": "dong", "to": "nam", "vehPerHour": 400 },
+    { "from": "tay", "to": "dong", "vehPerHour": 650 },
+    { "from": "tay", "to": "nam", "vehPerHour": 500 },
+    { "from": "tay", "to": "bac", "vehPerHour": 400 },
+    { "from": "bac", "to": "nam", "vehPerHour": 650 },
+    { "from": "bac", "to": "tay", "vehPerHour": 400 },
+    { "from": "bac", "to": "dong", "vehPerHour": 350 }
+  ],
+  "closedStreets": [],
+  "warmStartVehicles": 250
+}
