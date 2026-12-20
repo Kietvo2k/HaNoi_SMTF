@@ -1,0 +1,13 @@
+{
+  "name": "@smtf/network",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "fetch-osm": "node scripts/fetch-osm.ts",
+    "build-network": "node scripts/build-network.ts"
+  },
+  "dependencies": { "@smtf/shared": "workspace:*" }
+}
