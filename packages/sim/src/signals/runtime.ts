@@ -7,7 +7,7 @@ import { createSignalCounts, detectVehicles } from './detect.ts';
 import { groupStateAt, type FixedPlan } from './fixed-plan.ts';
 import { choosePressureGroup, groupPressure } from './pressure.ts';
 import {
-  ACTUATED_GAP_S, ACTUATED_MAX_GREEN_S, ACTUATED_MIN_GREEN_S, MAX_PRESSURE_MIN_GREEN_S,
+  ACTUATED_GAP_S, ACTUATED_MAX_GREEN_S, ACTUATED_MIN_GREEN_S, MAX_PRESSURE_MIN_GREEN_S, PRESSURE_SMOOTHING,
 } from './signal-params.ts';
 import type { SignalSystem } from './system.ts';
 
@@ -132,10 +132,11 @@ export function createSignalRuntime(
     }
     return groupLights(n, cs.activeGroup, 'red');
   };
-  const stepMaxPressure = (cs: CtrlState, n: number): number[] => {
+  const stepMaxPressure = (ci: number, cs: CtrlState, n: number): number[] => {
     if (cs.phase === 'green') {
       const target = choosePressureGroup({
         activeGroup: cs.activeGroup, greenElapsedS: cs.phaseT, pressures: cs.pressures, groupWaitsS: cs.waitS,
+        groupDemands: demands[ci]!,
       });
       if (target !== null) {
         cs.phase = 'yellow';
@@ -174,7 +175,8 @@ export function createSignalRuntime(
       const movesByGroup = groupMoves[ci]!;
       const demand = demands[ci]!;
       for (let g = 0; g < n; g++) {
-        cs.pressures[g] = groupPressure(sn, movesByGroup[g]!, counts);
+        const rawP = groupPressure(sn, movesByGroup[g]!, counts);
+        cs.pressures[g] = cs.pressures[g]! + PRESSURE_SMOOTHING * (rawP - cs.pressures[g]!);
         let d = 0;
         for (const m of movesByGroup[g]!) d += counts.queueCount[m]!;
         demand[g] = d;
@@ -203,7 +205,7 @@ export function createSignalRuntime(
       } else if (mode === 'actuated') {
         gs = stepActuated(ci, cs, n);
       } else {
-        gs = stepMaxPressure(cs, n);
+        gs = stepMaxPressure(ci, cs, n);
       }
       for (let g = 0; g < n; g++) {
         if (gs[g] === LIGHT_GREEN) cs.waitS[g] = 0;

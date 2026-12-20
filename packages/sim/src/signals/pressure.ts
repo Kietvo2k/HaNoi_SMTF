@@ -5,7 +5,7 @@ import { MAX_PRESSURE_MIN_GREEN_S, MAX_WAIT_S, TRANSITION_S } from './signal-par
 export { MAX_PRESSURE_MIN_GREEN_S, MAX_WAIT_S, TRANSITION_S } from './signal-params.ts';
 
 // Max-pressure (spec mục 5.2): áp lực nhóm pha = Σ (hàng chờ cạnh vào − hàng chờ cạnh ra) theo chuyển động của pha.
-/** Áp lực một nhóm pha (PCU): tổng hàng chờ PCU các cạnh vào trừ PCU đang trên các cạnh ra. */
+/** Áp lực một nhóm pha (PCU): PCU xe trên các cạnh vào sắp qua chuyển động trừ PCU xe đang dừng/chờ trên các cạnh ra. */
 export function groupPressure(sn: SimNetwork, moves: readonly number[], c: SignalCounts): number {
   let p = 0;
   for (const m of moves) p += c.queuePcu[m]! - c.occPcu[sn.moveTo[m]!]!;
@@ -17,6 +17,7 @@ export interface PressureInput {
   greenElapsedS: number; // thời gian đã xanh của nhóm hiện tại (s)
   pressures: ArrayLike<number>; // theo nhóm pha
   groupWaitsS: ArrayLike<number>; // thời gian từng nhóm đang có xe chờ mà chưa xanh (s)
+  groupDemands?: ArrayLike<number>; // số xe đang chờ theo nhóm; nhóm không có xe chờ không được chọn theo áp lực
 }
 
 /**
@@ -37,7 +38,9 @@ export function choosePressureGroup(
   if (forced >= 0) return forced;
   let best = x.activeGroup;
   for (let g = 0; g < x.pressures.length; g++) {
-    if (g !== x.activeGroup && x.pressures[g]! > x.pressures[best]!) best = g;
+    if (g === x.activeGroup) continue;
+    if (x.groupDemands !== undefined && (x.groupDemands[g] ?? 0) <= 0) continue;
+    if (x.pressures[g]! > x.pressures[best]!) best = g;
   }
   return best === x.activeGroup ? null : best;
 }
