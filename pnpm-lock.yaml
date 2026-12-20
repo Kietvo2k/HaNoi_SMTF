@@ -44,6 +44,9 @@ importers:
       '@smtf/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@smtf/sim':
+        specifier: workspace:*
+        version: link:../../packages/sim
       maplibre-gl:
         specifier: ^5.24.2
         version: 5.24.2

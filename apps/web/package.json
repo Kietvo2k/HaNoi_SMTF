@@ -13,6 +13,7 @@
   "dependencies": {
     "@smtf/network": "workspace:*",
     "@smtf/shared": "workspace:*",
+    "@smtf/sim": "workspace:*",
     "maplibre-gl": "^5.24.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -69,11 +69,22 @@ describe('nội suy khung hình', () => {
     pushFrame(p, frame(0, [[7, 0, 0, 0, 1, 5]], 1000));
     pushFrame(p, frame(0.5, [[7, 10, 4, 0, 1, 5], [9, 3, 3, 0, 0, 2]], 1100));
     const out = new Float32Array(2 * SNAPSHOT_STRIDE);
-    expect(interpolate(p, 1150, 100, out)).toBe(2);
+    expect(interpolate(p, 1150, out)).toBe(2);
     expect(Array.from(out.slice(0, 3))).toEqual([7, 5, 2]);
     expect(Array.from(out.slice(6, 9))).toEqual([9, 3, 3]); // xe mới: vẽ ở vị trí mới
-    interpolate(p, 5000, 100, out);
+    interpolate(p, 5000, out);
     expect(out[1]).toBe(10); // quá một nhịp thì đứng ở ảnh mới nhất
+  });
+
+  it('chu kỳ đo từ hai ảnh: cách 500 ms thì tại 250 ms sau ảnh mới nhất trả điểm giữa', () => {
+    const p: FramePair = { prev: null, curr: null };
+    pushFrame(p, frame(0, [[7, 0, 0, 0, 1, 5]], 1000));
+    pushFrame(p, frame(1, [[7, 10, 0, 0, 1, 5]], 1500));
+    const out = new Float32Array(SNAPSHOT_STRIDE);
+    expect(interpolate(p, 1750, out)).toBe(1);
+    expect(out[1]).toBeCloseTo(5, 6);
+    interpolate(p, 2200, out);
+    expect(out[1]).toBeCloseTo(10, 6);
   });
 
   it('hướng nội suy theo cung ngắn qua ±π', () => {
@@ -81,13 +92,13 @@ describe('nội suy khung hình', () => {
     pushFrame(p, frame(0, [[1, 0, 0, 3, 1, 0]], 0));
     pushFrame(p, frame(0.5, [[1, 0, 0, -3, 1, 0]], 100));
     const out = new Float32Array(SNAPSHOT_STRIDE);
-    interpolate(p, 150, 100, out);
+    interpolate(p, 150, out);
     expect(Math.abs(out[3]!)).toBeGreaterThan(3.1);
   });
 
   it('không có ảnh thì không vẽ gì; clearFrames xoá cả hai', () => {
     const p: FramePair = { prev: null, curr: null };
-    expect(interpolate(p, 0, 100, new Float32Array(6))).toBe(0);
+    expect(interpolate(p, 0, new Float32Array(6))).toBe(0);
     pushFrame(p, frame(0, [[1, 0, 0, 0, 1, 0]], 0));
     clearFrames(p);
     expect(p).toEqual({ prev: null, curr: null });
