@@ -17,7 +17,7 @@ const from = (edgeId: string) => movements.filter((m) => m.fromEdge === edgeId);
 
 describe('parseRestrictions', () => {
   it('đọc restriction from-via-to dạng node', () => {
-    expect(restrictions).toEqual([{ from: 101, via: 1, to: 100, kind: 'no' }]);
+    expect(restrictions).toEqual([{ from: 101, via: 1, to: 100, kind: 'no', turn: 'left' }]);
   });
 });
 
@@ -28,8 +28,14 @@ describe('markSignals', () => {
 });
 
 describe('buildMovements', () => {
-  it('từ Phố Ngang tại nút 1 chỉ còn đi thẳng (cấm sang Phố Dọc)', () => {
-    expect(from('101:0:f').map((m) => [m.toEdge, m.turn])).toEqual([['101:1:f', 'straight']]);
+  it('từ Phố Ngang tại nút 1: cấm rẽ trái lên Bắc, vẫn được rẽ phải xuống Nam và đi thẳng', () => {
+    expect(from('101:0:f').map((m) => [m.toEdge, m.turn])).toEqual([['100:2:f', 'right'], ['101:1:f', 'straight']]);
+  });
+
+  it('only_* chỉ giữ lối được phép; only_* trỏ tới way không có trong mạng thì bỏ qua', () => {
+    const only = (to: number) => buildMovements(nodes, raw.edges, [{ from: 101, via: 1, to, kind: 'only', turn: 'straight' }], FIXTURE_RULES);
+    expect(only(101).filter((m) => m.fromEdge === '101:0:f').map((m) => m.toEdge)).toEqual(['101:1:f']);
+    expect(only(104).filter((m) => m.fromEdge === '101:0:f')).toHaveLength(3);
   });
 
   it('từ phía Bắc vào nút 1: đi thẳng xuống Nam và rẽ trái sang Đông, không quay đầu', () => {
@@ -59,7 +65,7 @@ describe('buildPhases', () => {
     const p = phases.filter((x) => x.node === 'n1');
     expect(p.map((x) => x.id)).toEqual(['n1:A', 'n1:B']);
     expect(p[0]!.movements).toHaveLength(4);
-    expect(p[1]!.movements).toEqual(['101:0:f>101:1:f']);
+    expect(p[1]!.movements).toEqual(['101:0:f>100:2:f', '101:0:f>101:1:f']);
   });
 
   it('mọi chuyển động ở nút có đèn thuộc đúng một pha', () => {
