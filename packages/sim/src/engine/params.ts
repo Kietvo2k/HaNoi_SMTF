@@ -33,6 +33,7 @@ export const MIN_GAP_M = 0.1;        // khe vật lý tối thiểu sau khi kẹ
 export const LIGHT_RED = 0;
 export const LIGHT_YELLOW = 1;
 export const LIGHT_GREEN = 2;
+export const LIGHT_CLOSED = 3; // chặn vào cạnh đóng (chỉ trong bước, không phải đèn đỏ thật; xe liều cũng không vượt)
 export const YELLOW_S = 3;
 export const ALL_RED_S = 1;          // vàng + đỏ toàn phần = 4 s = thời gian mất mát mỗi pha của Webster
 export const SAT_FLOW_PCU_PER_LANE_H = 1800;

@@ -14,7 +14,7 @@ import { RoutingEngine } from '../routing/routing-engine.ts';
 import { createSignalRuntime, type SignalRuntime } from '../signals/runtime.ts';
 import { buildSignalSystem, type SignalSystem } from '../signals/system.ts';
 import { compileNetwork, type SimNetwork } from './network.ts';
-import { DT, LIGHT_RED } from './params.ts';
+import { DT, LIGHT_CLOSED } from './params.ts';
 import { prefill } from './prefill.ts';
 import { generateArrivals, initArrivals, insertPending } from './spawner.ts';
 import { stateHash } from './state-hash.ts';
@@ -129,10 +129,11 @@ export function createSim(o: SimOptions): Sim {
     monitor.beforeStep(state, signals.moveState);
     let moveState = signals.moveState;
     if (hasClosed) {
-      // Cạnh đóng: chặn mọi chuyển động ĐI VÀO cạnh đóng (đèn đỏ cho riêng bước này) để xe dừng
-      // trước vạch, kể cả khi không còn đường thay thế (noRoute). Xe đang trên cạnh đóng vẫn ra được.
+      // Cạnh đóng: chặn mọi chuyển động ĐI VÀO cạnh đóng (mã riêng cho bước này, không phải đèn đỏ thật)
+      // để xe dừng trước vạch, kể cả khi không còn đường thay thế (noRoute) và kể cả xe liều. Xe đang trên
+      // cạnh đóng vẫn ra được; bộ phát hiện vi phạm không tính mã này là đèn đỏ.
       moveState = Uint8Array.from(moveState);
-      for (let m = 0; m < net.moveTo.length; m++) if (routing.closed[net.moveTo[m]!]) moveState[m] = LIGHT_RED;
+      for (let m = 0; m < net.moveTo.length; m++) if (routing.closed[net.moveTo[m]!]) moveState[m] = LIGHT_CLOSED;
     }
     stepSim(net, state, demand.routes, moveState, observer);
     if (gating) {

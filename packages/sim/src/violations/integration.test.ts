@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isReckless } from './reckless.ts';
 import { looksLikeRealPlate } from './plate.ts';
-import { GATES, parseScenario } from '../demand/scenario.ts';
+import { GATES, parseScenario, resolveGates } from '../demand/scenario.ts';
 import { createSim, type Sim } from '../engine/sim.ts';
 import { makeGridNetwork } from '../testing/grid-network.ts';
 
@@ -73,6 +73,32 @@ describe('vi phạm chỉ sinh từ xe liều (fixture 1 chiều + cấm rẽ tr
     const other = run(12, 1, 400);
     expect(other.violations().map((r) => r.id)).toEqual(other.violations().map((_, k) => `V-${String(k + 1).padStart(6, '0')}`));
   }, 45_000);
+
+  it('cạnh đóng: xe liều không vượt đèn đỏ giả để đi vào cạnh đóng, không ghi red_light giả', () => {
+    const tiny = makeGridNetwork({ cols: 1, rows: 1, blockM: 120, lanes: 1, speedKmh: 36, signals: true });
+    const gates = resolveGates(tiny);
+    const entryId = gates.entries.bac[0]!;
+    const exitId = gates.exits.tay[0]!;
+    const nodeId = entryId.split('~')[1]!;
+    const sc = parseScenario({
+      id: 'co-lap-dich-lieu', name: 'Cô lập đích (xe liều)', description: 'Một cửa vào, một cửa ra', source: 'giả định cho test',
+      mix: { motorbike: 0.75, car: 0.22, bus: 0.03 },
+      od: [{ from: 'bac', to: 'tay', vehPerHour: 3600 }],
+      closedStreets: [], warmStartVehicles: 0,
+    });
+    const sim = createSim({ network: tiny, scenario: sc, seed: 1, guidanceShare: 0.5, recklessShare: 1 });
+    const closedIdx = sim.net.edgeIndex.get(exitId)!;
+    sim.setEdgeClosed(exitId, true);
+    const s = sim.state.store;
+    let entered = 0;
+    for (let k = 0; k < 240; k++) {
+      sim.step();
+      for (let i = 0; i < s.cap; i++) if (s.alive[i] && s.edge[i] === closedIdx) entered++;
+    }
+    expect(entered).toBe(0);
+    const fakeRed = sim.violations().filter((r) => r.kind === 'red_light' && r.nodeId === nodeId && r.edgeId === entryId);
+    expect(fakeRed).toEqual([]);
+  }, 30_000);
 
   it('thuộc tính: p = 0,05 nhiều seed, mọi bản ghi thuộc tập xe liều tính độc lập bằng isReckless', () => {
     let total = 0;

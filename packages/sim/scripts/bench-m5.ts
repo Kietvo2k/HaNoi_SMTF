@@ -6,11 +6,13 @@ import { haversineM } from '@smtf/shared';
 import { parseScenario } from '../src/demand/scenario.ts';
 import { createSim, type Sim } from '../src/engine/sim.ts';
 import { estimateKc, type MfdSample } from '../src/metrics/mfd.ts';
+import { loadTestScenario } from '../src/bench/perf.ts';
 import { fmtVi } from '../src/explain/fmt.ts';
 
 // Đo tiêu chí M5 trên mạng Hồ Gươm thật (spec mục 9 M5):
 //   node packages/sim/scripts/bench-m5.ts calibrate   — ước lượng k_c từ kịch bản quá tải, ghi data/hoan-kiem/mfd.json
-//   node packages/sim/scripts/bench-m5.ts pi          — mật độ có/không gating trong kịch bản cao điểm
+//   node packages/sim/scripts/bench-m5.ts pi [--scenario=thu-tai-3000] [--seeds=1,2,3,4,5] [--seconds=1800]
+//                                                     — PI có/không gating; mặc định kịch bản sang-cao-diem, seed 42
 //   node packages/sim/scripts/bench-m5.ts emergency   — thời gian đến cứu thương có/không ưu tiên, 10 seed cặp
 //   node packages/sim/scripts/bench-m5.ts violations  — đếm vi phạm mặc định (2% xe liều)
 const args = process.argv.slice(2);
@@ -69,41 +71,94 @@ function finalDeviation(history: readonly { t: number; k: number }[], kc: number
   return { devMeanPct: dev * 100, points: tail.length };
 }
 
+interface Stat { n: number; mean: number; sd: number; se: number; ci95: [number, number] | null }
+function statOf(xs: number[]): Stat {
+  const n = xs.length;
+  if (n === 0) return { n, mean: NaN, sd: NaN, se: NaN, ci95: null };
+  const mean = xs.reduce((s, x) => s + x, 0) / n;
+  const sd = n > 1 ? Math.sqrt(xs.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1)) : NaN;
+  const se = n > 1 ? sd / Math.sqrt(n) : NaN;
+  const half = n > 1 ? tCrit975(n - 1) * se : NaN;
+  return { n, mean, sd, se, ci95: n > 1 ? [mean - half, mean + half] : null };
+}
+
 async function pi(): Promise<void> {
   const cal = read('mfd.json') as { kc: number; method: string };
-  const seed = Number(args.find((a) => a.startsWith('--seed='))?.split('=')[1] ?? 42);
-  const simSeconds = 1800;
-  const run = (gatingEnabled: boolean) => {
+  const scenarioId = args.find((a) => a.startsWith('--scenario='))?.split('=')[1] ?? 'sang-cao-diem';
+  const seedsArg = args.find((a) => a.startsWith('--seeds='))?.split('=')[1];
+  const seedArg = args.find((a) => a.startsWith('--seed='))?.split('=')[1];
+  const seeds = seedsArg ? seedsArg.split(',').map(Number) : [Number(seedArg ?? 42)];
+  const simSeconds = Number(args.find((a) => a.startsWith('--seconds='))?.split('=')[1] ?? 1800);
+  const scenario = scenarioId === 'thu-tai-3000' ? loadTestScenario(sang) : parseScenario(read(`scenarios/${scenarioId}.json`));
+  const run = (seed: number, gatingEnabled: boolean) => {
     const sim = createSim({
-      network: hk, scenario: sang, seed, signalMode: 'max-pressure',
+      network: hk, scenario, seed, signalMode: 'max-pressure',
       gating: { region, calibration: { kc: cal.kc, method: cal.method }, enabled: gatingEnabled },
     });
     let activeSamples = 0;
     let totalSamples = 0;
-    for (let t = 0; t < simSeconds / 0.5; t += 60) {
+    let maxK = 0;
+    let firstActiveT: number | null = null;
+    for (let t = 0; t < simSeconds / 0.5; t += 60) { // mẫu mỗi 30 s (60 bước), như nhịp đo M5 T9
       sim.step(60);
+      const v = sim.mfdView()!;
       totalSamples++;
-      if (sim.mfdView()!.active) activeSamples++;
+      if (v.active) {
+        activeSamples++;
+        if (firstActiveT === null) firstActiveT = sim.counters().timeS;
+      }
+      for (const p of v.history) if (p.k > maxK) maxK = p.k;
+      if (v.k > maxK) maxK = v.k;
     }
     const view = sim.mfdView()!;
     const tail = finalDeviation(view.history, cal.kc);
-    const maxK = Math.max(...view.history.map((p) => p.k), view.k);
-    return { activeSamples, totalSamples, tail, maxK, history: view.history };
+    const c = sim.counters();
+    return { activeSamples, totalSamples, tail, maxK, firstActiveT, avgTripS: c.avgTripS, arrived: c.arrived };
   };
-  const off = run(false);
-  const on = run(true);
-  const out = {
-    kc: cal.kc, method: cal.method, seed, simSeconds,
-    ungated: { maxK: off.maxK, activeSamples: off.activeSamples },
-    gated: { maxK: on.maxK, activeSamples: on.activeSamples, activeTotal: on.totalSamples, ...on.tail },
+  const rows = seeds.map((seed) => {
+    const off = run(seed, false);
+    const on = run(seed, true);
+    return {
+      seed,
+      ungated: { maxK: off.maxK, activeSamples: off.activeSamples, activeTotal: off.totalSamples, devMeanPct: off.tail.devMeanPct, devPoints: off.tail.points, avgTripS: off.avgTripS, arrived: off.arrived },
+      gated: { maxK: on.maxK, activeSamples: on.activeSamples, activeTotal: on.totalSamples, firstActiveT: on.firstActiveT, devMeanPct: on.tail.devMeanPct, devPoints: on.tail.points, avgTripS: on.avgTripS, arrived: on.arrived },
+      criterion: {
+        thresholdPct: 10,
+        preconditionMaxKOver1_2Kc: off.maxK > 1.2 * cal.kc,
+        gatedActiveInPeak: on.activeSamples > 0,
+        devMeanPctOk: on.tail.devMeanPct <= 10,
+      },
+    };
+  });
+  const tripOn = rows.map((r) => r.gated.avgTripS).filter((x): x is number => x !== null);
+  const tripOff = rows.map((r) => r.ungated.avgTripS).filter((x): x is number => x !== null);
+  const tripDiff = rows.filter((r) => r.gated.avgTripS !== null && r.ungated.avgTripS !== null)
+    .map((r) => r.ungated.avgTripS! - r.gated.avgTripS!);
+  const devOn = statOf(rows.map((r) => r.gated.devMeanPct));
+  const summary = {
+    n: rows.length, scenario: scenarioId, kc: cal.kc, method: cal.method, simSeconds, seeds,
+    maxKUngated: statOf(rows.map((r) => r.ungated.maxK)),
+    maxKGated: statOf(rows.map((r) => r.gated.maxK)),
+    activeSamplesGated: rows.reduce((s, r) => s + r.gated.activeSamples, 0),
+    activeTotalGated: rows.reduce((s, r) => s + r.gated.activeTotal, 0),
+    seedsWithGatingActive: rows.filter((r) => r.gated.activeSamples > 0).length,
+    devMeanPctUngated: statOf(rows.map((r) => r.ungated.devMeanPct)),
+    devMeanPctGated: devOn,
+    avgTripSUngated: statOf(tripOff),
+    avgTripSGated: statOf(tripOn),
+    avgTripSDiffOffMinusOn: statOf(tripDiff),
     criterion: {
       thresholdPct: 10,
-      preconditionMaxKOver1_2Kc: off.maxK > 1.2 * cal.kc,
-      note: 'Tiêu chí chỉ có nghĩa khi precondition đúng và gating bật trong cao điểm.',
-      gatedActiveInPeak: on.activeSamples > 0,
+      preconditionAllSeeds: rows.every((r) => r.criterion.preconditionMaxKOver1_2Kc),
+      gatedActiveAllSeeds: rows.every((r) => r.criterion.gatedActiveInPeak),
+      devMeanPctGated: devOn.mean,
+      devOkAllSeeds: rows.every((r) => r.criterion.devMeanPctOk),
     },
+    note: 'Sai lệch = trung bình |k−k_c|/k_c trên 600 s cuối (10 chu kỳ điều khiển 60 s); ngưỡng 10% chốt trước khi đo (kế hoạch M5 mục 5).',
   };
+  const out = { fields: ['maxK', 'activeSamples', 'devMeanPct', 'avgTripS'], rows, summary };
   console.log(JSON.stringify(out, null, 2));
+  console.log(`Tóm tắt PI ${scenarioId} (n=${rows.length}, k_c=${cal.kc}): max k không gating ${fmtVi(summary.maxKUngated.mean, 2)}, có gating ${fmtVi(summary.maxKGated.mean, 2)}; mẫu bật ${summary.activeSamplesGated}/${summary.activeTotalGated}; sai lệch có gating ${fmtVi(devOn.mean, 2)}% (KTC 95% ${devOn.ci95 ? `[${fmtVi(devOn.ci95[0], 2)}; ${fmtVi(devOn.ci95[1], 2)}]` : 'n/a'}); thời gian chuyến TB không gating ${fmtVi(summary.avgTripSUngated.mean, 1)} s, có gating ${fmtVi(summary.avgTripSGated.mean, 1)} s.`);
 }
 
 function tCrit975(df: number): number {
