@@ -5,7 +5,7 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | Mốc | Trạng thái | Ghi chú |
 |---|---|---|
 | M0 Nền | Xong (db8ed7b) | `pnpm check` xanh |
-| M1 Mạng đường | Đang làm: task 1–7 và 6b đã gộp; task 8 (MapLibre) đang làm | `docs/superpowers/plans/2026-12-20-m1-mang-duong.md` |
+| M1 Mạng đường | Xong (4bf5c51): task 1–8 + 6b; ảnh docs/screens/m1-mang-duong.png | `docs/superpowers/plans/2026-12-20-m1-mang-duong.md` |
 | M2 Lõi mô phỏng | Đang soạn kế hoạch | |
 
 ## Giới hạn đã biết (để M2 quyết định)
@@ -35,6 +35,7 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | 21:37 | M1 task 6 | Opus (Sonnet) | f8ea122 | 5h 72% |
 | 00:20 | M1 task 6b | DeepSeek (Sonnet) | ac08d38 | 5h ~10% |
 | 00:20 | M1 task 7 | Opus→DeepSeek (Sonnet) | 07d6fa1 | 5h ~10% |
+| 00:27 | M1 task 8 | DeepSeek, sửa 1 vòng (Sonnet: FAIL→điều phối soát bản sửa) | 4bf5c51 | 5h ~12% |
 
 Quota (gói Pro):
 ```
