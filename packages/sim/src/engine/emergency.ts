@@ -133,14 +133,16 @@ export class EmergencyManager {
 
   /** Trước mỗi bước: thử đặt xe đang chờ, rồi phát yêu cầu chuyển xanh trước cho các xe đang chạy. */
   beforeStep(st: SimState): void {
-    for (const a of this.active.values()) if (a.queued) this.tryPlace(st, a);
+    for (const a of this.active.values()) {
+      if (a.queued) this.tryPlace(st, a);
+      else this.checkRedStop(st, a);
+    }
     if (!this.priority) { this.preemptions = []; return; }
     const cands: Candidate[] = [];
     const seenByActive = new Map<number, Set<number>>();
     for (const a of this.active.values()) {
       if (a.queued) continue;
       const cand = this.candidates(st, a);
-      this.checkRedStop(st, a);
       if (!cand) continue;
       const set = new Set<number>();
       for (const c of cand.cands) { cands.push(c); set.add(c.ci); }

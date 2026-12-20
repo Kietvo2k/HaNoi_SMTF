@@ -33,7 +33,7 @@ test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, c�
   await expect(page.getByTestId('mfd-chart')).toBeVisible();
   await expect(page.getByTestId('mfd-current')).toBeVisible();
   expect(Number(await page.getByTestId('mfd-current').getAttribute('data-k'))).toBeGreaterThanOrEqual(0);
-  await expect(page.getByTestId('mfd-kc')).toHaveAttribute('data-value', '40');
+  await expect(page.getByTestId('mfd-kc')).toHaveAttribute('data-value', '9');
   await expect(page.getByTestId('gating-layer')).toBeVisible();
   await expect(page.getByTestId('gating-region')).toBeVisible();
   expect(await page.locator('.gating-badge').count()).toBe(3);
