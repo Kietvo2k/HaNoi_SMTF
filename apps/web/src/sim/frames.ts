@@ -1,6 +1,9 @@
 import { SNAPSHOT_STRIDE } from '@smtf/shared';
 
-// Ảnh chụp đến 10 Hz; lớp vẽ chạy 60 FPS nội suy giữa ảnh trước và ảnh mới nhất (trễ một nhịp 100 ms).
+// Host gửi ảnh chụp khi có bước chạy (tối đa 10 Hz); lớp vẽ chạy 60 FPS nội suy giữa ảnh trước và
+// ảnh mới nhất theo chu kỳ đo được giữa hai ảnh (kẹp 100..600 ms).
+const MIN_PERIOD_MS = 100;
+const MAX_PERIOD_MS = 600;
 export interface Frame { simTimeS: number; count: number; buf: Float32Array; receivedAt: number; index: Map<number, number> }
 export interface FramePair { prev: Frame | null; curr: Frame | null }
 
@@ -31,11 +34,13 @@ const lerpAngle = (a: number, b: number, t: number): number => {
  * Ghi vào `out` vị trí nội suy của mọi xe trong ảnh mới nhất; trả số xe đã ghi.
  * Xe mới (không có trong ảnh trước) vẽ ở vị trí mới; xe đã ra khỏi mạng thì không vẽ.
  */
-export function interpolate(p: FramePair, now: number, periodMs: number, out: Float32Array): number {
+export function interpolate(p: FramePair, now: number, out: Float32Array): number {
   const c = p.curr;
   if (!c) return 0;
-  const t = Math.min(1, Math.max(0, (now - c.receivedAt) / periodMs));
   const prev = p.prev;
+  const measured = prev ? c.receivedAt - prev.receivedAt : MIN_PERIOD_MS;
+  const periodMs = Math.min(MAX_PERIOD_MS, Math.max(MIN_PERIOD_MS, measured));
+  const t = Math.min(1, Math.max(0, (now - c.receivedAt) / periodMs));
   for (let k = 0; k < c.count; k++) {
     const o = k * SNAPSHOT_STRIDE;
     const j = prev ? prev.index.get(c.buf[o]!) : undefined;

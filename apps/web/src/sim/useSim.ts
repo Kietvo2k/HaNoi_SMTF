@@ -1,0 +1,74 @@
+import type { SimCommand } from '@smtf/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { clearFrames, makeFrame, pushFrame, type FramePair } from './frames.ts';
+import { createSimClient, workerPort, type SimClient } from './sim-client.ts';
+import { simStore } from './store.ts';
+
+export interface SimHandle { send(cmd: SimCommand): Promise<void>; frames: FramePair; restart(): void; crashWorker(): void }
+
+const WATCHDOG_MS = 3000;        // quá 3 s không có ảnh chụp hay thống kê khi đang chạy = Worker treo
+const WATCHDOG_CHECK_MS = 250;
+
+/** Tạo sim.worker, nối sự kiện vào store (thống kê, lỗi) và FramePair (ảnh chụp, không qua React). */
+export function useSim(): SimHandle {
+  const frames = useRef<FramePair>({ prev: null, curr: null });
+  const client = useRef<SimClient | null>(null);
+  const raw = useRef<Worker | null>(null);
+  const lastLoad = useRef<{ scenarioId: string; seed: number } | null>(null);
+  const lastActivity = useRef(0);
+  const [generation, setGeneration] = useState(0);
+
+  useEffect(() => {
+    lastActivity.current = performance.now();
+    const worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
+    raw.current = worker;
+    const c = createSimClient(workerPort(worker), {
+      onEvent: (ev) => {
+        lastActivity.current = performance.now();
+        if (ev.type === 'snapshot') {
+          pushFrame(frames.current, makeFrame(ev.simTimeS, ev.count, ev.buf, performance.now()));
+          return;
+        }
+        if (ev.type === 'scenarioLoaded') clearFrames(frames.current);
+        simStore.getState().apply(ev);
+      },
+      onCrash: (message) => simStore.getState().crash(message),
+    });
+    client.current = c;
+    const reload = lastLoad.current;
+    if (generation > 0 && reload) {
+      c.send({ type: 'setScenario', ...reload }).catch((e: unknown) => simStore.getState().fail(e));
+    }
+    // Watchdog (spec mục 11): Worker chết im lặng (terminate, hết bộ nhớ) không phát sự kiện error.
+    const watch = setInterval(() => {
+      if (simStore.getState().status !== 'running') return;
+      if (performance.now() - lastActivity.current > WATCHDOG_MS) simStore.getState().crash('Worker không phản hồi');
+    }, WATCHDOG_CHECK_MS);
+    return () => {
+      clearInterval(watch);
+      c.dispose();
+      client.current = null;
+      raw.current = null;
+    };
+  }, [generation]);
+
+  const send = useCallback((cmd: SimCommand): Promise<void> => {
+    if (cmd.type === 'setScenario') lastLoad.current = { scenarioId: cmd.scenarioId, seed: cmd.seed };
+    if (!client.current) return Promise.reject(new Error('Worker mô phỏng chưa sẵn sàng'));
+    return client.current.send(cmd);
+  }, []);
+
+  // "Chạy lại từ seed" (spec mục 11): tạo Worker mới và nạp lại đúng kịch bản, seed cuối cùng.
+  const restart = useCallback(() => {
+    simStore.getState().reset();
+    clearFrames(frames.current);
+    setGeneration((g) => g + 1);
+  }, []);
+
+  // Chỉ cửa kiểm thử ?debug dùng: giết Worker im lặng để e2e thử watchdog (không gọi dispose/onCrash).
+  const crashWorker = useCallback(() => {
+    raw.current?.terminate();
+  }, []);
+
+  return { send, frames: frames.current, restart, crashWorker };
+}

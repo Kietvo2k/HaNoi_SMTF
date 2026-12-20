@@ -3,9 +3,14 @@ import maplibregl from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
 import { edgesToGeoJson, signalsToGeoJson, type EdgeProps } from './network-geojson.ts';
 
-type Props = { network: NetworkData; basemap: Basemap; onSelectEdge: (edge: EdgeProps) => void };
+type Props = {
+  network: NetworkData;
+  basemap: Basemap;
+  onSelectEdge: (edge: EdgeProps) => void;
+  onMapReady?: (map: maplibregl.Map | null) => void; // lớp vẽ xe (M2) cần bản đồ để chiếu toạ độ
+};
 
-export function NetworkMap({ network, basemap, onSelectEdge }: Props) {
+export function NetworkMap({ network, basemap, onSelectEdge, onMapReady }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
 
@@ -47,9 +52,13 @@ export function NetworkMap({ network, basemap, onSelectEdge }: Props) {
         el.dataset.renderedNuoc = String(map.queryRenderedFeatures({ layers: ['nuoc'] }).length);
       });
       setReady(true);
+      onMapReady?.(map);
     });
-    return () => map.remove();
-  }, [network, basemap, onSelectEdge]);
+    return () => {
+      onMapReady?.(null);
+      map.remove();
+    };
+  }, [network, basemap, onSelectEdge, onMapReady]);
 
   return <div ref={container} className="map" data-map-ready={ready ? 'true' : 'false'} />;
 }
