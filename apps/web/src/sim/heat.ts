@@ -1,6 +1,7 @@
 import { lonLatToLocal, PCU, SNAPSHOT_STRIDE, VEHICLE_CLASSES, type NetworkData, type Origin } from '@smtf/shared';
 
-// Nhiệt kẹt (spec mục 6): quy đổi mật độ xe trên mỗi cạnh thành v/c, làm mượt hàm mũ 10 s,
+// Nhiệt kẹt (spec mục 6): quy đổi mật độ xe trên mỗi cạnh thành v/c (proxy: mật độ PCU /
+// mật độ kẹt giả định 0,14 PCU/m/làn), làm mượt hàm mũ τ = 10 s theo thời gian mô phỏng,
 // thang màu xanh lá → vàng → đỏ.
 export const HEAT_TAU_S = 10;
 export const JAM_DENSITY_PCU_M_LANE = 0.14; // PCU/m/làn khi kẹt cứng (giả định: 1 PCU ~ 7,1 m)
@@ -112,6 +113,24 @@ export function smoothHeat(prev: Float32Array | null, next: Float32Array, dtS: n
   const out = new Float32Array(next.length);
   for (let i = 0; i < next.length; i++) out[i] = prev[i]! + alpha * (next[i]! - prev[i]!);
   return out;
+}
+
+export interface HeatSmoothState { values: Float32Array; simTimeS: number }
+
+/**
+ * Một lần lấy mẫu nhiệt kẹt theo THỜI GIAN MÔ PHỎNG: dt = chênh simTimeS giữa hai khung.
+ * Cùng simTimeS (tạm dừng / khung trùng) ⇒ dt = 0, giữ nguyên; thời gian lùi (kịch bản mới) ⇒ đặt lại.
+ */
+export function sampleHeat(
+  index: HeatIndex, buf: Float32Array, count: number, simTimeS: number,
+  prev: HeatSmoothState | null, tauS = HEAT_TAU_S,
+): HeatSmoothState {
+  if (prev && prev.values.length === index.edges.length && simTimeS === prev.simTimeS) return prev;
+  const raw = computeEdgeVc(index, buf, count);
+  if (!prev || prev.values.length !== raw.length || simTimeS < prev.simTimeS) {
+    return { values: raw.slice(), simTimeS };
+  }
+  return { values: smoothHeat(prev.values, raw, simTimeS - prev.simTimeS, tauS), simTimeS };
 }
 
 const STOPS: ReadonlyArray<readonly [number, readonly [number, number, number]]> = [

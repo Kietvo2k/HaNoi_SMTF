@@ -2,7 +2,7 @@ import type { NetworkData, Origin } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useMemo } from 'react';
 import type { FramePair } from './frames.ts';
-import { buildHeatIndex, computeEdgeVc, HEAT_TAU_S, smoothHeat, type HeatIndex } from './heat.ts';
+import { buildHeatIndex, HEAT_TAU_S, sampleHeat, type HeatIndex, type HeatSmoothState } from './heat.ts';
 
 // Lớp nhiệt kẹt trên bản đồ (spec mục 6): tô màu từng cạnh theo v/c đã làm mượt 10 s.
 const REFRESH_MS = 400;
@@ -59,25 +59,21 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
 
     let timer: ReturnType<typeof setInterval> | null = null;
     if (visible) {
-      let smoothed: Float32Array | null = null;
-      let lastFrameAt = -1;
-      let lastAt = 0;
+      let smoothed: HeatSmoothState | null = null;
       const sample = (): void => {
         const f = frames.curr;
-        if (!f || f.receivedAt === lastFrameAt) return;
-        const raw = computeEdgeVc(index, f.buf, f.count);
-        const now = performance.now();
-        const dtS = lastAt > 0 ? (now - lastAt) / 1000 : 0;
-        smoothed = smoothHeat(smoothed, raw, dtS, HEAT_TAU_S);
-        lastFrameAt = f.receivedAt;
-        lastAt = now;
+        if (!f) return;
+        // Làm mượt theo thời gian mô phỏng (dt = chênh simTimeS giữa hai khung), không theo đồng hồ thật.
+        const next = sampleHeat(index, f.buf, f.count, f.simTimeS, smoothed, HEAT_TAU_S);
+        if (next === smoothed) return;
+        smoothed = next;
         const src = map.getSource('nhiet') as unknown as { setData(d: unknown): void } | undefined;
-        src?.setData(heatData(network, smoothed));
+        src?.setData(heatData(network, smoothed.values));
         let max = 0;
         let sum = 0;
-        for (const v of smoothed) { if (v > max) max = v; sum += v; }
+        for (const v of smoothed.values) { if (v > max) max = v; sum += v; }
         container.dataset.heatMaxVc = max.toFixed(3);
-        container.dataset.heatMeanVc = (sum / Math.max(1, smoothed.length)).toFixed(3);
+        container.dataset.heatMeanVc = (sum / Math.max(1, smoothed.values.length)).toFixed(3);
       };
       sample();
       timer = setInterval(sample, REFRESH_MS);
@@ -102,6 +98,9 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
       <span>Thông thoáng</span>
       <span className="heat-scale" aria-hidden="true" />
       <span>Kẹt</span>
+      <p className="heat-legend-note" data-testid="heat-proxy-note">
+        v/c là proxy: mật độ PCU / mật độ kẹt giả định 0,14 PCU/m/làn.
+      </p>
     </div>
   );
 }

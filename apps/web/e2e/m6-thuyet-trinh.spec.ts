@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { SCENES } from '../src/present/scenes.ts';
 
 const ORIGIN = 'http://127.0.0.1:4173';
+const MFD = JSON.parse(readFileSync(new URL('../../../data/hoan-kiem/mfd.json', import.meta.url), 'utf8')) as {
+  kc: number;
+};
 
 function watch(page: Page): { errors: string[]; requests: string[] } {
   const errors: string[] = [];
@@ -62,23 +66,31 @@ test('M6 thuyết trình: chạy hết 6 cảnh tất định, không lỗi cons
   for (let i = 0; i < SCENES.length; i++) {
     await waitSceneReady(page, i);
 
+    if (SCENES[i]!.id === 'tai-nan') {
+      // Cảnh tai nạn: cạnh Phố Tràng Tiền thực sự bị chặn (Worker đã ack lệnh closeEdge).
+      await expect.poll(async () => page.evaluate(() => window.__smtfSim?.closedEdges() ?? []), { timeout: 10_000 })
+        .toContain('9965723:0:f');
+    }
     if (SCENES[i]!.id === 'ne-ket') {
-      // Cảnh né kẹt: cạnh Phố Tràng Tiền đóng, có quyết định đổi đường và tỉ lệ app 60%.
+      // Cảnh né kẹt: cạnh Phố Tràng Tiền đóng, có quyết định đổi đường, tỉ lệ app 60% và bộ đếm né kẹt tăng.
       await expect(page.getByTestId('routing-decision')).toBeVisible({ timeout: 20_000 });
       await expect(page.getByTestId('routing-reason')).toContainText('bị đóng');
       await expect(page.getByTestId('routing-guidance')).toHaveAttribute('data-value', '0.6');
+      await expect.poll(async () => Number(await page.getByTestId('stat-avoided').getAttribute('data-value')), { timeout: 20_000 })
+        .toBeGreaterThanOrEqual(1);
     }
     if (SCENES[i]!.id === 'gating') {
       await expect(page.getByTestId('panel-mfd')).toBeVisible();
-      await expect(page.getByTestId('mfd-kc')).toHaveAttribute('data-value', '9');
+      await expect(page.getByTestId('mfd-kc')).toHaveAttribute('data-value', String(MFD.kc));
       await expect(page.getByTestId('gating-layer')).toBeVisible();
       await expect(page.locator('.gating-badge')).toHaveCount(3);
       await expect(page.getByTestId('mfd-active')).not.toHaveText('Đã tắt');
     }
     if (SCENES[i]!.id === 'cuu-thuong') {
       await expect(page.getByTestId('emergency-latest')).toBeVisible({ timeout: 10_000 });
+      await expect.poll(async () => (await readState(page))?.emergencyId ?? null, { timeout: 10_000 }).not.toBeNull();
       await expect.poll(async () => page.getByTestId('emergency-arrival').getAttribute('data-value'), { timeout: 25_000 })
-        .not.toBe('');
+        .toMatch(/^\d/);
     }
 
     // Đợi xe hiện rõ trên bản đồ rồi mới chụp ảnh cảnh.

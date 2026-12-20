@@ -1,7 +1,7 @@
 import { localToLonLat, SNAPSHOT_STRIDE, type NetworkData } from '@smtf/shared';
 import { describe, expect, it } from 'vitest';
 import {
-  buildHeatIndex, computeEdgeVc, heatColor, JAM_DENSITY_PCU_M_LANE, smoothHeat,
+  buildHeatIndex, computeEdgeVc, heatColor, JAM_DENSITY_PCU_M_LANE, sampleHeat, smoothHeat,
 } from './heat.ts';
 
 const ORIGIN = [105.85, 21.03] as const;
@@ -57,6 +57,33 @@ describe('nhiệt kẹt theo v/c', () => {
     expect(two[0]).toBeCloseTo(1 - Math.exp(-2), 6);
     expect(smoothHeat(prev, next, 0)[0]).toBe(0);
     expect(Array.from(smoothHeat(null, next, 10))).toEqual([1, 0.5]);
+  });
+
+  it('lấy mẫu nhiệt kẹt theo thời gian mô phỏng: dt = chênh simTimeS, tạm dừng giữ nguyên, thời gian lùi đặt lại', () => {
+    const index = buildHeatIndex(network, ORIGIN);
+    const one = snap([[10, 0, 1]]);
+    const two = snap([[10, 0, 1], [20, 0, 1]]);
+    const rawOne = (1 / 100) / JAM_DENSITY_PCU_M_LANE;
+    const rawTwo = (2 / 100) / JAM_DENSITY_PCU_M_LANE;
+
+    const s0 = sampleHeat(index, one, 1, 100, null);
+    expect(s0.simTimeS).toBe(100);
+    expect(s0.values[0]).toBeCloseTo(rawOne, 6);
+
+    // 10 s mô phỏng sau, mật độ tăng gấp đôi: làm mượt đúng 1 − e^(−10/10).
+    const s1 = sampleHeat(index, two, 2, 110, s0);
+    expect(s1.simTimeS).toBe(110);
+    expect(s1.values[0]).toBeCloseTo(rawOne + (1 - Math.exp(-1)) * (rawTwo - rawOne), 6);
+
+    // Cùng simTimeS (đang tạm dừng / khung trùng): dt = 0, giữ nguyên giá trị đã làm mượt.
+    const paused = sampleHeat(index, one, 1, 110, s1);
+    expect(paused.values[0]).toBeCloseTo(s1.values[0]!, 6);
+    expect(paused.simTimeS).toBe(110);
+
+    // Thời gian mô phỏng lùi (kịch bản mới): bỏ giá trị cũ, bắt đầu lại từ v/c tức thời.
+    const reset = sampleHeat(index, one, 1, 105, s1);
+    expect(reset.simTimeS).toBe(105);
+    expect(reset.values[0]).toBeCloseTo(rawOne, 6);
   });
 
   it('thang màu xanh lá → vàng → đỏ', () => {
