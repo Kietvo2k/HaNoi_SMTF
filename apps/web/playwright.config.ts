@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const chromiumUse = { ...devices['Desktop Chrome'], launchOptions: { args: ['--enable-unsafe-swiftshader'] } };
+// Bài đo hiệu năng nhạy CPU/GPU phần mềm (sim-perf và FPS 3D M7) chạy riêng một worker, sau các bài khác.
+const heavyPerf = /(sim-perf|m7-3d)\.spec\.ts$/;
 
 export default defineConfig({
   testDir: 'e2e',
@@ -19,13 +21,13 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: /sim-perf\.spec\.ts$/,
+      testIgnore: heavyPerf,
       use: chromiumUse,
     },
     {
       // Thử tải chạy riêng một worker, sau các bài khác (B6): tránh tranh CPU/GPU phần mềm.
       name: 'sim-perf',
-      testMatch: /sim-perf\.spec\.ts$/,
+      testMatch: heavyPerf,
       workers: 1,
       dependencies: ['chromium'],
       use: chromiumUse,
