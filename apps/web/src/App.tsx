@@ -7,8 +7,8 @@ import { NetworkMap } from './map/NetworkMap.tsx';
 import { EmergencyPanel } from './sim/EmergencyPanel.tsx';
 import { GatingLayer } from './sim/GatingLayer.tsx';
 import { HeatLayer } from './sim/HeatLayer.tsx';
-import { InfoTabs } from './sim/InfoTabs.tsx';
-import { useLayers } from './sim/layers-store.ts';
+import { InfoTabs, type InfoTab } from './sim/InfoTabs.tsx';
+import { layersStore, useLayers } from './sim/layers-store.ts';
 import { networkStats, type EdgeProps } from './map/network-geojson.ts';
 import { installDebugHook } from './sim/debug-hook.ts';
 import { useClosedEdges } from './sim/closed-store.ts';
@@ -23,10 +23,13 @@ import { SignalLayer } from './sim/SignalLayer.tsx';
 import { SignalPanel } from './sim/SignalPanel.tsx';
 import { SimControls } from './sim/SimControls.tsx';
 import { Timeline } from './sim/Timeline.tsx';
-import { useSimStore } from './sim/store.ts';
+import { routingStore } from './sim/routing-store.ts';
+import { simStore, useSimStore } from './sim/store.ts';
 import { useSim } from './sim/useSim.ts';
 import { VehicleLayer } from './sim/VehicleLayer.tsx';
 import { ViolationLayer } from './sim/ViolationLayer.tsx';
+import { PresentationBar } from './present/PresentationBar.tsx';
+import { SCENES, sceneCommands, type SceneDef } from './present/scenes.ts';
 
 const vi = new Intl.NumberFormat('vi-VN');
 const stats = networkStats(network);
@@ -39,6 +42,10 @@ export function App() {
   const [selectedCtrl, setSelectedCtrl] = useState<string | null>(null);
   const [selectedVehicle, setSelectedVehicle] = useState<SelectedVehicle | null>(null);
   const onSelectVehicle = useCallback((v: SelectedVehicle | null) => setSelectedVehicle(v), []);
+  const [infoTab, setInfoTab] = useState<InfoTab>('kpi');
+  const [presenting, setPresenting] = useState(false);
+  const [sceneIndex, setSceneIndex] = useState(0);
+  const [sceneReady, setSceneReady] = useState(false);
   const sim = useSim();
   const origin = useSimStore((s) => s.scenario?.origin ?? null);
   const hasScenario = useSimStore((s) => s.scenario !== null);
@@ -57,20 +64,84 @@ export function App() {
   const showGating = useLayers((s) => s.gating);
   const showViolations = useLayers((s) => s.violations);
   useEffect(() => installDebugHook(sim.send, sim.crashWorker), [sim.send, sim.crashWorker]);
+
+  const applyScene = useCallback(async (scene: SceneDef): Promise<void> => {
+    setSceneReady(false);
+    setInfoTab(scene.focusTab);
+    layersStore.getState().reset();
+    if (scene.layers.gating) layersStore.getState().setLayer('gating', true);
+    routingStore.getState().setLayer('showAstar', scene.layers.astar === true);
+    routingStore.getState().setLayer('showCandidates', scene.layers.candidates === true);
+    try {
+      for (const cmd of sceneCommands(scene, network)) {
+        if (cmd.type === 'closeEdge') await setEdgeClosed(sim.send, cmd.edgeId, true);
+        else if (cmd.type === 'openEdge') await setEdgeClosed(sim.send, cmd.edgeId, false);
+        else await sim.send(cmd);
+      }
+    } catch (e) {
+      simStore.getState().fail(e);
+    } finally {
+      setSceneReady(true);
+    }
+  }, [sim.send]);
+
+  useEffect(() => {
+    if (!presenting) return;
+    void applyScene(SCENES[sceneIndex] ?? SCENES[0]!);
+  }, [presenting, sceneIndex, applyScene]);
+
+  const startPresentation = (): void => {
+    setSceneReady(false);
+    setCompare(false);
+    setSceneIndex(0);
+    setPresenting(true);
+  };
+  const exitPresentation = (): void => {
+    setPresenting(false);
+    setSceneReady(false);
+    void sim.send({ type: 'pause' }).catch(() => {});
+  };
+  const nextScene = (): void => {
+    setSceneReady(false);
+    setSceneIndex((i) => (i + 1) % SCENES.length);
+  };
+  const currentScene = SCENES[sceneIndex] ?? SCENES[0]!;
+
   return (
     <div className="app">
       <header>
         <h1>SMTF Hà Nội — Trung tâm mô phỏng</h1>
-        <button type="button" data-testid="compare-toggle" aria-pressed={compare} onClick={() => setCompare((c) => !c)}>
-          So sánh
-        </button>
+        <div className="header-actions">
+          <button
+            type="button" data-testid="present-toggle" aria-pressed={presenting}
+            onClick={() => (presenting ? exitPresentation() : startPresentation())}
+          >
+            {presenting ? 'Thoát thuyết trình' : 'Thuyết trình'}
+          </button>
+          <button
+            type="button" data-testid="compare-toggle" aria-pressed={compare}
+            onClick={() => { if (!compare) setPresenting(false); setCompare((c) => !c); }}
+          >
+            So sánh
+          </button>
+        </div>
       </header>
       {compare ? (
         <div className="compare-wrap">
           <CompareView network={network} basemap={basemap} />
         </div>
       ) : (
-        <div className="workspace">
+        <div
+          className={`workspace${presenting ? ' has-present' : ''}`}
+          data-scene-id={presenting ? currentScene.id : ''}
+          data-scene-ready={presenting ? String(sceneReady) : ''}
+        >
+        {presenting && (
+          <PresentationBar
+            scene={currentScene} index={sceneIndex} total={SCENES.length}
+            onNext={nextScene} onExit={exitPresentation}
+          />
+        )}
         <div className="body">
           <div className="map-wrap">
             <NetworkMap network={network} basemap={basemap} onSelectEdge={onSelectEdge} onMapReady={setMap} />
@@ -94,7 +165,10 @@ export function App() {
             <SignalPanel
               send={sim.send} signals={signals} selectedId={selectedCtrl} onSelect={setSelectedCtrl} simTimeS={simTimeS}
             />
-            <InfoTabs network={network} mfd={mfd} decisions={decisions} violations={violations} explainMeta={explainMeta} />
+            <InfoTabs
+              network={network} mfd={mfd} decisions={decisions} violations={violations} explainMeta={explainMeta}
+              tab={infoTab} onTabChange={setInfoTab}
+            />
             <SelectedVehiclePanel vehicle={selectedVehicle} onClear={() => setSelectedVehicle(null)} />
             <h2>Mạng đường khu Hồ Gươm</h2>
             <dl>

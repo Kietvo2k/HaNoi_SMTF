@@ -1,5 +1,5 @@
 import type { SimCommand } from '@smtf/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { mmss } from './format.ts';
 import { simStore, useSimStore } from './store.ts';
 
@@ -17,6 +17,12 @@ export function SimControls({ send, restart }: Props) {
   const crashMessage = useSimStore((s) => s.crashMessage);
   const [pick, setPick] = useState('sang-cao-diem');
   const [seed, setSeed] = useState(1);
+  // Đồng bộ ô chọn với kịch bản Worker đã nạp (ví dụ cảnh thuyết trình đổi kịch bản/seed).
+  useEffect(() => {
+    if (!scenario) return;
+    setPick(scenario.id);
+    setSeed(scenario.seed);
+  }, [scenario]);
   // Lỗi từ Worker đã vào store qua sự kiện `error`; lỗi phía client (quá giờ, Worker chết) ghi qua fail.
   const fire = (cmd: SimCommand): void => {
     send(cmd).catch((e: unknown) => simStore.getState().fail(e));

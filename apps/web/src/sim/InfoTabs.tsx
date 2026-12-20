@@ -1,17 +1,20 @@
 import { describeDecision, fmtVi, makeNodeLabel } from '@smtf/sim';
 import type { DecisionRecord, MfdView, NetworkData, ViolationRecord } from '@smtf/shared';
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, type KeyboardEvent } from 'react';
 import { mmss } from './format.ts';
 import { KpiPanel } from './KpiPanel.tsx';
 import { LayersPanel } from './LayersPanel.tsx';
 
-type Tab = 'kpi' | 'mfd' | 'explain' | 'violations' | 'layers';
+export type InfoTab = 'kpi' | 'mfd' | 'explain' | 'violations' | 'layers';
+type Tab = InfoTab;
 type Props = {
   network: NetworkData;
   mfd: MfdView | null;
   decisions: DecisionRecord[];
   violations: ViolationRecord[];
   explainMeta: { dropped: number; suppressed: number; nextSeq: number };
+  tab: InfoTab;
+  onTabChange: (tab: InfoTab) => void;
 };
 
 const TABS: ReadonlyArray<{ id: Tab; label: string; testId: string }> = [
@@ -49,8 +52,7 @@ function MfdChart({ mfd }: { mfd: MfdView }) {
   );
 }
 
-export function InfoTabs({ network, mfd, decisions, violations, explainMeta }: Props) {
-  const [tab, setTab] = useState<Tab>('kpi');
+export function InfoTabs({ network, mfd, decisions, violations, explainMeta, tab, onTabChange }: Props) {
   const nodeLabel = useMemo(() => makeNodeLabel(network), [network]);
   const recentDecisions = useMemo(() => decisions.slice(-80).reverse(), [decisions]);
   const recentViolations = useMemo(() => violations.slice(-100).reverse(), [violations]);
@@ -65,7 +67,7 @@ export function InfoTabs({ network, mfd, decisions, violations, explainMeta }: P
     else return;
     e.preventDefault();
     const id = TABS[next]!.id;
-    setTab(id);
+    onTabChange(id);
     requestAnimationFrame(() => document.getElementById(`tab-${id}`)?.focus());
   };
 
@@ -84,7 +86,7 @@ export function InfoTabs({ network, mfd, decisions, violations, explainMeta }: P
           <button
             key={t.id} type="button" role="tab" id={`tab-${t.id}`} data-testid={t.testId}
             aria-controls={`panel-${t.id}`} aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => setTab(t.id)}
+            onClick={() => onTabChange(t.id)}
           >
             {t.id === 'violations' ? `Vi phạm (${fmtVi(violations.length, 0)})` : t.label}
           </button>
