@@ -19,3 +19,9 @@ Một dòng một quyết định, kèm lý do.
 - 2026-12-21 M2 T10: sửa lỗi chặn do Sonnet soát kế hoạch tìm ra — trần nợ thời gian của sim host `DT * Math.max(1, nominal)` (trước đó ở 1× sim không chạy bước nào); host chỉ gửi ảnh chụp khi có bước; lỗi vòng chạy gửi lại stats; capacityX tính cả thời gian gửi ảnh.
 - 2026-12-21 M2: thêm task 9b làm chặt test (ghim hash golden bằng literal, ca đèn vàng, bất biến mỗi bước, ngưỡng sống còn) và gộp sửa B2/B3/B6 (nội suy theo chu kỳ đo được, watchdog Worker + e2e "Chạy lại từ seed", sim-perf chạy tuần tự) vào task 12.
 - 2026-12-21 Điều phối: các task M2 chép nguyên mẫu đã chạy xanh được review bằng script so tệp với nguyên mẫu + typecheck/lint/test (pipeline tự dừng khi lệch); task có sửa đổi được review tay.
+- 2026-12-21 M4: kế hoạch kèm nguyên mẫu xanh do DeepSeek viết; điều phối gộp thẳng nhánh nguyên mẫu (không chạy lại từng task) sau khi Sonnet soát độc lập (PASS) + một vòng sửa + `pnpm check` trên nhánh và trên main. Lý do: tiết kiệm thời gian đêm, chất lượng giữ bằng soát độc lập.
+- 2026-12-21 M4: KPI "chờ TB" tính trên mọi xe đã vào mạng (đã đến + đang chạy), không chỉ xe đã đến — tránh chế độ gây kẹt trông như ít chờ (Sonnet soát phát hiện). Benchmark chạy lại với số thật, max-pressure vẫn thắng.
+- 2026-12-21 M4: "chế độ thông minh" của tiêu chí M4 = max-pressure; đèn cảm ứng không thắng Webster (ghi trung thực, không chỉnh tham số). Baseline fixed = Webster có offset làn sóng xanh.
+- 2026-12-21 M4: golden hash Hồ Gươm đổi chỉ vì offset làn sóng xanh (Sonnet xác minh: đặt offset 0 ra đúng hash cũ).
+- 2026-12-21 M4: ép pha tay qua vàng + đỏ toàn phần; thời hạn tay tính từ lúc nhóm ép bắt đầu xanh.
+- 2026-12-21 Điều phối: gộp M4 trước M3 (M4 xong trước); M3 gộp main vào nhánh nguyên mẫu rồi ghim lại golden hash kết hợp.

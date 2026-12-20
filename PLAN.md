@@ -7,8 +7,8 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | M0 Nền | Xong (db8ed7b) | `pnpm check` xanh |
 | M1 Mạng đường | Xong (4bf5c51): task 1–8 + 6b; ảnh docs/screens/m1-mang-duong.png | `docs/superpowers/plans/2026-12-20-m1-mang-duong.md` |
 | M2 Lõi mô phỏng | Xong (831866a): 12 task + 9b; Worker 3.315 xe, 207× khả năng, 10× thực chạy; ảnh docs/screens/m2-*.png | `docs/superpowers/plans/2026-12-21-m2-loi-mo-phong.md` |
-| M3 Dò đường | Đang soạn kế hoạch | |
-| M4 Đèn thông minh | Đang soạn kế hoạch | |
+| M3 Dò đường | Nguyên mẫu xanh (gd1/m3-proto), đang gộp với main sau M4 | |
+| M4 Đèn thông minh | Xong (592fcb4): cảm ứng, max-pressure, làn sóng xanh, tay, So sánh, apps/bench; max-pressure thắng Webster cả 3 kịch bản (KTC 95% không chồng nhau); ảnh docs/screens/m4-*.png | `docs/superpowers/plans/2026-12-21-m4-den-thong-minh.md` |
 
 ## Giới hạn đã biết (để M2 quyết định)
 - Đường đôi có giải phân cách tạo nhiều nút sát nhau ở một ngã tư → một ngã tư có thể có nhiều nút có đèn (dữ liệu thật: 28 nút đèn, 54 pha).
@@ -20,6 +20,10 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 - M1 t6 validate.ts: không kiểm chuyển động trỏ cạnh không tồn tại; test hỏng thiếu ca không liên thông, pha ở nút không đèn, cấm rẽ sai tên. Chỉ được thắt chặt, không nới.
 - M1 t6b movements.ts:25-27: way `from` xuyên qua via, hai chiều đều có cạnh vào → `turn` chỉ chọn cạnh ra, cấm nhầm cạnh vào phía kia. Hiếm (OSM yêu cầu from kết thúc tại via). Dữ liệu thật hiện không bị ảnh hưởng (network.json không đổi byte nào sau 6b).
 - M1 t6b: `only_*` không cạnh nào khớp `turn` theo hình học → rơi về quay đầu. Hiếm.
+- M4 pressure.ts: trần chờ 90 s chỉ bảo đảm khi bộ điều khiển ≤ 2 nhóm pha (hai nhóm cùng sắp đói thì nhóm thứ hai có thể quá 90 s). Mạng thật hiện mọi bộ điều khiển ≤ 2 nhóm (đo: chờ lớn nhất đúng 90,0 s ở cả 3 kịch bản).
+- M4: làn sóng xanh với đèn cảm ứng chỉ dùng offset để khởi động pha; sau chu kỳ đầu máy cảm ứng chạy tự do (spec 5.2 nói áp cho cả cảm ứng). Trục chỉ có 2 bộ điều khiển.
+- M4: `SimKpi.pendingVehicles` để tùy chọn; KPI chờ chưa tính xe chưa vào được mạng (in cột phụ trong bench). Chế độ So sánh: hai Worker chạy nhịp riêng, chỉ hiện % chênh khi lệch ≤ 2 s.
+- M4 stats.ts: bảng t-Student df 31–60 làm tròn (df = 9 của 10 seed chính xác).
 - M1 t7: network.json/basemap.json chưa có trường ghi nguồn ODbL (chỉ osm-raw.json có); ghi nguồn hiển thị trên bản đồ ở task 8.
 
 ## Nhật ký đêm
@@ -50,6 +54,7 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | 01:06 | M2 task 10 | DeepSeek, kèm sửa A1/B1/B2/B6 (điều phối review tay) | b156bd8 | — |
 | 01:11 | M2 task 9b (làm chặt test) | DeepSeek (điều phối review tay) | 920ac28 | — |
 | 01:13 | M2 task 12 (kèm B2/B3/B6) | DeepSeek (điều phối review tay) | 831866a | — |
+| 02:50 | M4 (nguyên mẫu 5 commit + 1 vòng sửa) | DeepSeek (Sonnet PASS, điều phối đo trần 90 s) | 592fcb4 | 5h 75%+, tuần 66% |
 
 Quota (gói Pro):
 ```
@@ -67,4 +72,5 @@ Quota (gói Pro):
 00:17 5h 6% tuần 57% (cửa sổ mới)
 00:55 5h 62% tuần 64%
 01:14 5h 72% tuần 65%
+02:34 5h 75% tuần 66%
 ```
