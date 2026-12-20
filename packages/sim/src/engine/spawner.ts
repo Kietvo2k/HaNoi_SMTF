@@ -29,6 +29,7 @@ export function placeVehicle(st: SimState, o: PlaceOptions): number {
   s.spawnT[i] = o.spawnT;
   s.lastLc[i] = -Infinity;
   s.mark[i] = 0;
+  s.wait[i] = 0;
   insertSorted(st, o.lane, i);
   return i;
 }

@@ -55,6 +55,14 @@ export interface ScenarioInfo {
   origin: [number, number]; // gốc khung toạ độ cục bộ của ảnh chụp [lon, lat]
 }
 
+/** KPI cho benchmark và chế độ So sánh (spec mục 5.6, 6). Thêm ở M4; host từ M4 luôn gửi kèm. */
+export interface SimKpi {
+  avgWaitS: number | null;     // thời gian chờ trung bình mỗi xe đã đến (giây)
+  maxQueue: number;            // số xe đang chờ lớn nhất tại một thời điểm
+  throughputPcuPerMin: number; // PCU/phút ra khỏi khu
+  avoidedJams: number;         // số xe né kẹt; chưa có M3 nên luôn 0
+}
+
 export interface SimStats {
   simTimeS: number;
   steps: number;
@@ -68,6 +76,7 @@ export interface SimStats {
   speed: SimSpeed;
   running: boolean;
   hash: string;             // FNV-1a trạng thái, để kiểm xác định
+  kpi?: SimKpi;             // M4: KPI mới nhất
 }
 
 export type SimEvent =

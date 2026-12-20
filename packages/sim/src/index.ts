@@ -12,6 +12,7 @@ export * from './signals/webster.ts';
 export * from './signals/cluster.ts';
 export * from './signals/fixed-plan.ts';
 export * from './signals/system.ts';
+export * from './metrics/kpi.ts';
 export * from './bench/perf.ts';
 export * from './host/sim-host.ts';
 export { makeGridNetwork, type GridOptions } from './testing/grid-network.ts';

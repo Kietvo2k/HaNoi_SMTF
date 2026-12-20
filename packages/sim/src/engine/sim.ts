@@ -1,6 +1,7 @@
-import type { NetworkData } from '@smtf/shared';
+import type { NetworkData, SimKpi } from '@smtf/shared';
 import { compileDemand, type Demand } from '../demand/demand.ts';
 import type { Scenario } from '../demand/scenario.ts';
+import { kpiOf, updateKpi } from '../metrics/kpi.ts';
 import { buildSignalSystem, updateMoveState, type SignalSystem } from '../signals/system.ts';
 import { compileNetwork, type SimNetwork } from './network.ts';
 import { DT } from './params.ts';
@@ -14,6 +15,7 @@ export interface SimOptions { network: NetworkData; scenario: Scenario; seed: nu
 
 export interface SimCounters {
   timeS: number; steps: number; active: number; pending: number; spawned: number; arrived: number; avgTripS: number | null;
+  kpi: SimKpi;
 }
 
 export interface Sim {
@@ -39,6 +41,7 @@ export function createSim(o: SimOptions): Sim {
     insertPending(net, state);
     updateMoveState(signals, state.time);
     stepSim(net, state, demand.routes, signals.moveState);
+    updateKpi(state);
   };
 
   return {
@@ -51,6 +54,7 @@ export function createSim(o: SimOptions): Sim {
     counters: () => ({
       timeS: state.time, steps: state.steps, active: state.store.count, pending: pendingCount(state),
       spawned: state.spawned, arrived: state.arrived, avgTripS: state.arrived > 0 ? state.tripTimeSum / state.arrived : null,
+      kpi: kpiOf(state),
     }),
   };
 }

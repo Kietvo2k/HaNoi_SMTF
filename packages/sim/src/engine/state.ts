@@ -14,6 +14,10 @@ export interface SimState {
   spawned: number;       // đã sinh (gồm cả xe nạp sẵn)
   arrived: number;
   tripTimeSum: number;
+  waitTimeSum: number;   // tổng thời gian chờ của các xe đã đến (KPI M4)
+  arrivedPcu: number;    // tổng PCU xe đã đến (thông lượng)
+  waiting: number;       // số xe đang chờ ở bước gần nhất
+  maxQueue: number;      // hàng đợi dài nhất
   store: VehicleStore;
   lanes: number[][];     // theo làn toàn cục: slot xe, tăng dần theo (pos, id)
   pending: PendingVehicle[][]; // theo chỉ số cạnh: hàng chờ vào ở cạnh vào khu
@@ -23,6 +27,7 @@ export interface SimState {
 export function createState(sn: SimNetwork, seed: number, streamCount: number): SimState {
   return {
     time: 0, steps: 0, rng: createRng(seed), nextId: 1, spawned: 0, arrived: 0, tripTimeSum: 0,
+    waitTimeSum: 0, arrivedPcu: 0, waiting: 0, maxQueue: 0,
     store: createStore(1024),
     lanes: Array.from({ length: sn.laneCount }, () => []),
     pending: Array.from({ length: sn.edgeIds.length }, () => []),
