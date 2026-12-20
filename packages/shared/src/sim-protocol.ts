@@ -79,10 +79,42 @@ export interface SimStats {
   kpi?: SimKpi;             // M4: KPI mới nhất
 }
 
+/** Trạng thái một nhóm pha để hiển thị vòng pha và áp lực (M4). `state` theo LIGHT_* của sim: 0 đỏ, 1 vàng, 2 xanh. */
+export interface SignalGroupView {
+  phaseIds: string[];
+  state: number;
+  pressure: number; // Σ (hàng chờ PCU cạnh vào − PCU cạnh ra) theo chuyển động của nhóm
+  waitS: number;    // thời gian nhóm đang có xe chờ mà chưa được xanh
+}
+
+export interface SignalControllerView {
+  id: string;
+  nodes: string[];
+  groups: SignalGroupView[];
+  cycleS: number;
+  offsetS: number;
+  greensS: number[];
+  activeGroup: number;
+  manualRemainingS: number | null; // còn bao lâu điều khiển tay hết hạn; null nếu không có
+}
+
+export interface SignalWaveView {
+  targetSpeedMs: number;
+  controllers: Array<{ controllerId: string; distanceM: number; axisGroup: number; offsetS: number }>;
+}
+
+/** Ảnh chụp trạng thái đèn cả mạng cho UI (vòng pha, áp lực khi hover, biểu đồ làn sóng xanh). */
+export interface SignalView {
+  mode: SignalMode;
+  controllers: SignalControllerView[];
+  wave: SignalWaveView;
+}
+
 export type SimEvent =
   | { type: 'ack'; reqId: number; cmd: SimCommandType }
   | { type: 'error'; reqId: number | null; cmd: SimCommandType | null; code: SimErrorCode; message: string }
   | { type: 'ready'; scenarios: ScenarioSummary[] }
   | { type: 'scenarioLoaded'; info: ScenarioInfo }
   | { type: 'snapshot'; simTimeS: number; count: number; buf: Float32Array }
-  | { type: 'stats'; stats: SimStats };
+  | { type: 'stats'; stats: SimStats }
+  | { type: 'signals'; view: SignalView }; // M4: trạng thái đèn, gửi kèm mỗi lần gửi stats
