@@ -85,7 +85,8 @@ describe('createSim trên mạng Hồ Gươm, 3 kịch bản', () => {
   const files: Array<[string, unknown]> = [['sang-cao-diem', sangJson], ['trua', truaJson], ['toi-cuoi-tuan', toiJson]];
   // Hash golden Hồ Gươm phụ thuộc data/hoan-kiem/network.json (git blob bb1bbc8715827ebad89cab4031be0c77a70a3291).
   // Dựng lại mạng thì phải cập nhật hash kèm lý do.
-  const HK_HASH: Record<string, string> = { 'sang-cao-diem': '4f848f94', trua: 'e4c98b2d', 'toi-cuoi-tuan': '43a4b90e' };
+  // M4: đổi hash vì áp làn sóng xanh (offset khác 0 tại c:n75618029) cho chế độ cố định (spec mục 5.2).
+  const HK_HASH: Record<string, string> = { 'sang-cao-diem': '18d7dc23', trua: 'd8cb4d2e', 'toi-cuoi-tuan': '42ef9afc' };
 
   it.each(files)('%s: 3.600 bước giữ bất biến; chạy lại cùng seed ra cùng hash', (_name, json) => {
     const scenario = parseScenario(json);

@@ -13,7 +13,9 @@
     "build": "pnpm -r build",
     "test:e2e": "pnpm --filter @smtf/web e2e",
     "smoke:node": "node scripts/smoke-node.ts",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e"
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm bench:check && pnpm build && pnpm test:e2e",
+    "bench": "pnpm --filter @smtf/bench bench",
+    "bench:check": "pnpm --filter @smtf/bench bench:check"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

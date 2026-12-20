@@ -1,3 +1,4 @@
+import { PCU_BY_CLASS } from '../metrics/kpi.ts';
 import type { RouteTable } from '../routing/static-route.ts';
 import { ballisticSpeed, ballisticTravel, idmAccel } from '../vehicles/idm.ts';
 import { freeSlot } from '../vehicles/store.ts';
@@ -24,6 +25,8 @@ function nearer(st: SimState, a: number, b: number): number {
 function arrive(st: SimState, i: number): void {
   st.arrived++;
   st.tripTimeSum += st.time + DT - st.store.spawnT[i]!;
+  st.waitTimeSum += st.store.wait[i]!;
+  st.arrivedPcu += PCU_BY_CLASS[st.store.cls[i]!]!;
   freeSlot(st.store, i);
 }
 

@@ -55,6 +55,15 @@ export interface ScenarioInfo {
   origin: [number, number]; // gốc khung toạ độ cục bộ của ảnh chụp [lon, lat]
 }
 
+/** KPI cho benchmark và chế độ So sánh (spec mục 5.6, 6). Thêm ở M4; host từ M4 luôn gửi kèm. */
+export interface SimKpi {
+  avgWaitS: number | null;     // thời gian chờ trung bình mọi xe đã vào mạng (đã đến + còn đang chạy), giây
+  maxQueue: number;            // số xe đang chờ lớn nhất tại một thời điểm
+  throughputPcuPerMin: number; // PCU/phút ra khỏi khu
+  avoidedJams: number;         // số xe né kẹt; chưa có M3 nên luôn 0
+  pendingVehicles?: number;    // M4: số xe đang chờ vào mạng tại cửa vào lúc đo (KPI phụ, không phải tiêu chí)
+}
+
 export interface SimStats {
   simTimeS: number;
   steps: number;
@@ -68,6 +77,38 @@ export interface SimStats {
   speed: SimSpeed;
   running: boolean;
   hash: string;             // FNV-1a trạng thái, để kiểm xác định
+  kpi?: SimKpi;             // M4: KPI mới nhất
+}
+
+/** Trạng thái một nhóm pha để hiển thị vòng pha và áp lực (M4). `state` theo LIGHT_* của sim: 0 đỏ, 1 vàng, 2 xanh. */
+export interface SignalGroupView {
+  phaseIds: string[];
+  state: number;
+  pressure: number; // Σ (hàng chờ PCU cạnh vào − PCU cạnh ra) theo chuyển động của nhóm
+  waitS: number;    // thời gian nhóm đang có xe chờ mà chưa được xanh
+}
+
+export interface SignalControllerView {
+  id: string;
+  nodes: string[];
+  groups: SignalGroupView[];
+  cycleS: number;
+  offsetS: number;
+  greensS: number[];
+  activeGroup: number;
+  manualRemainingS: number | null; // còn bao lâu điều khiển tay hết hạn; null nếu không có
+}
+
+export interface SignalWaveView {
+  targetSpeedMs: number;
+  controllers: Array<{ controllerId: string; distanceM: number; axisGroup: number; offsetS: number }>;
+}
+
+/** Ảnh chụp trạng thái đèn cả mạng cho UI (vòng pha, áp lực khi hover, biểu đồ làn sóng xanh). */
+export interface SignalView {
+  mode: SignalMode;
+  controllers: SignalControllerView[];
+  wave: SignalWaveView;
 }
 
 export type SimEvent =
@@ -76,4 +117,5 @@ export type SimEvent =
   | { type: 'ready'; scenarios: ScenarioSummary[] }
   | { type: 'scenarioLoaded'; info: ScenarioInfo }
   | { type: 'snapshot'; simTimeS: number; count: number; buf: Float32Array }
-  | { type: 'stats'; stats: SimStats };
+  | { type: 'stats'; stats: SimStats }
+  | { type: 'signals'; view: SignalView }; // M4: trạng thái đèn, gửi kèm mỗi lần gửi stats

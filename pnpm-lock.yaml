@@ -36,6 +36,18 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12))
 
+  apps/bench:
+    dependencies:
+      '@smtf/network':
+        specifier: workspace:*
+        version: link:../../packages/network
+      '@smtf/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@smtf/sim':
+        specifier: workspace:*
+        version: link:../../packages/sim
+
   apps/web:
     dependencies:
       '@smtf/network':
