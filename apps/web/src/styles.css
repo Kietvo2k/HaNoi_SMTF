@@ -14,3 +14,27 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .sim-controls input[type=number] { width: 6em; }
 .sim-controls button[aria-pressed=true] { font-weight: 700; }
 [role=alert] { color: #b91c1c; }
+.app header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.signal-layer { position: absolute; inset: 0; pointer-events: none; }
+.signal-ring { position: absolute; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); cursor: pointer; pointer-events: auto; border-radius: 50%; }
+.signal-ring.selected { outline: 2px solid #2563eb; outline-offset: 1px; }
+.signal-tooltip { position: absolute; z-index: 5; pointer-events: none; background: rgba(15, 23, 42, 0.92); color: #f8fafc; padding: 6px 8px; border-radius: 6px; font-size: 12px; max-width: 290px; line-height: 1.35; }
+.signal-panel h3 { font-size: 14px; margin: 12px 0 4px; }
+.signal-panel .row { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+.signal-panel button[aria-pressed=true] { font-weight: 700; }
+.signal-panel select { max-width: 100%; }
+.signal-groups { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0; }
+.signal-groups th, .signal-groups td { border-bottom: 1px solid #e2e8f0; padding: 2px 4px; text-align: left; }
+.signal-panel input[type=number] { width: 5em; }
+.signal-panel .hint { font-size: 11px; color: #64748b; margin: 4px 0 0; }
+.compare-wrap { min-height: 0; overflow: auto; }
+.compare { display: flex; flex-direction: column; gap: 8px; padding: 8px 16px; }
+.compare-controls .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.compare-panes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.compare-pane h2 { font-size: 14px; margin: 0 0 4px; }
+.compare-map { position: relative; height: 46vh; min-height: 240px; border: 1px solid #cbd5e1; }
+.compare-kpis table { border-collapse: collapse; font-size: 13px; min-width: 520px; }
+.compare-kpis th, .compare-kpis td { border-bottom: 1px solid #e2e8f0; padding: 3px 8px; text-align: left; }
+.compare-kpis td:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
+.compare-kpis .hint { font-size: 12px; color: #475569; }
+@media (max-width: 900px) { .compare-panes { grid-template-columns: 1fr; } }
