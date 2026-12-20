@@ -1,6 +1,9 @@
-import type { NetworkData, RoutingReport, SignalMode, SignalView, SimKpi } from '@smtf/shared';
+import type { BannedTurnRule, NetworkData, RoutingReport, SignalMode, SignalView, SimKpi, ViolationRecord } from '@smtf/shared';
 import { GatingController, type GatingOptions, type MfdView } from '../control/gating.ts';
 import { EmergencyManager, type EmergencyRecord, type EmergencyView } from './emergency.ts';
+import { ViolationMonitor } from '../violations/monitor.ts';
+import { RecklessBehavior } from '../violations/behavior.ts';
+import { DEFAULT_RECKLESS_SHARE } from '../violations/reckless.ts';
 import { compileDemand, type Demand } from '../demand/demand.ts';
 import type { Scenario } from '../demand/scenario.ts';
 import { PCU_BY_CLASS, kpiOf, updateKpi } from '../metrics/kpi.ts';
@@ -29,6 +32,8 @@ export interface SimOptions {
   onRoutingReport?: (report: RoutingReport) => void;
   gating?: GatingOptions; // M5: vùng + k_c + bật/tắt điều tiết
   emergencyPriority?: boolean; // M5: ưu tiên đèn cho cứu thương (mặc định bật)
+  recklessShare?: number;      // M5: tỷ lệ xe liều (mặc định 0,02, trong 0..1)
+  bannedTurns?: readonly BannedTurnRule[]; // M5: luật cấm rẽ (cho vi phạm rẽ trái cấm)
 }
 
 export interface SimCounters {
@@ -58,10 +63,12 @@ export interface Sim {
   spawnEmergency(fromNode: string, toNode: string): EmergencyRecord;
   setEmergencyPriority(enabled: boolean): void;
   emergencyView(): EmergencyView;
+  violations(): readonly ViolationRecord[];
 }
 
 export function createSim(o: SimOptions): Sim {
-  const net = compileNetwork(o.network);
+  const bannedTurns = o.bannedTurns ?? [];
+  const net = compileNetwork(o.network, { bannedTurns });
   const demand = compileDemand(net, o.scenario);
   const signals = buildSignalSystem(net, demand.movementFlowPcuh);
   const runtime = createSignalRuntime(net, demand.routes, signals, o.signalMode ?? 'fixed');
@@ -79,17 +86,23 @@ export function createSim(o: SimOptions): Sim {
     normalCosts: () => routing.normalEdgeCosts(),
     emergencyCosts: () => routing.emergencyEdgeCosts(),
   });
+  const reckless = new RecklessBehavior(net, routing.graph, demand.routes, o.seed, o.recklessShare ?? DEFAULT_RECKLESS_SHARE, routing.closed);
+  const monitor = new ViolationMonitor(net, bannedTurns);
   const gating = o.gating
     ? new GatingController(net, signals, o.gating.region, o.gating.calibration, o.gating.enabled ?? true, demand.closed)
     : null;
   let gatingRev = -1;
   const observer = {
-    onCross: (_st: SimState, _id: number, from: number, to: number, _m: number, _tp: number, _pp: number, _pn: number, cls: number): void => {
+    onCross: (st: SimState, id: number, from: number, to: number, m: number, tp: number, pp: number, pn: number, cls: number): void => {
       gating?.observeCross(from, to, PCU_BY_CLASS[cls]!);
+      monitor.onCross(st, id, from, to, m, tp, pp, pn, cls);
     },
     onArrive: (_st: SimState, id: number, timeS: number): void => { emergencies.onArrive(id, timeS); },
   };
-  const onPlace = (slot: number): void => routing.onPlace(state, slot);
+  const onPlace = (slot: number): void => {
+    routing.onPlace(state, slot);
+    reckless.onPlace(state, slot);
+  };
   if (o.warmStart !== false) prefill(net, state, demand, o.scenario.warmStartVehicles, undefined, onPlace);
 
   const stepOnce = (): void => {
@@ -97,6 +110,7 @@ export function createSim(o: SimOptions): Sim {
     insertPending(net, state, onPlace);
     emergencies.beforeStep(state);
     runtime.update(state);
+    monitor.beforeStep(state, signals.moveState);
     stepSim(net, state, demand.routes, signals.moveState, observer);
     if (gating) {
       gating.afterStep(net, state);
@@ -144,5 +158,6 @@ export function createSim(o: SimOptions): Sim {
     spawnEmergency: (fromNode, toNode) => emergencies.spawn(state, fromNode, toNode, state.time),
     setEmergencyPriority: (enabled) => emergencies.setPriority(enabled),
     emergencyView: () => emergencies.view(),
+    violations: () => monitor.records,
   };
 }

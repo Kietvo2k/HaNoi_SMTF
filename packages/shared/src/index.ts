@@ -10,5 +10,6 @@ export {
   type ScenarioInfo, type ScenarioSummary, type SignalControllerView, type SignalGroupView,
   type SignalMode, type SignalView, type SignalWaveView, type SimCommand,
   type SimCommandType, type SimErrorCode, type SimEvent, type SimKpi, type SimSpeed, type SimStats,
+  type ViolationKind, type ViolationRecord,
 } from './sim-protocol.ts';
 export { parseEnvelope, type ParseResult } from './sim-protocol-parse.ts';

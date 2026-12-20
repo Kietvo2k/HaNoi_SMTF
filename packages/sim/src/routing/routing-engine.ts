@@ -179,7 +179,9 @@ export class RoutingEngine {
     const s = st.store;
     const accum = this.accum;
     for (let i = 0; i < s.cap; i++) {
-      if (s.alive[i]) accum[s.edge[i]!] = accum[s.edge[i]!]! + PCU_BY_CLS[s.cls[i]!]!;
+      if (!s.alive[i]) continue;
+      const e = s.edge[i]!;
+      if (e < accum.length) accum[e] = accum[e]! + PCU_BY_CLS[s.cls[i]!]!;
     }
     this.cycleSteps++;
     if (st.steps % ROUTING_CYCLE_STEPS !== 0) return;
@@ -209,6 +211,7 @@ export class RoutingEngine {
     const nonGuidedForced: Array<{ slot: number; entry: DecisionEntry }> = [];
     for (let i = 0; i < s.cap; i++) {
       if (!s.alive[i]) continue;
+      if (s.emg[i] === 1 || s.reckless[i] !== 0 || s.edge[i]! >= g.edgeCount) continue; // M5: cứu thương/xe liều/cạnh bóng không đổi đường
       const id = s.id[i]!;
       slotById.set(id, i);
       const route = this.routes.list[s.route[i]!]!;

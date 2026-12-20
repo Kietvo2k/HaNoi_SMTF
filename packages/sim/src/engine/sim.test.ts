@@ -8,6 +8,7 @@ import { GATES, parseScenario } from '../demand/scenario.ts';
 import { makeGridNetwork } from '../testing/grid-network.ts';
 import { conservation, findOverlaps, laneConsistency } from './invariants.ts';
 import { LIGHT_RED } from './params.ts';
+import { RECKLESS_RED } from '../violations/reckless.ts';
 import { createSim, type Sim } from './sim.ts';
 
 const grid = makeGridNetwork({ cols: 4, rows: 4, blockM: 120, lanes: 2, speedKmh: 40, signals: true });
@@ -32,6 +33,8 @@ function runChecked(sim: Sim, n: number, every: number): void {
       const old = edgeBefore.get(s.id[i]!);
       if (old === undefined || old === s.edge[i]) continue;
       const mv = sim.demand.routes.list[s.route[i]!]!.moves[s.step[i]! - 1]!;
+      // M5: xe liều vượt đỏ cố ý (có test riêng); xe thường không bao giờ vượt đỏ.
+      if (s.reckless[i] === RECKLESS_RED) continue;
       expect(sim.signals.moveState[mv], `xe ${s.id[i]} qua nút khi đèn đỏ ở bước ${k + 1}`).not.toBe(LIGHT_RED);
     }
     if ((k + 1) % every === 0) {
@@ -64,7 +67,7 @@ describe('createSim trên lưới tổng hợp', () => {
     // Hash golden ghim cứng: lệch phải là thay đổi hành vi có chủ ý, kèm lý do trong báo cáo.
     // M3+M4: cập nhật vì định tuyến động (A*/Yen/logit/đổi đường 30 s) và thêm dest/app/lastReroute;
     // lưới đối xứng nên offset làn sóng xanh bằng 0, hash trùng bản M3.
-    expect(a).toBe('49d92a6e');
+    expect(a).toBe('45ea5a79');
   });
 
   it('đèn Webster tính từ OD: chu kỳ trong [30, 120] s, mọi chuyển động ở nút có đèn đều có nhóm pha', () => {
@@ -88,7 +91,8 @@ describe('createSim trên mạng Hồ Gươm, 3 kịch bản', () => {
   // Hash golden Hồ Gươm phụ thuộc data/hoan-kiem/network.json (git blob bb1bbc8715827ebad89cab4031be0c77a70a3291).
   // Dựng lại mạng thì phải cập nhật hash kèm lý do.
   // M3+M4: định tuyến động + offset làn sóng xanh (offset khác 0 tại c:n75618029) cho chế độ cố định (spec mục 5.2).
-  const HK_HASH: Record<string, string> = { 'sang-cao-diem': 'e087430a', trua: '43bc892e', 'toi-cuoi-tuan': 'b6af1a1e' };
+  // M5: thêm xe liều mặc định (2%, chỉ sinh vi phạm) và trường emg/reckless trong hash — lệch cờ có chủ ý.
+  const HK_HASH: Record<string, string> = { 'sang-cao-diem': '044c2535', trua: '175084e7', 'toi-cuoi-tuan': 'bd73ff85' };
 
   // M3: mỗi kịch bản chạy 2 lần 3.600 bước kèm kiểm bất biến từng bước; định tuyến A* + Yen mỗi 30 s
   // làm test dài hơn 5 s mặc định của Vitest nên đặt hạn tường minh.

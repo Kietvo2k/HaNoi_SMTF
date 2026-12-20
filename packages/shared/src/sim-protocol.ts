@@ -153,3 +153,10 @@ export type SimEvent =
   | { type: 'stats'; stats: SimStats }
   | { type: 'routing'; report: RoutingReport }
   | { type: 'signals'; view: SignalView }; // M4: trạng thái đèn, gửi kèm mỗi lần gửi stats
+
+// M5: bản ghi vi phạm (spec mục 5.5). vehicleId phục vụ test/kiểm chứng; biển số là biển giả.
+export type ViolationKind = 'red_light' | 'wrong_way' | 'banned_left_turn';
+export interface ViolationRecord {
+  id: string; kind: ViolationKind; nodeId?: string; edgeId?: string; simTime: number;
+  plate: string; vehicleClass: VehicleClass; vehicleId: number;
+}

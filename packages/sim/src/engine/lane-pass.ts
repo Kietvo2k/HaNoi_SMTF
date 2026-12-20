@@ -7,6 +7,7 @@ import { insertSorted } from './lanes.ts';
 import type { SimNetwork } from './network.ts';
 import { CLASS_PARAMS, DT, LIGHT_GREEN, LIGHT_YELLOW, MIN_GAP_M, STOP_EPS_M } from './params.ts';
 import type { SimState } from './state.ts';
+import { RECKLESS_RED } from '../violations/reckless.ts';
 
 // Cập nhật dọc (bám xe IDM + qua nút) cho mọi xe, từng làn, xe dẫn đầu trước (Gauss–Seidel, xác định).
 // Bất biến: không xe nào vượt đuôi xe chồng ngang phía trước; không xe nào qua vạch khi đèn đỏ.
@@ -64,7 +65,8 @@ function moveVehicle(sn: SimNetwork, st: SimState, routes: RouteTable, moveState
     const toLine = edgeLen - pos;
     const light = moveState[route.moves[stepIdx]!]!;
     // Vàng: chỉ đi tiếp khi không kịp dừng thoải mái.
-    const allowed = light === LIGHT_GREEN || (light === LIGHT_YELLOW && toLine <= (v * v) / (2 * p.decel));
+    const recklessRed = s.reckless[i] === RECKLESS_RED;
+    const allowed = light === LIGHT_GREEN || (light === LIGHT_YELLOW && toLine <= (v * v) / (2 * p.decel)) || recklessRed;
     const tailGap = toLine + ds.space;
     const tailV = ds.tail >= 0 ? s.speed[ds.tail]! : v;
     if (allowed) {
