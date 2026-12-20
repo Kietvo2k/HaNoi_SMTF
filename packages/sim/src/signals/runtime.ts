@@ -6,11 +6,10 @@ import type { RouteTable } from '../routing/static-route.ts';
 import { createSignalCounts, detectVehicles } from './detect.ts';
 import { groupStateAt } from './fixed-plan.ts';
 import { applyGatingPlans, createGatingPlansState, requestGatingPlans } from './gating-apply.ts';
-import {
-  groupLights, manualLights, manualRemainingS, startManual, stepHandoff, stepManual,
-  type CurrentDisplay, type HandoffState, type ManualState,
-} from './manual.ts';
-import { planPhaseAt, stepActuated, stepMaxPressure, type MachineState, type StepContext } from './machine.ts';
+import { GatingSwitchTracker } from './gating-switch.ts';
+import { groupLights, manualLights, manualRemainingS, stepHandoff, stepManual, type CurrentDisplay } from './manual.ts';
+import { setManualPhase, type CtrlState, type PhaseControlDeps } from './manual-phase.ts';
+import { planPhaseAt, stepActuated, stepMaxPressure, type StepContext } from './machine.ts';
 import { groupPressure } from './pressure.ts';
 import { ACTUATED_MIN_GREEN_S, MAX_PRESSURE_MIN_GREEN_S, PRESSURE_SMOOTHING } from './signal-params.ts';
 import type { SignalSystem } from './system.ts';
@@ -19,11 +18,6 @@ import { capturePhase, emitSwitchDecision } from './signal-explain.ts';
 
 // Điều khiển đèn theo 3 chế độ (spec mục 5.2): cố định Webster có offset làn sóng xanh, cảm ứng (khe 3 s, trần 60 s),
 // max-pressure (áp lực pha, xanh tối thiểu 7 s, trần chờ 90 s), kèm ghi đè pha tay có thời hạn.
-interface CtrlState extends MachineState {
-  maxWaitS: number;
-  manual: ManualState | null; handoff: HandoffState | null; // ép pha tay có thời hạn; chuyển an toàn khi hết hạn
-}
-
 export interface SignalRuntime {
   readonly system: SignalSystem;
   readonly mode: SignalMode;
@@ -56,6 +50,7 @@ export function createSignalRuntime(
   let mode: SignalMode = initialMode;
   let lastTime = 0;
   const gpState = createGatingPlansState();
+  const gSwitch = new GatingSwitchTracker(ctrls.length);
 
   const anyNearLine = (ci: number, group: number): boolean => {
     for (const m of groupMoves[ci]![group]!) if (counts.nearLine[m]! > 0) return true;
@@ -114,7 +109,10 @@ export function createSignalRuntime(
     const t = st.time;
     lastTime = t;
     const changed = applyGatingPlans(gpState, t, ctrls, plans);
-    if (changed) for (const ci of changed) initMachine(ci, t, true);
+    if (changed) {
+      for (const ci of changed) gSwitch.noteChange(ci, ctrls, gpState.active.get(ci), t);
+      for (const ci of changed) initMachine(ci, t, true);
+    }
     detectVehicles(sn, st, routes, counts);
     ctrls.forEach((ctrl, ci) => {
       const cs = states[ci]!;
@@ -156,6 +154,14 @@ export function createSignalRuntime(
         gs = stepHandoff(cs.handoff, n);
         if (gs === null) cs.handoff = null;
       }
+      if (gs === null) {
+        const tl = gSwitch.step(ci, t, n);
+        if (tl) {
+          gs = tl;
+          const yi = gs.indexOf(LIGHT_YELLOW);
+          if (yi >= 0) cs.activeGroup = yi;
+        }
+      }
       const gp = gpState.active.get(ci);
       if (gs === null && gp) {
         gs = ctrl.groups.map((_, g) => groupStateAt(gp, g, t));
@@ -181,9 +187,10 @@ export function createSignalRuntime(
           const pre = capturePhase(cs);
           gs = stepMaxPressure(cs, n, stepCtx[ci]!);
           cs.phaseT += DT;
-          emitSwitchDecision(onDecision, t, ctrl.nodes[0]!, 'max-pressure', pre, cs, n);
+          emitSwitchDecision(onDecision, t, ctrl.nodes[0]!, 'max-pressure', pre, cs, n, demands[ci]!);
         }
       }
+      gSwitch.recordLast(ci, gs);
       for (let g = 0; g < n; g++) {
         if (gs[g] === LIGHT_GREEN) cs.waitS[g] = 0;
         else if (demand[g]! > 0) {
@@ -195,61 +202,9 @@ export function createSignalRuntime(
     });
   };
 
+  const phaseDeps: PhaseControlDeps = { sn, ctrls, states, ...(onDecision ? { onDecision } : {}), currentDisplay };
   const setPhase = (node: string, phaseId: string, durationS: number, nowS = lastTime, silent = false): void => {
-    if (!Number.isFinite(durationS) || !(durationS > 0)) throw new Error(`Thời lượng pha phải > 0, nhận ${durationS}`);
-    const phase = sn.source.phases.find((p) => p.id === phaseId);
-    if (!phase) throw new Error(`Không có pha "${phaseId}" trong mạng`);
-    if (phase.node !== node) throw new Error(`Pha "${phaseId}" không thuộc nút "${node}"`);
-    let ci = -1;
-    let gi = -1;
-    for (let i = 0; i < ctrls.length && ci < 0; i++) {
-      const g = ctrls[i]!.groups.findIndex((group) => group.includes(phaseId));
-      if (g >= 0) {
-        ci = i;
-        gi = g;
-      }
-    }
-    if (ci < 0) throw new Error(`Pha "${phaseId}" không thuộc bộ điều khiển đèn nào`);
-    if (!silent && onDecision) {
-      onDecision({ kind: 'signal_override', code: 'manual.force', simTime: nowS, nodeId: node, choice: String.fromCharCode(65 + gi), factors: { durationS } });
-    }
-    const cs = states[ci]!;
-    const n = ctrls[ci]!.groups.length;
-    if (cs.manual) {
-      const m = cs.manual;
-      if (m.phase === 'green') {
-        if (m.group === gi) {
-          m.durationS = durationS;
-          m.endS = nowS + durationS;
-          cs.handoff = null;
-          return;
-        }
-        cs.manual = startManual({ target: gi, durationS, nowS, current: { greenGroup: m.group, yellowGroup: -1 } });
-      } else {
-        m.group = gi;
-        m.durationS = durationS;
-      }
-      cs.handoff = null;
-      return;
-    }
-    if (cs.handoff) {
-      const h = cs.handoff;
-      if (h.phase === 'all-red') {
-        cs.manual = { group: gi, phase: 'all-red', phaseT: h.phaseT, fromGroup: h.group, durationS, endS: 0 };
-      } else {
-        cs.manual = { ...startManual({ target: gi, durationS, nowS, current: { greenGroup: -1, yellowGroup: h.group } }), phaseT: h.phaseT };
-      }
-      cs.handoff = null;
-      return;
-    }
-    const m = startManual({ target: gi, durationS, nowS, current: currentDisplay(ci, cs, nowS, n) });
-    cs.manual = m;
-    cs.handoff = null;
-    if (m.phase === 'green') {
-      cs.activeGroup = gi;
-      cs.phase = 'green';
-      cs.phaseT = 0;
-    }
+    setManualPhase(phaseDeps, node, phaseId, durationS, nowS, silent);
   };
 
   const view = (st: SimState): SignalView => {
@@ -261,11 +216,14 @@ export function createSignalRuntime(
       const n = ctrl.groups.length;
       let gs: number[];
       let manualRemain: number | null = null;
+      const tl = gSwitch.lights(ci, t, n);
       if (cs.manual) {
         gs = manualLights(cs.manual, n);
         manualRemain = manualRemainingS(cs.manual, t);
       } else if (cs.handoff) {
         gs = cs.handoff.phase === 'yellow' ? groupLights(n, cs.handoff.group, 'yellow') : new Array<number>(n).fill(LIGHT_RED);
+      } else if (tl) {
+        gs = tl;
       } else if (n === 1) {
         gs = [LIGHT_GREEN];
       } else if (gpState.active.get(ci)) {

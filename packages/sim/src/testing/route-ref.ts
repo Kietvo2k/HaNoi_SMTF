@@ -67,20 +67,27 @@ export function bruteForceBest(
   return { found: true, cost: all[0]!.cost, path: all[0]!.path };
 }
 
-/** Chi phí các đường đơn ngắn nhất (đã sắp tăng dần), tối đa `limit` phần tử. */
+/**
+ * Chi phí các đường đơn ngắn nhất (đã sắp tăng dần), tối đa `limit` phần tử.
+ * `simpleNodes = true`: chỉ liệt kê đường đơn theo nút (không quay lại nút đã đi qua), dùng đối chiếu Yen.
+ */
 export function bruteForceTopCosts(
-  g: RefGraph, src: RefSource, destNode: number, limit: number, closed?: readonly boolean[],
+  g: RefGraph, src: RefSource, destNode: number, limit: number, closed?: readonly boolean[], simpleNodes = false,
 ): number[] {
-  const all = bruteForcePaths(g, src, destNode, closed);
+  const all = bruteForcePaths(g, src, destNode, closed, simpleNodes);
   all.sort((a, b) => a.cost - b.cost);
   return all.slice(0, limit).map((p) => p.cost);
 }
 
-function bruteForcePaths(g: RefGraph, src: RefSource, destNode: number, closed?: readonly boolean[]): Array<{ cost: number; path: number[] }> {
+function bruteForcePaths(
+  g: RefGraph, src: RefSource, destNode: number, closed?: readonly boolean[], simpleNodes = false,
+): Array<{ cost: number; path: number[] }> {
   const E = g.edges.length;
   if (src.kind === 'node' && src.node === destNode) return [{ cost: 0, path: [] }];
   const out: Array<{ cost: number; path: number[] }> = [];
   const used = new Array<boolean>(E).fill(false);
+  const visited = new Array<boolean>(g.nodeCount).fill(false);
+  const canEnter = (node: number): boolean => !simpleNodes || node === destNode || !visited[node];
   const walk = (e: number, cost: number, path: number[]): void => {
     if (g.edges[e]!.b === destNode) {
       out.push({ cost, path: [...path] });
@@ -88,23 +95,40 @@ function bruteForcePaths(g: RefGraph, src: RefSource, destNode: number, closed?:
     }
     for (const m of g.moves) {
       if (m.from !== e || used[m.to] || closed?.[m.to]) continue;
+      const toNode = g.edges[m.to]!.b;
+      if (!canEnter(toNode)) continue;
+      const mark = simpleNodes && toNode !== destNode;
+      if (mark) visited[toNode] = true;
       used[m.to] = true;
       path.push(m.to);
       walk(m.to, cost + g.pen[m.turn] + g.edges[m.to]!.t, path);
       path.pop();
       used[m.to] = false;
+      if (mark) visited[toNode] = false;
     }
   };
   if (src.kind === 'node') {
+    if (simpleNodes) visited[src.node] = true;
     for (let e = 0; e < E; e++) {
       if (g.edges[e]!.a !== src.node || closed?.[e]) continue;
+      const toNode = g.edges[e]!.b;
+      if (!canEnter(toNode)) continue;
+      const mark = simpleNodes && toNode !== destNode;
+      if (mark) visited[toNode] = true;
       used[e] = true;
       walk(e, g.edges[e]!.t, [e]);
       used[e] = false;
+      if (mark) visited[toNode] = false;
     }
   } else {
+    if (simpleNodes) {
+      visited[g.edges[src.edge]!.a] = true;
+      const toNode = g.edges[src.edge]!.b;
+      if (toNode !== destNode) visited[toNode] = true;
+    }
     used[src.edge] = true;
     walk(src.edge, 0, [src.edge]);
+    used[src.edge] = false;
   }
   return out;
 }

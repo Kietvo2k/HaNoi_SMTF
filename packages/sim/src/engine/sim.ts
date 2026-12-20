@@ -14,7 +14,7 @@ import { RoutingEngine } from '../routing/routing-engine.ts';
 import { createSignalRuntime, type SignalRuntime } from '../signals/runtime.ts';
 import { buildSignalSystem, type SignalSystem } from '../signals/system.ts';
 import { compileNetwork, type SimNetwork } from './network.ts';
-import { DT } from './params.ts';
+import { DT, LIGHT_CLOSED } from './params.ts';
 import { prefill } from './prefill.ts';
 import { generateArrivals, initArrivals, insertPending } from './spawner.ts';
 import { stateHash } from './state-hash.ts';
@@ -50,6 +50,8 @@ export interface Sim {
   readonly state: SimState;
   readonly runtime: SignalRuntime;
   step(n?: number): void;
+  /** Nạp sẵn tối đa `count` xe có đủ dest/app như xe sinh thật (gọi onPlace của định tuyến). */
+  prefill(count: number): number;
   hash(): string;
   counters(): SimCounters;
   setGuidanceShare(share: number): void;
@@ -114,7 +116,10 @@ export function createSim(o: SimOptions): Sim {
     routing.onPlace(state, slot);
     reckless.onPlace(state, slot);
   };
-  if (o.warmStart !== false) prefill(net, state, demand, o.scenario.warmStartVehicles, undefined, onPlace);
+  const placePrefill = (count: number): number => prefill(net, state, demand, count, undefined, onPlace);
+  if (o.warmStart !== false) placePrefill(o.scenario.warmStartVehicles);
+  let hasClosed = false;
+  for (let e = 0; e < routing.closed.length; e++) if (routing.closed[e]) { hasClosed = true; break; }
 
   const stepOnce = (): void => {
     generateArrivals(state, demand, state.time + DT);
@@ -122,7 +127,15 @@ export function createSim(o: SimOptions): Sim {
     emergencies.beforeStep(state);
     runtime.update(state);
     monitor.beforeStep(state, signals.moveState);
-    stepSim(net, state, demand.routes, signals.moveState, observer);
+    let moveState = signals.moveState;
+    if (hasClosed) {
+      // Cạnh đóng: chặn mọi chuyển động ĐI VÀO cạnh đóng (mã riêng cho bước này, không phải đèn đỏ thật)
+      // để xe dừng trước vạch, kể cả khi không còn đường thay thế (noRoute) và kể cả xe liều. Xe đang trên
+      // cạnh đóng vẫn ra được; bộ phát hiện vi phạm không tính mã này là đèn đỏ.
+      moveState = Uint8Array.from(moveState);
+      for (let m = 0; m < net.moveTo.length; m++) if (routing.closed[net.moveTo[m]!]) moveState[m] = LIGHT_CLOSED;
+    }
+    stepSim(net, state, demand.routes, moveState, observer);
     if (gating) {
       gating.afterStep(net, state);
       if (gating.plansRev !== gatingRev) {
@@ -140,6 +153,7 @@ export function createSim(o: SimOptions): Sim {
       if (!Number.isInteger(n) || n < 1) throw new Error(`Số bước phải nguyên ≥ 1, nhận ${n}`);
       for (let k = 0; k < n; k++) stepOnce();
     },
+    prefill: placePrefill,
     hash: () => stateHash(state),
     counters: () => ({
       timeS: state.time, steps: state.steps, active: state.store.count, pending: pendingCount(state),
@@ -153,6 +167,8 @@ export function createSim(o: SimOptions): Sim {
       if (e === undefined) throw new Error(`Không có cạnh "${edgeId}"`);
       routing.setEdgeClosed(e, closed);
       gating?.setEdgeClosed(net, e, closed);
+      hasClosed = false;
+      for (let k = 0; k < routing.closed.length; k++) if (routing.closed[k]) { hasClosed = true; break; }
     },
     setSignalMode: (mode) => runtime.setMode(mode),
     setPhase: (node, phaseId, durationS) => runtime.setPhase(node, phaseId, durationS, state.time),

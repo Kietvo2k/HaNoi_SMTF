@@ -31,9 +31,19 @@ export function describeDecision(d: DecisionRecord, nodeLabel: NodeLabel): strin
   const id = d.vehicleId ?? 0;
   switch (d.code) {
     case 'maxpressure.argmax':
-      return `Nút ${lbl(d, nodeLabel)} chọn pha ${d.choice}: áp lực ${fmtVi(f.pressureChosen ?? 0, 1)} > ${fmtVi(f.pressureNext ?? 0, 1)}`;
+    case 'maxpressure.tie': {
+      const a = f.pressureChosen ?? 0;
+      const b = f.pressureNext ?? 0;
+      if (a > b + 1e-9) return `Nút ${lbl(d, nodeLabel)} chọn pha ${d.choice}: áp lực ${fmtVi(a, 1)} > ${fmtVi(b, 1)}`;
+      if (Math.abs(a - b) <= 1e-9) {
+        return `Nút ${lbl(d, nodeLabel)} chọn pha ${d.choice}: áp lực ${fmtVi(a, 1)} bằng ${fmtVi(b, 1)} (hoà, chọn theo thứ tự pha)`;
+      }
+      return `Nút ${lbl(d, nodeLabel)} chọn pha ${d.choice}: áp lực ${fmtVi(a, 1)} không lớn hơn ${fmtVi(b, 1)} (chọn theo ràng buộc)`;
+    }
     case 'maxpressure.starvation':
       return `Nút ${lbl(d, nodeLabel)} chọn pha ${d.choice}: hướng chờ ${fmtVi(f.waitS ?? 0, 1)} giây vượt trần ${fmtVi(f.maxWaitS ?? 0, 0)} giây`;
+    case 'actuated.mingreen':
+      return `Nút ${lbl(d, nodeLabel)} kết thúc xanh pha ${d.choice}: đã xanh ${fmtVi(f.greenS ?? 0, 1)} giây, đủ xanh tối thiểu ${fmtVi(f.minGreenS ?? 0, 1)} giây`;
     case 'actuated.gap':
       return `Nút ${lbl(d, nodeLabel)} kết thúc xanh pha ${d.choice}: đã xanh ${fmtVi(f.greenS ?? 0, 1)} giây, không xe mới trong ${fmtVi(f.gapS ?? 0, 1)} giây`;
     case 'actuated.maxgreen':

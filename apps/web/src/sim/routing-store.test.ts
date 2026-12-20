@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { INITIAL_ROUTING_STATE, routingStore } from './routing-store.ts';
 
 const report = (cycle: number): RoutingReport => ({
-  simTimeS: cycle * 30, avoided: cycle * 2, guidedActive: 120, guidanceShare: 0.3, antiHerding: true, cycle,
+  simTimeS: cycle * 30, avoided: cycle * 2, noRoute: 0, guidedActive: 120, guidanceShare: 0.3, antiHerding: true, cycle,
   decisionsThisCycle: 2,
   decision: {
     vehicleId: 17, oldEdgeIds: ['a', 'b'], newEdgeIds: ['a', 'c'],

@@ -5,7 +5,7 @@ import { freeSlot } from '../vehicles/store.ts';
 import { createDownstream, downstreamSpace } from './downstream.ts';
 import { insertSorted } from './lanes.ts';
 import type { SimNetwork } from './network.ts';
-import { CLASS_PARAMS, DT, LIGHT_GREEN, LIGHT_YELLOW, MIN_GAP_M, STOP_EPS_M } from './params.ts';
+import { CLASS_PARAMS, DT, LIGHT_CLOSED, LIGHT_GREEN, LIGHT_YELLOW, MIN_GAP_M, STOP_EPS_M } from './params.ts';
 import type { SimState } from './state.ts';
 import { RECKLESS_RED } from '../violations/reckless.ts';
 
@@ -64,9 +64,11 @@ function moveVehicle(sn: SimNetwork, st: SimState, routes: RouteTable, moveState
     downstreamSpace(sn, st, route.edges[stepIdx + 1]!, s.cls[i]!, ds);
     const toLine = edgeLen - pos;
     const light = moveState[route.moves[stepIdx]!]!;
-    // Vàng: chỉ đi tiếp khi không kịp dừng thoải mái.
+    // Vàng: chỉ đi tiếp khi không kịp dừng thoải mái. Xe liều bỏ qua đèn đỏ thật nhưng không bao giờ
+    // được vượt chốt chặn cạnh đóng (LIGHT_CLOSED).
     const recklessRed = s.reckless[i] === RECKLESS_RED;
-    const allowed = light === LIGHT_GREEN || (light === LIGHT_YELLOW && toLine <= (v * v) / (2 * p.decel)) || recklessRed;
+    const allowed = light !== LIGHT_CLOSED
+      && (light === LIGHT_GREEN || (light === LIGHT_YELLOW && toLine <= (v * v) / (2 * p.decel)) || recklessRed);
     const tailGap = toLine + ds.space;
     const tailV = ds.tail >= 0 ? s.speed[ds.tail]! : v;
     if (allowed) {

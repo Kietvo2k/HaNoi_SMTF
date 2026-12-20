@@ -21,7 +21,7 @@ const r = runPerfBenchmark({
 });
 const vi = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 console.log(`Kịch bản: ${base.name} × 2 · seed ${seed}`);
-console.log(`Số xe giữ trên mạng: ${vi.format(vehicles)} (ít nhất ${vi.format(r.minActive)}, trung bình ${vi.format(r.meanActive)})`);
+console.log(`Số xe giữ trên mạng: ${vi.format(vehicles)} (ít nhất ${vi.format(r.minActive)}, trung bình ${vi.format(r.meanActive)}; xe có app cuối ${vi.format(r.guidedActive)})`);
 console.log(`Mô phỏng ${vi.format(r.simSeconds)} s trong ${vi.format(r.wallMs / 1000)} s → ${vi.format(r.realtimeFactor)}× thời gian thật (${vi.format(r.msPerStep)} ms/bước)`);
 if (r.realtimeFactor < PERF_MIN_FACTOR_SPEC || r.minActive < vehicles) {
   console.error(`KHÔNG ĐẠT: cần ≥ ${PERF_MIN_FACTOR_SPEC}× với ≥ ${vehicles} xe`);

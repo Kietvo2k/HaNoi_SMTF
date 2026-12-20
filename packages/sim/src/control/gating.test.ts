@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { GATES, parseScenario } from '../demand/scenario.ts';
+import { PCU_BY_CLASS } from '../metrics/kpi.ts';
 import { createSim } from '../engine/sim.ts';
+import { LIGHT_GREEN, LIGHT_RED } from '../engine/params.ts';
+import { placeVehicle } from '../engine/spawner.ts';
 import { makeGridNetwork } from '../testing/grid-network.ts';
+import { addRoute } from '../routing/static-route.ts';
 import type { GatingOptions, GatingRegionData } from './gating.ts';
 
 const grid = makeGridNetwork({ cols: 3, rows: 3, blockM: 100, lanes: 2, speedKmh: 36, signals: true });
@@ -102,5 +106,69 @@ describe('GatingController nối sim', () => {
     expect(sim.gating).toBeNull();
     expect(sim.mfdView()).toBeNull();
     sim.setGating(true);
+  });
+
+  it.each(['fixed', 'max-pressure'] as const)(
+    'đổi kế hoạch gating (%s): luôn ≤ 1 nhóm xanh, không xanh→đỏ trực tiếp',
+    (mode) => {
+      const sim = createSim({ network: grid, scenario, seed: 1, signalMode: mode, gating: opts() });
+      const prev = sim.signalView().controllers.map((c) => c.groups.map((g) => g.state));
+      for (let k = 0; k < 420; k++) {
+        sim.step();
+        const view = sim.signalView();
+        view.controllers.forEach((c, ci) => {
+          const now = c.groups.map((g) => g.state);
+          const before = prev[ci]!;
+          expect(now.filter((s) => s === LIGHT_GREEN).length, `bước ${k} ctrl ${ci}`).toBeLessThanOrEqual(1);
+          for (let g = 0; g < now.length; g++) {
+            if (now[g] === LIGHT_GREEN && before[g] !== LIGHT_GREEN) {
+              for (let h = 0; h < now.length; h++) if (h !== g) expect(before[h], `bước ${k} ctrl ${ci}`).not.toBe(LIGHT_GREEN);
+            }
+            if (before[g] === LIGHT_GREEN && now[g] !== LIGHT_GREEN) {
+              expect(now[g], `bước ${k} ctrl ${ci} nhóm ${g} xanh→đỏ`).not.toBe(LIGHT_RED);
+            }
+          }
+          prev[ci] = now;
+        });
+      }
+      expect(sim.mfdView()!.active).toBe(true);
+    }, 30_000);
+
+  it('lưu lượng vùng q tích luỹ Σ PCU_i·v_i trên từng cạnh (2–3 xe, 2 cạnh) đúng số tính tay', () => {
+    const emptyScenario = parseScenario({
+      id: 'luoi-rong-gating', name: 'Lưới rỗng', description: 'Không sinh xe, đặt xe tay', source: 'giả định cho test',
+      mix: { motorbike: 0.75, car: 0.22, bus: 0.03 },
+      od: [{ from: 'bac', to: 'tay', vehPerHour: 0 }], closedStreets: [], warmStartVehicles: 0,
+    });
+    const sim = createSim({ network: grid, scenario: emptyScenario, seed: 1, gating: opts(false) });
+    const e1 = sim.net.edgeIndex.get('g0_0~g1_0')!;
+    const e2 = sim.net.edgeIndex.get('g0_0~g0_1')!;
+    const r1 = addRoute(sim.demand.routes, 'tay-e1', { edges: Int32Array.of(e1), moves: new Int32Array(0) });
+    const r2 = addRoute(sim.demand.routes, 'tay-e2', { edges: Int32Array.of(e2), moves: new Int32Array(0) });
+    const l1 = sim.net.edgeLaneStart[e1]!;
+    const l2 = sim.net.edgeLaneStart[e2]!;
+    // Cùng cạnh e1: ô tô (1 PCU) nhanh và xe máy (0,4 PCU) chậm; e2: ô tô ở tốc độ khác.
+    placeVehicle(sim.state, { id: 1, cls: 1, route: r1, step: 0, edge: e1, lane: l1, sub: -1, pos: 10, speed: 8, v0f: 1, spawnT: 0 });
+    placeVehicle(sim.state, { id: 2, cls: 0, route: r1, step: 0, edge: e1, lane: l1 + 1, sub: 1, pos: 10, speed: 3, v0f: 1, spawnT: 0 });
+    placeVehicle(sim.state, { id: 3, cls: 1, route: r2, step: 0, edge: e2, lane: l2, sub: -1, pos: 10, speed: 5, v0f: 1, spawnT: 0 });
+    sim.step(1);
+    const s = sim.state.store;
+    let weighted = 0;
+    let lastOnEdge1 = 0;
+    let pcuEdge1 = 0;
+    let weightedOnE1 = 0;
+    for (let i = 0; i < s.cap; i++) {
+      if (!s.alive[i]) continue;
+      const p = PCU_BY_CLASS[s.cls[i]!]!;
+      const v = s.speed[i]! * 3.6;
+      weighted += p * v;
+      if (s.edge[i] === e1) { lastOnEdge1 = v; pcuEdge1 += p; weightedOnE1 += p * v; }
+    }
+    const area = sim.gating!.areaKm;
+    const expected = weighted / area;
+    const view = sim.mfdView()!;
+    expect(view.q).toBeCloseTo(expected, 9);
+    // Chứng minh không phải công thức cũ (tốc độ xe cuối cạnh × tổng PCU cạnh):
+    expect(Math.abs(pcuEdge1 * lastOnEdge1 - weightedOnE1)).toBeGreaterThan(1e-6);
   });
 });

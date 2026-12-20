@@ -57,6 +57,7 @@ export interface RerouteResult {
   evaluated: number;
   eligible: number;
   capped: number;
+  noRoute: number; // số xe đủ điều kiện xét nhưng Yen không tìm được đường tới đích (vd đích bị cô lập)
 }
 
 interface Evaluation {
@@ -139,7 +140,7 @@ function planVehicle(
   g: RoutingGraph, edgeCost: Float64Array, v: GuidedVehicle, nowS: number, seed: number, cycleIndex: number,
   cfg: RerouteConfig, turnPenalty: TurnPenalties, forced: boolean, cache: Map<string, ReturnType<typeof yenKShortest>>,
   exactFor: (destNode: number) => (edge: number) => number,
-): Evaluation | null {
+): Evaluation | 'no-route' | null {
   const oldRoute = new Int32Array(v.route.length + 1);
   oldRoute[0] = v.edge;
   oldRoute.set(v.route, 1);
@@ -152,7 +153,7 @@ function planVehicle(
     });
     cache.set(cacheKey, paths);
   }
-  if (paths.length === 0) return null;
+  if (paths.length === 0) return 'no-route';
   const candidateRoutes = paths.map((p) => p.path);
   const candidateCosts = paths.map((p) => p.cost);
   const oldCost = routeCost(g, oldRoute, turnPenalty, (e) => edgeCost[e]!);
@@ -191,6 +192,7 @@ export function planReroutes(
   const exactFor = createExactHeuristic(g, edgeCost, turnPenalty, cfg.closedEdges);
   let evaluated = 0;
   let eligible = 0;
+  let noRoute = 0;
 
   for (const v of sorted) {
     let forced = false;
@@ -202,7 +204,8 @@ export function planReroutes(
     if (!forced && nowS - v.lastSwitchS < cfg.cooldownS) continue;
     evaluated++;
     const ev = planVehicle(g, edgeCost, v, nowS, seed, cycleIndex, cfg, turnPenalty, forced, yenCache, exactFor);
-    if (ev) {
+    if (ev === 'no-route') noRoute++;
+    else if (ev) {
       evals.push(ev);
       eligible++;
     }
@@ -263,5 +266,5 @@ export function planReroutes(
     decide(ev);
     if (decisions.length > before) normalDecided++;
   }
-  return { decisions, evaluated, eligible, capped };
+  return { decisions, evaluated, eligible, capped, noRoute };
 }

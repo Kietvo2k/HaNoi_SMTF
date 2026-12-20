@@ -52,7 +52,8 @@ describe('sim host', () => {
     send(SAMPLE.setScenario);
     for (const type of SIM_COMMAND_TYPES) {
       const r = send(SAMPLE[type]);
-      if (IMPLEMENTED.includes(type)) expect(r).toEqual({ type: 'ack', reqId: expect.any(Number), cmd: type });
+      if (type === 'setGating') expect(r).toMatchObject({ type: 'error', cmd: type, code: 'BAD_ARGUMENT' });
+      else if (IMPLEMENTED.includes(type)) expect(r).toEqual({ type: 'ack', reqId: expect.any(Number), cmd: type });
       else expect(r).toMatchObject({ type: 'error', cmd: type, code: 'NOT_IMPLEMENTED' });
     }
   });

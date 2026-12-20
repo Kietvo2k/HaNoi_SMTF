@@ -107,3 +107,90 @@ export function estimateKc(samples: readonly MfdSample[], opts: Partial<KcOption
   const best = smoothed[bestIdx]!;
   return { ok: true, kc: best.center, qMax: best.q, bins: smoothed };
 }
+
+// Vòng B: ước lượng k_c theo ô mật độ cố định (mặc định 1 PCU/km/làn), q trung bình mỗi ô,
+// k_c = tâm ô có q trung bình lớn nhất; chỉ giữ ô đủ mẫu (mặc định ≥ 5). Không làm mượt.
+export interface KcBinStat { center: number; qMean: number; samples: number }
+export interface KcMeanOptions { binWidth: number; minPerBin: number }
+export type KcMeanResult =
+  | { ok: true; kc: number; qMax: number; bins: KcBinStat[] }
+  | { ok: false; error: 'INSUFFICIENT_DATA' };
+
+const DEFAULT_MEAN_OPTS: KcMeanOptions = { binWidth: 1, minPerBin: 5 };
+
+export function estimateKcByBinMean(
+  samples: readonly MfdSample[], opts: Partial<KcMeanOptions> = {},
+): KcMeanResult {
+  const o = { ...DEFAULT_MEAN_OPTS, ...opts };
+  if (!(o.binWidth > 0) || !Number.isFinite(o.binWidth)) throw new Error(`ước lượng k_c: binWidth không hợp lệ: ${o.binWidth}`);
+  if (!Number.isInteger(o.minPerBin) || o.minPerBin < 1) throw new Error(`ước lượng k_c: minPerBin không hợp lệ: ${o.minPerBin}`);
+  const acc = new Map<number, { sum: number; n: number }>();
+  for (const s of samples) {
+    if (!Number.isFinite(s.k) || s.k < 0) throw new Error(`ước lượng k_c: mật độ mẫu không hợp lệ: ${s.k}`);
+    if (!Number.isFinite(s.q) || s.q < 0) throw new Error(`ước lượng k_c: lưu lượng mẫu không hợp lệ: ${s.q}`);
+    const j = Math.floor(s.k / o.binWidth);
+    const a = acc.get(j);
+    if (a) { a.sum += s.q; a.n++; }
+    else acc.set(j, { sum: s.q, n: 1 });
+  }
+  const bins: KcBinStat[] = [];
+  for (const [j, a] of acc) {
+    if (a.n < o.minPerBin) continue;
+    bins.push({ center: (j + 0.5) * o.binWidth, qMean: a.sum / a.n, samples: a.n });
+  }
+  bins.sort((a, b) => a.center - b.center);
+  if (bins.length === 0) return { ok: false, error: 'INSUFFICIENT_DATA' };
+  let best = bins[0]!;
+  for (let i = 1; i < bins.length; i++) if (bins[i]!.qMean > best.qMean) best = bins[i]!; // hoà giữ tâm nhỏ hơn
+  return { ok: true, kc: best.center, qMax: best.qMean, bins };
+}
+
+export interface SeedMfdSamples { seed: number; samples: readonly MfdSample[] }
+export interface KcBootstrapOptions extends Partial<KcMeanOptions> { resamples?: number; seed?: number }
+export interface KcBootstrapResult {
+  method: 'seed'; resamples: number; used: number; seed: number; ci95: [number, number] | null;
+}
+
+const quantile = (sorted: readonly number[], p: number): number => {
+  const pos = p * (sorted.length - 1);
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (pos - lo);
+};
+
+/** Bootstrap KTC 95% cho k_c: lấy lại theo cụm seed (có hoàn lại), RNG tất định, ≥ 200 lần. */
+export function bootstrapKcBySeed(
+  groups: readonly SeedMfdSamples[], opts: KcBootstrapOptions = {},
+): KcBootstrapResult {
+  if (groups.length === 0) throw new Error('bootstrap k_c: cần ít nhất một cụm seed');
+  if (groups.some((g) => !Number.isFinite(g.seed) || g.samples.length === 0)) {
+    throw new Error('bootstrap k_c: cụm seed không hợp lệ hoặc rỗng');
+  }
+  const resamples = opts.resamples ?? 500;
+  if (!Number.isInteger(resamples) || resamples < 200) {
+    throw new Error(`bootstrap k_c: số lần lấy lại phải nguyên ≥ 200, nhận ${resamples}`);
+  }
+  const baseSeed = opts.seed ?? 20261221;
+  if (!Number.isInteger(baseSeed)) throw new Error(`bootstrap k_c: seed RNG không hợp lệ: ${baseSeed}`);
+  let state = baseSeed >>> 0;
+  const nextU = (): number => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  const kcs: number[] = [];
+  for (let r = 0; r < resamples; r++) {
+    const merged: MfdSample[] = [];
+    for (let k = 0; k < groups.length; k++) {
+      const idx = Math.min(groups.length - 1, Math.floor(nextU() * groups.length));
+      merged.push(...groups[idx]!.samples);
+    }
+    const res = estimateKcByBinMean(merged, {
+      ...(opts.binWidth !== undefined ? { binWidth: opts.binWidth } : {}),
+      ...(opts.minPerBin !== undefined ? { minPerBin: opts.minPerBin } : {}),
+    });
+    if (res.ok) kcs.push(res.kc);
+  }
+  if (kcs.length === 0) return { method: 'seed', resamples, used: 0, seed: baseSeed, ci95: null };
+  kcs.sort((a, b) => a - b);
+  return { method: 'seed', resamples, used: kcs.length, seed: baseSeed, ci95: [quantile(kcs, 0.025), quantile(kcs, 0.975)] };
+}

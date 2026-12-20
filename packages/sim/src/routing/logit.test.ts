@@ -51,6 +51,24 @@ describe('logit chọn đường (ref mục 6)', () => {
     expect(() => logitProbabilities([1, 2], -0.1)).toThrow('logit');
   });
 
+  it('cộng hằng số rất nhỏ vào chi phí lớn gần ranh giới luỹ thừa 2 vẫn giữ P trong sai số làm tròn', () => {
+    // Phản ví dụ tái hiện lỗi cũ (dung sai tuyệt đối 1e-12): hai chi phí nằm hai bên 2^29
+    // nên bước ulp khác nhau (2^-23 ở trên, 2^-24 ở dưới); cộng cùng shift làm lệch khác nhau.
+    const costs = [536870911.99999, 536870912.0010101];
+    const theta = 2;
+    const shift = -1e-6;
+    const p = logitProbabilities(costs, theta);
+    const q = logitProbabilities(costs.map((c) => c + shift), theta);
+    let scale = Math.max(1, Math.abs(shift));
+    for (const c of costs) scale = Math.max(scale, Math.abs(c), Math.abs(c + shift));
+    const tol = 8 * Number.EPSILON * Math.max(1, theta) * scale;
+    for (let i = 0; i < p.length; i++) {
+      expect(Math.abs(q[i]! - p[i]!)).toBeLessThanOrEqual(tol);
+      // Sai số này thực sự lớn hơn 1e-12: cần dung sai theo độ lớn, không phải ghim seed.
+      expect(Math.abs(q[i]! - p[i]!)).toBeGreaterThan(1e-12);
+    }
+  });
+
   it('tổng P = 1; bất biến khi cộng hằng; đơn điệu theo chi phí (thuộc tính, 200 lần)', async () => {
     await fc.assert(fc.property(
       fc.array(fc.double({ min: 1, max: 1e9, noNaN: true }), { minLength: 1, maxLength: 6 }),
@@ -62,7 +80,13 @@ describe('logit chọn đường (ref mục 6)', () => {
         expect(Math.abs(sum - 1)).toBeLessThanOrEqual(1e-12);
         expect(p.every((x) => x >= 0 && x <= 1 && Number.isFinite(x))).toBe(true);
         const q = logitProbabilities(costs.map((c) => c + shift), theta);
-        for (let i = 0; i < p.length; i++) expect(Math.abs(q[i]! - p[i]!)).toBeLessThanOrEqual(1e-12);
+        // Toán: fl(c + s) lệch (c + s) tối đa ε·|c + s|, ε = Number.EPSILON = 2⁻⁵².
+        // Trừ min làm lệch số mũ logit ≤ 2·θ·ε·S với S = max(|c|, |c + s|, |s|); đạo hàm
+        // xác suất logit bị chặn bởi ~2·θ·ε·S, nhân hệ số an toàn 8 (gồm cả làm tròn exp/chia).
+        let scale = Math.max(1, Math.abs(shift));
+        for (const c of costs) scale = Math.max(scale, Math.abs(c), Math.abs(c + shift));
+        const tol = 8 * Number.EPSILON * Math.max(1, theta) * scale;
+        for (let i = 0; i < p.length; i++) expect(Math.abs(q[i]! - p[i]!)).toBeLessThanOrEqual(tol);
         for (let i = 0; i < p.length; i++) {
           for (let j = 0; j < p.length; j++) if (costs[i]! < costs[j]!) expect(p[i]!).toBeGreaterThanOrEqual(p[j]! - 1e-15);
         }

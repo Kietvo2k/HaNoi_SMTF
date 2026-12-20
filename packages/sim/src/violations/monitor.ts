@@ -12,6 +12,7 @@ import { detectRedLightCrossing } from './red-light.ts';
 // tuyệt đối không đọc cờ xe liều. Bản ghi tất định theo thứ tự phát hiện.
 const nfc = (s: string): string => s.normalize('NFC');
 const round3 = (x: number): number => Math.round(x * 1000) / 1000;
+const DEFAULT_CAPACITY = 2000;
 const arrivalBearing = (c: ReadonlyArray<readonly [number, number]>): number =>
   bearingDeg(c[c.length - 2]!, c[c.length - 1]!);
 const departureBearing = (c: ReadonlyArray<readonly [number, number]>): number => bearingDeg(c[0]!, c[1]!);
@@ -19,15 +20,20 @@ const departureBearing = (c: ReadonlyArray<readonly [number, number]>): number =
 export class ViolationMonitor {
   private readonly sn: SimNetwork;
   private readonly graceS: number;
+  private readonly capacity: number;
   private readonly redSince: Float64Array;
   private readonly prevLight: Uint8Array;
   private readonly bannedPairs = new Set<number>();
   private readonly list: ViolationRecord[] = [];
+  private readonly kindTotals: Record<ViolationKind, number> = { red_light: 0, wrong_way: 0, banned_left_turn: 0 };
   private nextSeq = 0;
+  private totalCount = 0;
 
-  constructor(sn: SimNetwork, bannedTurns: readonly BannedTurnRule[], graceS = 0.5) {
+  constructor(sn: SimNetwork, bannedTurns: readonly BannedTurnRule[], graceS = 0.5, capacity = DEFAULT_CAPACITY) {
+    if (!Number.isInteger(capacity) || capacity < 1) throw new Error(`Sức chứa vi phạm phải nguyên ≥ 1, nhận ${capacity}`);
     this.sn = sn;
     this.graceS = graceS;
+    this.capacity = capacity;
     const M = sn.movementIds.length;
     this.redSince = new Float64Array(M).fill(-1);
     this.prevLight = new Uint8Array(M).fill(255);
@@ -51,7 +57,12 @@ export class ViolationMonitor {
   }
 
   get records(): readonly ViolationRecord[] { return this.list; }
+  /** Số bản ghi còn trong vòng đệm. */
   get count(): number { return this.list.length; }
+  /** Tổng số bản ghi đã phát (kể cả bản ghi đã bị đẩy khỏi vòng đệm). */
+  get total(): number { return this.totalCount; }
+  /** Tổng số bản ghi theo từng loại (cộng dồn, không mất khi cắt vòng đệm). */
+  get byKind(): Readonly<Record<ViolationKind, number>> { return { ...this.kindTotals }; }
 
   /** Gọi đầu mỗi bước sau khi cập nhật đèn: ghi thời điểm từng chuyển động chuyển sang đỏ. */
   beforeStep(st: SimState, moveState: Uint8Array): void {
@@ -106,5 +117,8 @@ export class ViolationMonitor {
       ...(where.edgeId !== undefined ? { edgeId: where.edgeId } : {}),
     };
     this.list.push(rec);
+    if (this.list.length > this.capacity) this.list.shift();
+    this.totalCount++;
+    this.kindTotals[kind]++;
   }
 }
