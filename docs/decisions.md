@@ -37,3 +37,6 @@ Một dòng một quyết định, kèm lý do.
 - 2026-12-21 M5: tiêu chí cứu thương đo trên 3 cặp O–D × 20 seed, warm 600 s chốt trước vòng B (vòng đầu dùng 300 s không đạt — ghi trung thực).
 - 2026-12-21 M5: không thêm luật cấm rẽ giả vào dữ liệu thật; vi phạm rẽ trái cấm phủ bằng fixture.
 - 2026-12-21 M6: bắt đầu nguyên mẫu từ nguyên mẫu M5 cũ (08d7cfe) song song vòng sửa M5; gộp main trước khi vào.
+- 2026-12-21 M6: không deploy Vercel (cấm trong ca đêm); chỉ `vercel.json` (SPA rewrites, outputDirectory apps/web/dist) + e2e trên bản build tĩnh (vite preview) kiểm 0 request ngoài origin. Hướng dẫn deploy cho người dùng ở kế hoạch M6.
+- 2026-12-21 M6: nhiệt kẹt dùng proxy v/c = mật độ PCU / 0,14 PCU/m/làn, làm mượt EMA 10 s theo thời gian mô phỏng.
+- 2026-12-21 M6: Playwright `workers: 4` để e2e So sánh ổn định (không nới assert); a11y bằng @axe-core/playwright, WCAG 2.1 A/AA, 0 vi phạm mọi mức trên trạng thái tĩnh.

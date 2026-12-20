@@ -10,7 +10,7 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | M3 Dò đường | Xong (79494cc): A*, BPR, Holt, Yen k=3, logit, chống bầy đàn, đổi đường 30 s, lớp vẽ; A* khớp Dijkstra (thuộc tính); chống bầy đàn ON−OFF −0,34 s KTC95 [−0,65; −0,03] (đạt yếu, xem quyết định); 76,55× có định tuyến; ảnh docs/screens/m3-do-duong.png | `docs/superpowers/plans/2026-12-21-m3-do-duong.md` (hồi cứu) |
 | M4 Đèn thông minh | Xong (592fcb4): cảm ứng, max-pressure, làn sóng xanh, tay, So sánh, apps/bench; max-pressure thắng Webster cả 3 kịch bản (KTC 95% không chồng nhau); ảnh docs/screens/m4-*.png | `docs/superpowers/plans/2026-12-21-m4-den-thong-minh.md` |
 | M5 Điều tiết, khẩn cấp, vi phạm | Xong một phần (gộp, xem SHA ở nhật ký): MFD (k_c 7,5, KTC bootstrap [7,5; 14,5]), PI gating, cứu thương (nhanh hơn 8,45 s, KTC95 [5,74; 11,16], 3 O–D × 20 seed), 3 loại vi phạm chỉ từ xe liều, nhật ký vì sao, chạy từng bước; **blocked: tiêu chí PI giữ mật độ quanh k_c** | `docs/superpowers/plans/2026-12-21-m5-dieu-tiet.md` |
-| M6 Thuyết trình và phát hành | Nguyên mẫu xanh (gd1/m6-proto), đang gộp main | |
+| M6 Thuyết trình và phát hành | Xong (3fd044c): 6 cảnh (e2e không lỗi console, 0 request ngoài origin), lớp hiển thị, nhiệt kẹt, tương tác bản đồ, axe 0 vi phạm, `vercel.json` + build tĩnh — **chưa deploy (người dùng tự làm)**; cảnh gating không bật PI (theo blocked M5); ảnh docs/screens/m6-canh-1..6.png | `docs/superpowers/plans/2026-12-21-m6-thuyet-trinh.md` |
 
 ## Giới hạn đã biết (để M2 quyết định)
 - Đường đôi có giải phân cách tạo nhiều nút sát nhau ở một ngã tư → một ngã tư có thể có nhiều nút có đèn (dữ liệu thật: 28 nút đèn, 54 pha).
@@ -20,6 +20,7 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 - **M5 tiêu chí PI giữ mật độ quanh k_c (sau 2 vòng sửa).** Số đo (5 seed × 1800 s, max-pressure, k_c = 7,5, ngưỡng sai lệch 10% chốt trước): sáng cao điểm max k 3,89 < ngưỡng bật 5,25 → gating không bật, sai lệch 62,5%; thử tải 3.000 xe gating bật 295/300 mẫu nhưng max k ≈ 41 (≈ 5,5·k_c), sai lệch 406% [277; 535], chuyến TB không khác biệt. Chẩn đoán: (1) OD kịch bản thật không đủ tải để chạm 70% k_c; (2) thử tải nạp sẵn 3.600 xe trong mạng nên mật độ vượt k_c ngay từ đầu — PI chỉ giảm dòng vào, không rút được xe đã ở trong; (3) vùng 400 m chỉ có 3 cửa ngõ có đèn, các lối vào không đèn không bị điều tiết. Hướng sửa (cần quyết định của người dùng): kịch bản cao điểm có tải tăng dần (không nạp sẵn quá k_c), mở rộng cửa ngõ gating sang lối vào không đèn (đèn ảo/metering), hoặc chỉnh tiêu chí thành "gating giảm mật độ đỉnh so với không gating".
 
 ## Nợ kỹ thuật
+- M6: Playwright giới hạn 4 tiến trình vì e2e So sánh (hai Worker chạy nhịp riêng) lệch > 2 s khi máy tải nặng; nên đồng bộ hai Worker theo bước. a11y chưa quét menu chuột phải, cảnh 2–6, mobile 360 px. Bấm xe chưa hiện lộ trình đầy đủ; làn sóng xanh chưa là lớp bản đồ. "v/c" của nhiệt kẹt là proxy mật độ (0,14 PCU/m/làn).
 - M5: rẽ trái cấm 0 bản ghi trên mạng thật vì rules.json `bannedTurns: []` (phủ bằng fixture). Sai chiều dùng cạnh bóng (xe sai chiều không tương tác với xe chiều đúng). Cứu thương cặp O–D thứ 2 không có tín hiệu (d = 0). Cảnh báo chunk > 500 kB khi build.
 - M1 t5 movements.ts:25-26: khi mọi lối không quay đầu bị cấm, mã sinh quay đầu mà không kiểm cấm rẽ (kể cả no_u_turn). Lỗi từ kế hoạch; sửa trước M5 (vi phạm rẽ cấm).
 - M1 t5 movements.ts:16: `banned` chỉ so osmWayId, không so hướng → no_u_turn cùng một way có thể cấm nhầm lối đi thẳng. Lỗi từ kế hoạch.
@@ -64,8 +65,9 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | 01:11 | M2 task 9b (làm chặt test) | DeepSeek (điều phối review tay) | 920ac28 | — |
 | 01:13 | M2 task 12 (kèm B2/B3/B6) | DeepSeek (điều phối review tay) | 831866a | — |
 | 02:50 | M4 (nguyên mẫu 5 commit + 1 vòng sửa) | DeepSeek (Sonnet PASS, điều phối đo trần 90 s) | 592fcb4 | 5h 75%+, tuần 66% |
-| 05:00 | M5 (9 commit + vòng A + vòng B) | DeepSeek (Sonnet FAIL→sửa 2 vòng, điều phối review tay) | 8486c61 | 5h ~12%, tuần 69% |
 | 03:52 | M3 (nguyên mẫu 10 commit + gộp main + 1 vòng sửa) | DeepSeek (Sonnet PASS, điều phối review tay) | 79494cc | 5h 2% (cửa sổ mới), tuần 67% |
+| 05:00 | M5 (9 commit + vòng A + vòng B) | DeepSeek (Sonnet FAIL→sửa 2 vòng, điều phối review tay) | 8486c61 | 5h ~12%, tuần 69% |
+| 05:30 | M6 (7 commit + gộp main + 1 vòng sửa) | DeepSeek (Sonnet PASS, điều phối review tay + xem ảnh) | 3fd044c | 5h 16%, tuần 69% |
 
 Quota (gói Pro):
 ```
@@ -85,4 +87,6 @@ Quota (gói Pro):
 01:14 5h 72% tuần 65%
 02:34 5h 75% tuần 66%
 03:52 5h 2% tuần 67% (cửa sổ mới 03:10)
+04:21 5h 10% tuần 69%
+05:27 5h 16% tuần 69%
 ```
