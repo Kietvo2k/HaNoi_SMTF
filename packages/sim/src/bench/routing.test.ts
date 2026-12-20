@@ -27,23 +27,27 @@ describe('thống kê benchmark', () => {
     expect(() => summarize([Number.NaN])).toThrow();
   });
 
-  it('so sánh ghép cặp ON − OFF: dấu, số seed thắng, lệch seed ném lỗi', () => {
-    const mk = (mode: 'on' | 'off', seed: number, avg: number): RoutingBenchResult => ({
-      mode, seed, simSeconds: 600, avgTripS: avg, arrived: 10, spawned: 10, active: 0, avoided: 0, reports: [],
+  it('so sánh ghép cặp ON − OFF: dấu, số seed thắng, lệch seed ném lỗi; KTC ghép cặp cho arrived', () => {
+    const mk = (mode: 'on' | 'off', seed: number, avg: number, arrived: number): RoutingBenchResult => ({
+      mode, seed, simSeconds: 600, avgTripS: avg, arrived, spawned: arrived, active: 0, avoided: 0, reports: [],
     });
     const p = compareOnOff(
-      [mk('on', 1, 100), mk('on', 2, 98), mk('on', 3, 101)],
-      [mk('off', 1, 104), mk('off', 2, 103), mk('off', 3, 100)],
+      [mk('on', 1, 100, 110), mk('on', 2, 98, 100), mk('on', 3, 101, 105)],
+      [mk('off', 1, 104, 100), mk('off', 2, 103, 100), mk('off', 3, 100, 106)],
     );
     expect(p.diff.mean).toBeCloseTo((-4 - 5 + 1) / 3, 12);
     expect(p.wins).toBe(2);
     expect(p.seeds).toBe(3);
-    expect(() => compareOnOff([mk('on', 1, 1)], [mk('off', 2, 1)])).toThrow('Lệch seed');
+    expect(p.arrived.diff.mean).toBeCloseTo((10 + 0 - 1) / 3, 12);
+    expect(p.arrived.wins).toBe(1); // ON nhiều xe đến hơn ở 1 seed
+    expect(p.arrived.diff.ci95[0]).toBeLessThanOrEqual(p.arrived.diff.mean);
+    expect(p.arrived.diff.ci95[1]).toBeGreaterThanOrEqual(p.arrived.diff.mean);
+    expect(() => compareOnOff([mk('on', 1, 1, 1)], [mk('off', 2, 1, 1)])).toThrow('Lệch seed');
   });
 });
 
 describe('benchmark định tuyến rút gọn (pnpm check)', () => {
-  it('chạy được cả 3 chế độ, tất định theo seed, có số liệu hợp lệ; không ghim kết quả thắng', () => {
+  it('chạy được cả 4 chế độ (kể cả off-full), tất định theo seed, có arrived/active; không ghim kết quả thắng', () => {
     const a = runRoutingBenchmark({ network: grid, scenario, seed: 4, simSeconds: 90, mode: 'on' });
     const b = runRoutingBenchmark({ network: grid, scenario, seed: 4, simSeconds: 90, mode: 'on' });
     expect(a.avgTripS).toBe(b.avgTripS);
@@ -52,13 +56,20 @@ describe('benchmark định tuyến rút gọn (pnpm check)', () => {
     expect(a.arrived).toBeGreaterThan(0);
     expect(a.avgTripS).toBeGreaterThan(10);
     const off = runRoutingBenchmark({ network: grid, scenario, seed: 4, simSeconds: 90, mode: 'off' });
+    const offFull = runRoutingBenchmark({ network: grid, scenario, seed: 4, simSeconds: 90, mode: 'off-full' });
     const stat = runRoutingBenchmark({ network: grid, scenario, seed: 4, simSeconds: 90, mode: 'static' });
     expect(stat.avoided).toBe(0);
     expect(off.arrived).toBeGreaterThan(0);
+    expect(offFull.arrived).toBeGreaterThan(0);
+    expect(offFull.active).toBeGreaterThan(0);
     const suite = runRoutingSuite(grid, scenario, [1, 2], 90);
-    expect(suite.results).toHaveLength(6);
+    expect(suite.results).toHaveLength(8);
     expect(suite.summary.onOff.seeds).toBe(2);
+    expect(suite.summary.onOffFull.seeds).toBe(2);
+    expect(suite.summary.arrived['off-full'].n).toBe(2);
+    expect(suite.summary.active.on.n).toBe(2);
     expect(suite.summary.modes.static.n).toBe(2);
     expect(suite.summary.modes.on.ci95[0]).toBeLessThanOrEqual(suite.summary.modes.on.ci95[1]);
+    expect(suite.summary.onOff.arrived.diff.ci95[0]).toBeLessThanOrEqual(suite.summary.onOff.arrived.diff.ci95[1]);
   });
 });

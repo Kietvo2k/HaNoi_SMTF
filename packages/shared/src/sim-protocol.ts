@@ -136,6 +136,7 @@ export interface RoutingDecisionView {
 export interface RoutingReport {
   simTimeS: number;
   avoided: number;           // bộ đếm "xe đã né kẹt" (cộng dồn)
+  noRoute: number;           // số lượt xe không tìm được đường tới đích (cộng dồn; xe dừng trước cạnh đóng)
   guidedActive: number;      // số xe có app đang chạy
   guidanceShare: number;
   antiHerding: boolean;

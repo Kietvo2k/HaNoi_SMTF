@@ -64,7 +64,9 @@ describe('createSim trên lưới tổng hợp', () => {
     // Hash golden ghim cứng: lệch phải là thay đổi hành vi có chủ ý, kèm lý do trong báo cáo.
     // M3+M4: cập nhật vì định tuyến động (A*/Yen/logit/đổi đường 30 s) và thêm dest/app/lastReroute;
     // lưới đối xứng nên offset làn sóng xanh bằng 0, hash trùng bản M3.
-    expect(a).toBe('49d92a6e');
+    // M3 vòng sửa: ENGINE_ON bật shuffle tất định theo seed (khớp DEFAULT_REROUTE_CONFIG, spec 5.1)
+    // và bảng tuyến thu hồi/tái dùng chỉ số tuyến động (route id trong hash đổi).
+    expect(a).toBe('e7c04b4b');
   });
 
   it('đèn Webster tính từ OD: chu kỳ trong [30, 120] s, mọi chuyển động ở nút có đèn đều có nhóm pha', () => {
@@ -88,10 +90,14 @@ describe('createSim trên mạng Hồ Gươm, 3 kịch bản', () => {
   // Hash golden Hồ Gươm phụ thuộc data/hoan-kiem/network.json (git blob bb1bbc8715827ebad89cab4031be0c77a70a3291).
   // Dựng lại mạng thì phải cập nhật hash kèm lý do.
   // M3+M4: định tuyến động + offset làn sóng xanh (offset khác 0 tại c:n75618029) cho chế độ cố định (spec mục 5.2).
-  const HK_HASH: Record<string, string> = { 'sang-cao-diem': 'e087430a', trua: '43bc892e', 'toi-cuoi-tuan': 'b6af1a1e' };
+  // M3 vòng sửa: ENGINE_ON bật shuffle tất định theo seed (khớp DEFAULT_REROUTE_CONFIG) và thu hồi/tái dùng
+  // chỉ số tuyến động; hash đổi do hai thay đổi hành vi có chủ ý này.
+  const HK_HASH: Record<string, string> = { 'sang-cao-diem': '595ec068', trua: 'aee4211f', 'toi-cuoi-tuan': '0629aca9' };
 
   // M3: mỗi kịch bản chạy 2 lần 3.600 bước kèm kiểm bất biến từng bước; định tuyến A* + Yen mỗi 30 s
   // làm test dài hơn 5 s mặc định của Vitest nên đặt hạn tường minh.
+  // Đo thật 2026-12-21 (Node 24.18.1, worktree m3-proto): sang-cao-diem 14,1 s; trua 6,9 s; toi-cuoi-tuan 7,5 s.
+  // Hạn ≈ 3× số đo lớn nhất (14,1 × 3 = 42,3 s) → chọn 45 s.
   it.each(files)('%s: 3.600 bước giữ bất biến; chạy lại cùng seed ra cùng hash', (_name, json) => {
     const scenario = parseScenario(json);
     const a = createSim({ network: hk, scenario, seed: 42 });
@@ -104,7 +110,7 @@ describe('createSim trên mạng Hồ Gươm, 3 kịch bản', () => {
     b.step(3600);
     expect(b.hash()).toBe(a.hash());
     expect(a.hash()).toBe(HK_HASH[_name]!);
-  }, 60_000);
+  }, 45_000);
 
   it('mọi chuyển động ở nút có đèn trên Hồ Gươm đều có nhóm pha', () => {
     const sim = createSim({ network: hk, scenario: parseScenario(sangJson), seed: 1 });

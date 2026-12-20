@@ -5,7 +5,12 @@ import type { SimNetwork } from '../engine/network.ts';
 // M3 thay bằng A* + BPR + dự báo; M2 chỉ cần tuyến cố định cho mỗi cặp cửa vào/ra.
 export interface Route { edges: Int32Array; moves: Int32Array } // moves.length = edges.length - 1
 export interface RouteTree { source: number; cost: Float64Array; prevMove: Int32Array }
-export interface RouteTable { list: Route[]; byKey: Map<string, number> }
+export interface RouteTable {
+  list: Route[];
+  byKey: Map<string, number>;
+  reclaimable: Map<number, string>; // chỉ số tuyến động -> khoá, để thu hồi khi không còn xe dùng
+  free: number[];                  // chỉ số tuyến động đã thu hồi, tái dùng cho tuyến mới
+}
 
 export const freeFlowTime = (sn: SimNetwork, e: number): number => sn.edgeLength[e]! / sn.edgeSpeed[e]!;
 
@@ -94,13 +99,38 @@ export function extractRoute(sn: SimNetwork, tree: RouteTree, target: number): R
 }
 
 export function createRouteTable(): RouteTable {
-  return { list: [], byKey: new Map() };
+  return { list: [], byKey: new Map(), reclaimable: new Map(), free: [] };
 }
+
+const isDynamicKey = (key: string): boolean =>
+  key.startsWith('rr:') || key.startsWith('fr:') || key.startsWith('init:');
 
 export function addRoute(t: RouteTable, key: string, r: Route): number {
   const old = t.byKey.get(key);
   if (old !== undefined) return old;
-  t.list.push(r);
-  t.byKey.set(key, t.list.length - 1);
-  return t.list.length - 1;
+  const dynamic = isDynamicKey(key);
+  let idx: number;
+  if (dynamic && t.free.length > 0) {
+    idx = t.free.pop()!;
+    t.list[idx] = r;
+  } else {
+    idx = t.list.length;
+    t.list.push(r);
+  }
+  t.byKey.set(key, idx);
+  if (dynamic) t.reclaimable.set(idx, key);
+  return idx;
+}
+
+/** Thu hồi các tuyến động (khoá rr:/fr:/init:) không còn chỉ số nào trong `used`; trả số tuyến đã thu hồi. */
+export function reclaimRoutes(t: RouteTable, used: ReadonlySet<number>): number {
+  let n = 0;
+  for (const [idx, key] of t.reclaimable) {
+    if (used.has(idx)) continue;
+    if (t.byKey.get(key) === idx) t.byKey.delete(key);
+    t.reclaimable.delete(idx);
+    t.free.push(idx);
+    n++;
+  }
+  return n;
 }

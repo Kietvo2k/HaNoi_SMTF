@@ -1,12 +1,12 @@
 import {
   PCU, VEHICLE_CLASSES,
-  type RouteCandidateView, type RoutingDecisionView, type RoutingReport,
+  type RoutingDecisionView, type RoutingReport,
 } from '@smtf/shared';
 import { createRng, rngNext } from '../engine/rng.ts';
 import type { SimState } from '../engine/state.ts';
-import { astar, makeGeoHeuristic, pathCost } from './astar.ts';
 import { fillEdgeCosts } from './bpr.ts';
 import { createExactHeuristic } from './exact-heuristic.ts';
+import { forcedDetourFor } from './forced-detour.ts';
 import { DEFAULT_TURN_PENALTIES, type RoutingGraph } from './graph.ts';
 import { createHolt, DEFAULT_HOLT_PARAMS, holtForecast, holtUpdate, resetHoltEdge, type HoltState } from './holt.ts';
 import { logitPick, logitProbabilities } from './logit.ts';
@@ -14,7 +14,8 @@ import {
   DEFAULT_REROUTE_CONFIG, planReroutes, type AntiHerding, type GuidedVehicle, type RerouteConfig, type RerouteDecision,
 } from './reroute.ts';
 import { patchRoute } from './route-ops.ts';
-import { addRoute, type RouteTable } from './static-route.ts';
+import { buildRoutingView, type DecisionEntry } from './routing-view.ts';
+import { addRoute, reclaimRoutes, type RouteTable } from './static-route.ts';
 import { yenKShortest, type KPath } from './yen.ts';
 
 // Bộ điều phối dò đường M3 trong engine: chọn tuyến ban đầu cho xe có app (Yen + logit),
@@ -30,8 +31,8 @@ export interface RoutingOptions {
 
 // Spec 5.1: logit và trần 10% là luật của chu kỳ đổi đường; công tắc chống bầy đàn bật/tắt tải ảo.
 // (Ref 7.5 để ngỏ việc OFF có bỏ cả trần hay không; ở đây giữ logit + trần, chỉ tắt cơ chế tải ảo.)
-const ENGINE_ON: AntiHerding = Object.freeze({ logit: true, shuffle: false, cap: true, virtualLoad: true });
-const ENGINE_OFF: AntiHerding = Object.freeze({ logit: true, shuffle: false, cap: true, virtualLoad: false });
+export const ENGINE_ON: AntiHerding = Object.freeze({ logit: true, shuffle: true, cap: true, virtualLoad: true });
+export const ENGINE_OFF: AntiHerding = Object.freeze({ logit: true, shuffle: false, cap: true, virtualLoad: false });
 function mix32(a: number, b: number, c: number): number {
   let h = ((a >>> 0) ^ Math.imul(b | 0, 0x9e3779b1) ^ Math.imul(c | 0, 0x85ebca6b)) >>> 0;
   h ^= h >>> 16;
@@ -48,8 +49,6 @@ const sameRoute = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 };
-
-interface DecisionEntry { d: RerouteDecision; destNode: number }
 
 export class RoutingEngine {
   readonly graph: RoutingGraph;
@@ -71,6 +70,7 @@ export class RoutingEngine {
   private cycleSteps = 0;
   private cycle = 1;
   private avoided = 0;
+  private noRoute = 0;
 
   constructor(g: RoutingGraph, routes: RouteTable, closed: Uint8Array, seed: number, opts: RoutingOptions = {}) {
     this.graph = g;
@@ -106,12 +106,7 @@ export class RoutingEngine {
     if (app === 1) this.chooseInitialRoute(st, slot, dest);
   }
 
-  private chooseInitialRoute(st: SimState, slot: number, dest: number): void {
-    const s = st.store;
-    const route = this.routes.list[s.route[slot]!]!;
-    const step = s.step[slot]!;
-    const edge = s.edge[slot]!;
-    const oldTail = route.edges.slice(step);
+  private kPathsFor(edge: number, dest: number): KPath[] {
     const cacheKey = edge * this.graph.nodeCount + dest;
     let paths = this.initCache.get(cacheKey);
     if (paths === undefined) {
@@ -121,7 +116,20 @@ export class RoutingEngine {
       });
       this.initCache.set(cacheKey, paths);
     }
-    if (paths.length === 0) return;
+    return paths;
+  }
+
+  private chooseInitialRoute(st: SimState, slot: number, dest: number): void {
+    const s = st.store;
+    const route = this.routes.list[s.route[slot]!]!;
+    const step = s.step[slot]!;
+    const edge = s.edge[slot]!;
+    const oldTail = route.edges.slice(step);
+    const paths = this.kPathsFor(edge, dest);
+    if (paths.length === 0) {
+      this.noRoute++;
+      return;
+    }
     const costs = paths.map((p) => p.cost);
     const probs = logitProbabilities(costs, DEFAULT_REROUTE_CONFIG.theta);
     const picked = logitPick(probs, rngNext(createRng(mix32(this.seed, s.id[slot]!, 0))));
@@ -203,8 +211,12 @@ export class RoutingEngine {
           destNode: s.dest[i]!, lastSwitchS: s.lastReroute[i]!,
         });
       } else if (this.closedCount > 0) {
-        const forced = this.forcedDetour(st, i, route, step, s.dest[i]!);
-        if (forced) nonGuidedForced.push({ slot: i, entry: { d: forced, destNode: s.dest[i]! } });
+        const forced = forcedDetourFor(st, i, route, step, s.dest[i]!, {
+          graph: this.graph, edgeCost: this.edgeCost, closed: this.closed,
+          kPathsFor: (edge, dest) => this.kPathsFor(edge, dest),
+        });
+        if (forced === 'no-route') this.noRoute++;
+        else if (forced) nonGuidedForced.push({ slot: i, entry: { d: forced, destNode: s.dest[i]! } });
       }
     }
     nonGuidedForced.sort((a, b) => a.entry.d.vehicleId - b.entry.d.vehicleId);
@@ -215,6 +227,7 @@ export class RoutingEngine {
       closedEdges: this.closed,
     };
     const res = planReroutes(g, this.edgeCost, this.edgeLoad, guided, st.time, this.cycle, this.seed, cfg, DEFAULT_TURN_PENALTIES);
+    this.noRoute += res.noRoute;
     const entries: DecisionEntry[] = [];
     for (const item of nonGuidedForced) {
       this.applyDecision(st, item.slot, item.entry.d, `fr:${this.cycle}:${item.entry.d.vehicleId}`, st.time);
@@ -229,39 +242,20 @@ export class RoutingEngine {
       this.avoided++;
     }
 
+    // Tuyến động (init:/rr:/fr:) chỉ thuộc một xe tại một thời điểm: thu hồi tuyến không còn xe giữ.
+    const used = new Set<number>();
+    for (let i = 0; i < s.cap; i++) if (s.alive[i]) used.add(s.route[i]!);
+    reclaimRoutes(this.routes, used);
+
     let guidedActive = 0;
     for (let i = 0; i < s.cap; i++) if (s.alive[i] && s.app[i] === 1) guidedActive++;
     const report: RoutingReport = {
-      simTimeS: st.time, avoided: this.avoided, guidedActive, guidanceShare: this.guidanceShare,
+      simTimeS: st.time, avoided: this.avoided, noRoute: this.noRoute, guidedActive, guidanceShare: this.guidanceShare,
       antiHerding: this.antiHerding, cycle: this.cycle, decisionsThisCycle: entries.length,
       decision: this.buildView(entries),
     };
     this.cycle++;
     this.onReport?.(report);
-  }
-
-  private forcedDetour(st: SimState, slot: number, route: { edges: Int32Array }, step: number, dest: number): RerouteDecision | null {
-    const s = st.store;
-    let forced = false;
-    for (let k = step; k < route.edges.length; k++) if (this.closed[route.edges[k]!]) { forced = true; break; }
-    if (!forced) return null;
-    const oldTail = route.edges.slice(step);
-    const edge = s.edge[slot]!;
-    const paths = yenKShortest(this.graph, { kind: 'edge', edge }, dest, DEFAULT_REROUTE_CONFIG.k, {
-      edgeCost: this.edgeCost, turnPenalty: DEFAULT_TURN_PENALTIES, closedEdges: this.closed,
-    });
-    if (paths.length === 0 || sameRoute(paths[0]!.path, oldTail)) return null;
-    const o = { edgeCost: this.edgeCost, turnPenalty: DEFAULT_TURN_PENALTIES };
-    const costOld = pathCost(this.graph, oldTail, o, false);
-    const costNew = paths[0]!.cost;
-    const gain = costOld > 0 ? (costOld - costNew) / costOld : 0;
-    const candidateRoutes = paths.map((p) => Int32Array.from(p.path));
-    const candidateCosts = paths.map((p) => p.cost);
-    return {
-      vehicleId: s.id[slot]!, newRoute: Int32Array.from(paths[0]!.path), oldRoute: oldTail, costOld, costNew, gain,
-      candidateRoutes, candidateCosts, probabilities: logitProbabilities(candidateCosts, DEFAULT_REROUTE_CONFIG.theta), picked: 0,
-      reason: `Xe ${s.id[slot]} buộc đổi đường (cạnh phía trước bị đóng): ${costOld.toFixed(1)} s → ${costNew.toFixed(1)} s`,
-    };
   }
 
   private applyDecision(st: SimState, slot: number, d: RerouteDecision, key: string, nowS: number): void {
@@ -273,27 +267,6 @@ export class RoutingEngine {
   }
 
   private buildView(entries: readonly DecisionEntry[]): RoutingDecisionView | null {
-    if (entries.length === 0) return null;
-    // Khi có cạnh đóng, ưu tiên hiển thị một quyết định buộc đổi đường; còn lại chọn mức lợi lớn nhất.
-    const forced = entries.filter((e) => Array.from(e.d.oldRoute).some((x) => this.closed[x]));
-    const pool = forced.length > 0 ? forced : entries;
-    let best = pool[0]!;
-    for (const e of pool) {
-      if (e.d.gain > best.d.gain || (e.d.gain === best.d.gain && e.d.vehicleId < best.d.vehicleId)) best = e;
-    }
-    const d = best.d;
-    const g = this.graph;
-    const ids = (p: ArrayLike<number>): string[] => Array.from(p, (e) => g.edgeId[e]!);
-    const search = astar(g, { kind: 'edge', edge: d.oldRoute[0]! }, best.destNode, {
-      edgeCost: this.edgeCost, turnPenalty: DEFAULT_TURN_PENALTIES, closedEdges: this.closed,
-      heuristic: makeGeoHeuristic(g, best.destNode),
-    });
-    const candidates: RouteCandidateView[] = d.candidateRoutes.map((p, k) => ({
-      edgeIds: ids(p), costS: d.candidateCosts[k]!, probability: d.probabilities[k]!, picked: k === d.picked,
-    }));
-    return {
-      vehicleId: d.vehicleId, oldEdgeIds: ids(d.oldRoute), newEdgeIds: ids(d.newRoute), candidates,
-      expandedEdgeIds: ids(search.expanded), costOldS: d.costOld, costNewS: d.costNew, gain: d.gain, reason: d.reason,
-    };
+    return buildRoutingView(entries, this.graph, this.edgeCost, this.closed);
   }
 }
