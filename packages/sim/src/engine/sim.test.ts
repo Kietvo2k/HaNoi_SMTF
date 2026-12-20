@@ -1,0 +1,102 @@
+import { loadNetwork } from '@smtf/network';
+import { describe, expect, it } from 'vitest';
+import networkJson from '../../../../data/hoan-kiem/network.json' with { type: 'json' };
+import sangJson from '../../../../data/hoan-kiem/scenarios/sang-cao-diem.json' with { type: 'json' };
+import toiJson from '../../../../data/hoan-kiem/scenarios/toi-cuoi-tuan.json' with { type: 'json' };
+import truaJson from '../../../../data/hoan-kiem/scenarios/trua.json' with { type: 'json' };
+import { GATES, parseScenario } from '../demand/scenario.ts';
+import { makeGridNetwork } from '../testing/grid-network.ts';
+import { conservation, findOverlaps, laneConsistency } from './invariants.ts';
+import { LIGHT_RED } from './params.ts';
+import { createSim, type Sim } from './sim.ts';
+
+const grid = makeGridNetwork({ cols: 4, rows: 4, blockM: 120, lanes: 2, speedKmh: 40, signals: true });
+const gridScenario = parseScenario({
+  id: 'luoi-deu', name: 'Lưới đều', description: 'Mọi cặp cửa 600 xe/giờ', source: 'giả định cho test',
+  mix: { motorbike: 0.75, car: 0.22, bus: 0.03 },
+  od: GATES.flatMap((from) => GATES.filter((to) => to !== from).map((to) => ({ from, to, vehPerHour: 600 }))),
+  closedStreets: [], warmStartVehicles: 150,
+});
+const hk = loadNetwork(networkJson as unknown);
+
+/** Chạy n bước, kiểm bất biến mỗi `every` bước và kiểm không xe nào qua nút khi đèn đỏ ở mọi bước. */
+function runChecked(sim: Sim, n: number, every: number): void {
+  const s = sim.state.store;
+  const edgeBefore = new Map<number, number>();
+  for (let k = 0; k < n; k++) {
+    edgeBefore.clear();
+    for (let i = 0; i < s.cap; i++) if (s.alive[i]) edgeBefore.set(s.id[i]!, s.edge[i]!);
+    sim.step();
+    for (let i = 0; i < s.cap; i++) {
+      if (!s.alive[i]) continue;
+      const old = edgeBefore.get(s.id[i]!);
+      if (old === undefined || old === s.edge[i]) continue;
+      const mv = sim.demand.routes.list[s.route[i]!]!.moves[s.step[i]! - 1]!;
+      expect(sim.signals.moveState[mv], `xe ${s.id[i]} qua nút khi đèn đỏ ở bước ${k + 1}`).not.toBe(LIGHT_RED);
+    }
+    if ((k + 1) % every === 0) {
+      expect(conservation(sim.state).ok).toBe(true);
+      expect(findOverlaps(sim.state)).toEqual([]);
+      expect(laneConsistency(sim.net, sim.state, sim.demand.routes)).toEqual([]);
+    }
+  }
+}
+
+describe('createSim trên lưới tổng hợp', () => {
+  it('3.600 bước: bất biến giữ suốt, không vượt đỏ, xe đến được đích', () => {
+    const sim = createSim({ network: grid, scenario: gridScenario, seed: 2026 });
+    runChecked(sim, 3600, 50);
+    const c = sim.counters();
+    expect(c.timeS).toBe(1800);
+    expect(c.arrived).toBeGreaterThan(2000);
+    expect(c.avgTripS).toBeGreaterThan(30);
+  });
+
+  it('hash cố định sau 3.600 bước cùng seed (golden), khác seed thì khác', () => {
+    const run = (seed: number): string => {
+      const sim = createSim({ network: grid, scenario: gridScenario, seed });
+      sim.step(3600);
+      return sim.hash();
+    };
+    const a = run(2026);
+    expect(run(2026)).toBe(a);
+    expect(run(2027)).not.toBe(a);
+    expect(a).toMatchSnapshot();
+  });
+
+  it('đèn Webster tính từ OD: chu kỳ trong [30, 120] s, mọi chuyển động ở nút có đèn đều có nhóm pha', () => {
+    const sim = createSim({ network: grid, scenario: gridScenario, seed: 1 });
+    expect(sim.signals.controllers).toHaveLength(16);
+    for (const t of sim.signals.timings) {
+      expect(t.cycleS).toBeGreaterThanOrEqual(30);
+      expect(t.cycleS).toBeLessThanOrEqual(120);
+    }
+    expect(Array.from(sim.signals.moveCtrl).every((c) => c >= 0)).toBe(true);
+  });
+
+  it('step từ chối số bước không hợp lệ', () => {
+    const sim = createSim({ network: grid, scenario: gridScenario, seed: 1 });
+    expect(() => sim.step(0)).toThrow('Số bước phải nguyên ≥ 1');
+  });
+});
+
+describe('createSim trên mạng Hồ Gươm, 3 kịch bản', () => {
+  const files: Array<[string, unknown]> = [['sang-cao-diem', sangJson], ['trua', truaJson], ['toi-cuoi-tuan', toiJson]];
+
+  it.each(files)('%s: 3.600 bước giữ bất biến; chạy lại cùng seed ra cùng hash', (_name, json) => {
+    const scenario = parseScenario(json);
+    const a = createSim({ network: hk, scenario, seed: 42 });
+    runChecked(a, 3600, 100);
+    expect(a.counters().arrived).toBeGreaterThan(1000);
+    const b = createSim({ network: hk, scenario, seed: 42 });
+    b.step(3600);
+    expect(b.hash()).toBe(a.hash());
+    expect(a.hash()).toMatchSnapshot();
+  });
+
+  it('khởi động nóng đặt đúng số xe của kịch bản; tắt thì mạng rỗng', () => {
+    const scenario = parseScenario(sangJson);
+    expect(createSim({ network: hk, scenario, seed: 1 }).counters().active).toBe(scenario.warmStartVehicles);
+    expect(createSim({ network: hk, scenario, seed: 1, warmStart: false }).counters().active).toBe(0);
+  });
+});
