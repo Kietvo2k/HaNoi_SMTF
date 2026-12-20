@@ -1,0 +1,86 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const ORIGIN = 'http://127.0.0.1:4173';
+
+function watch(page: Page): { errors: string[]; requests: string[] } {
+  const errors: string[] = [];
+  const requests: string[] = [];
+  page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('request', (req) => requests.push(req.url()));
+  return { errors, requests };
+}
+
+const num = async (page: Page, testId: string): Promise<number> => Number(await page.getByTestId(testId).getAttribute('data-value'));
+
+test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, cứu thương, bước dt', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/');
+  await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+  await page.getByTestId('sim-scenario').selectOption('sang-cao-diem');
+  await page.getByTestId('sim-seed').fill('7');
+  await page.getByTestId('sim-load').click();
+  await page.getByTestId('signal-mode-max-pressure').click();
+  await page.getByTestId('sim-speed-10').click();
+  await page.getByTestId('sim-play').click();
+  await expect.poll(() => num(page, 'stat-sim-time'), { timeout: 20_000 }).toBeGreaterThanOrEqual(35);
+  await page.getByTestId('sim-play').click();
+
+  // Tab MFD: đồ thị trực tiếp, chấm hiện tại, k_c, viền vùng, biểu tượng cửa ngõ
+  await page.getByTestId('tab-mfd').click();
+  await expect(page.getByTestId('panel-mfd')).toBeVisible();
+  await expect(page.getByTestId('mfd-chart')).toBeVisible();
+  await expect(page.getByTestId('mfd-current')).toBeVisible();
+  expect(Number(await page.getByTestId('mfd-current').getAttribute('data-k'))).toBeGreaterThanOrEqual(0);
+  await expect(page.getByTestId('mfd-kc')).toHaveAttribute('data-value', '40');
+  await expect(page.getByTestId('gating-layer')).toBeVisible();
+  await expect(page.getByTestId('gating-region')).toBeVisible();
+  expect(await page.locator('.gating-badge').count()).toBe(3);
+
+  // Tab Vì sao: quyết định đèn max-pressure có lý do bằng số
+  await page.getByTestId('tab-explain').click();
+  await expect(page.getByTestId('panel-explain')).toBeVisible();
+  const decisions = page.getByTestId('explain-item');
+  await expect(decisions.first()).toBeVisible({ timeout: 10_000 });
+  const codes = await decisions.evaluateAll((els) => els.map((e) => e.getAttribute('data-code') ?? ''));
+  expect(codes.some((c) => c.startsWith('maxpressure.'))).toBe(true);
+  await expect(page.getByTestId('panel-explain')).toContainText('chọn pha');
+
+  // Tab Vi phạm: chỉ bản ghi có loại hợp lệ, biển giả dạng GIẢ-*
+  await page.getByRole('tab', { name: /Vi phạm/ }).click();
+  await expect(page.getByTestId('panel-violations')).toBeVisible();
+  await expect(page.getByTestId('panel-violations')).toContainText('biển giả');
+
+  // Nút bước: đang tạm dừng thì step đúng 0,5 s
+  const tBefore = await num(page, 'stat-sim-time');
+  await page.getByTestId('sim-step').click();
+  await expect.poll(() => num(page, 'stat-sim-time')).toBe(tBefore + 0.5);
+
+  // Gọi cứu thương: hiện dự kiến có/không ưu tiên; chạy tiếp tới khi tới nơi
+  await page.getByTestId('emergency-call').click();
+  await expect(page.getByTestId('emergency-latest')).toBeVisible({ timeout: 10_000 });
+  expect(Number(await page.getByTestId('emergency-normal-est').getAttribute('data-value'))).toBeGreaterThan(0);
+  await expect(page.getByTestId('emergency-arrival')).toBeVisible();
+  await page.getByTestId('sim-play').click();
+  await expect.poll(async () => page.getByTestId('emergency-arrival').getAttribute('data-value'), { timeout: 30_000 })
+    .not.toBe('');
+  await page.getByTestId('sim-play').click();
+  expect(Number(await page.getByTestId('emergency-arrival').getAttribute('data-value'))).toBeGreaterThan(0);
+
+  if (process.env.M5_SCREENSHOT) {
+    await page.getByTestId('tab-mfd').click();
+    await page.screenshot({ path: '../../docs/screens/m5-mfd.png' });
+    await page.getByTestId('tab-explain').click();
+    await page.screenshot({ path: '../../docs/screens/m5-vi-sao.png' });
+    await page.getByRole('tab', { name: /Vi phạm/ }).click();
+    await page.screenshot({ path: '../../docs/screens/m5-vi-pham.png' });
+    await page.getByTestId('tab-mfd').click();
+    await page.screenshot({ path: '../../docs/screens/m5-cuu-thuong.png' });
+  }
+
+  for (const url of w.requests) {
+    expect(url.startsWith(ORIGIN) || url.startsWith('data:') || url.startsWith('blob:'), `request ra ngoài origin: ${url}`).toBe(true);
+  }
+  expect(w.errors).toEqual([]);
+});
