@@ -36,7 +36,11 @@ test('So sánh: chia đôi bản đồ, hai Worker cùng seed, KPI cạnh nhau k
     await expect.poll(async () => await page.getByTestId(`compare-kpi-${key}-left`).getAttribute('data-value'), { timeout: 10_000 }).not.toBe('');
     await expect.poll(async () => await page.getByTestId(`compare-kpi-${key}-right`).getAttribute('data-value'), { timeout: 10_000 }).not.toBe('');
   }
-  const diff = await page.getByTestId('compare-kpi-wait-diff').innerText();
+  // Hai bên chạy nhịp riêng và thống kê gửi mỗi 1 s thực (10 s mô phỏng ở 10×), nên chờ tới khi hai bên
+  // cùng thời điểm (|Δt| ≤ 2 s) thì mới có chênh lệch % — cùng ngữ nghĩa "đang đồng bộ…" của M4.
+  await expect.poll(async () => (await page.getByTestId('compare-kpi-wait-diff').innerText()).trim(), { timeout: 10_000 })
+    .toMatch(/^[+-]?[\d.,]+%$/);
+  const diff = (await page.getByTestId('compare-kpi-wait-diff').innerText()).trim();
   expect(diff).toMatch(/^[+-]?[\d.,]+%$/);
 
   const layers = page.locator('.vehicle-layer');
