@@ -91,15 +91,20 @@ describe('ảnh chụp', () => {
     const buf = writeSnapshot(sim.net, sim.state);
     expect(buf.length).toBe(sim.state.store.count * SNAPSHOT_STRIDE);
     const s = sim.state.store;
+    let matched = 0;
     for (let k = 0, i = 0; i < s.cap; i++) {
       if (!s.alive[i]) continue;
       expect(buf[k]).toBe(s.id[i]);
       expect(buf[k + 4]).toBe(s.cls[i]);
       const g = sim.net.geom[s.edge[i]!]!;
       const heading = buf[k + 3]!;
-      if (Math.abs(heading) < 0.01) expect(buf[k + 2]!).toBeLessThan(g.ys[0]!); // hướng Đông
+      if (Math.abs(heading) < 0.01) {
+        matched++;
+        expect(buf[k + 2]!).toBeLessThan(g.ys[0]!); // hướng Đông
+      }
       k += SNAPSHOT_STRIDE;
     }
+    expect(matched).toBeGreaterThan(0);
   });
 });
 

@@ -45,7 +45,7 @@ function runChecked(sim: Sim, n: number, every: number): void {
 describe('createSim trên lưới tổng hợp', () => {
   it('3.600 bước: bất biến giữ suốt, không vượt đỏ, xe đến được đích', () => {
     const sim = createSim({ network: grid, scenario: gridScenario, seed: 2026 });
-    runChecked(sim, 3600, 50);
+    runChecked(sim, 3600, 1);
     const c = sim.counters();
     expect(c.timeS).toBe(1800);
     expect(c.arrived).toBeGreaterThan(2000);
@@ -61,7 +61,8 @@ describe('createSim trên lưới tổng hợp', () => {
     const a = run(2026);
     expect(run(2026)).toBe(a);
     expect(run(2027)).not.toBe(a);
-    expect(a).toMatchSnapshot();
+    // Hash golden ghim cứng: lệch phải là thay đổi hành vi có chủ ý, kèm lý do trong báo cáo.
+    expect(a).toBe('ac129bfc');
   });
 
   it('đèn Webster tính từ OD: chu kỳ trong [30, 120] s, mọi chuyển động ở nút có đèn đều có nhóm pha', () => {
@@ -82,16 +83,33 @@ describe('createSim trên lưới tổng hợp', () => {
 
 describe('createSim trên mạng Hồ Gươm, 3 kịch bản', () => {
   const files: Array<[string, unknown]> = [['sang-cao-diem', sangJson], ['trua', truaJson], ['toi-cuoi-tuan', toiJson]];
+  // Hash golden Hồ Gươm phụ thuộc data/hoan-kiem/network.json (git blob bb1bbc8715827ebad89cab4031be0c77a70a3291).
+  // Dựng lại mạng thì phải cập nhật hash kèm lý do.
+  const HK_HASH: Record<string, string> = { 'sang-cao-diem': '4f848f94', trua: 'e4c98b2d', 'toi-cuoi-tuan': '43a4b90e' };
 
   it.each(files)('%s: 3.600 bước giữ bất biến; chạy lại cùng seed ra cùng hash', (_name, json) => {
     const scenario = parseScenario(json);
     const a = createSim({ network: hk, scenario, seed: 42 });
-    runChecked(a, 3600, 100);
-    expect(a.counters().arrived).toBeGreaterThan(1000);
+    runChecked(a, 3600, 1);
+    const c = a.counters();
+    expect(c.arrived).toBeGreaterThan(1000);
+    expect(c.arrived).toBeGreaterThanOrEqual(0.6 * c.spawned);
+    expect(c.pending).toBeLessThan(100);
     const b = createSim({ network: hk, scenario, seed: 42 });
     b.step(3600);
     expect(b.hash()).toBe(a.hash());
-    expect(a.hash()).toMatchSnapshot();
+    expect(a.hash()).toBe(HK_HASH[_name]!);
+  });
+
+  it('mọi chuyển động ở nút có đèn trên Hồ Gươm đều có nhóm pha', () => {
+    const sim = createSim({ network: hk, scenario: parseScenario(sangJson), seed: 1 });
+    const signalNodes = new Set(hk.nodes.filter((n) => n.signal).map((n) => n.id));
+    const atSignal = hk.movements.filter((m) => signalNodes.has(m.node));
+    expect(atSignal).toHaveLength(173);
+    for (const m of atSignal) {
+      const idx = sim.net.movementIndex.get(m.id)!;
+      expect(sim.signals.moveGroup[idx], `chuyển động ${m.id} ở nút có đèn chưa có nhóm pha`).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it('khởi động nóng đặt đúng số xe của kịch bản; tắt thì mạng rỗng', () => {

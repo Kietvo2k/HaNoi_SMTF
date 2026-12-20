@@ -1,9 +1,0 @@
-// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
-
-exports[`createSim trên lưới tổng hợp > hash cố định sau 3.600 bước cùng seed (golden), khác seed thì khác 1`] = `"ac129bfc"`;
-
-exports[`createSim trên mạng Hồ Gươm, 3 kịch bản > sang-cao-diem: 3.600 bước giữ bất biến; chạy lại cùng seed ra cùng hash 1`] = `"4f848f94"`;
-
-exports[`createSim trên mạng Hồ Gươm, 3 kịch bản > toi-cuoi-tuan: 3.600 bước giữ bất biến; chạy lại cùng seed ra cùng hash 1`] = `"43a4b90e"`;
-
-exports[`createSim trên mạng Hồ Gươm, 3 kịch bản > trua: 3.600 bước giữ bất biến; chạy lại cùng seed ra cùng hash 1`] = `"e4c98b2d"`;
