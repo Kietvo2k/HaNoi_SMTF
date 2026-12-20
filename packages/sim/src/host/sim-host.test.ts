@@ -70,7 +70,7 @@ const SAMPLE: Record<SimCommandType, SimCommand> = {
   step: { type: 'step', count: 2 },
   setSpeed: { type: 'setSpeed', speed: 5 },
 };
-const IMPLEMENTED: SimCommandType[] = ['setScenario', 'play', 'pause', 'step', 'setSpeed'];
+const IMPLEMENTED: SimCommandType[] = ['setScenario', 'setSignalMode', 'setPhase', 'play', 'pause', 'step', 'setSpeed'];
 
 describe('ảnh chụp', () => {
   it('pointAlong nội suy trên đường gấp khúc và cho hướng', () => {
@@ -246,5 +246,42 @@ describe('sim host', () => {
     const direct = createSim({ network, scenario, seed: 3 });
     direct.step(40);
     expect(of('stats').at(-1)!.stats.hash).toBe(direct.hash());
+  });
+
+  it('stats có kpi; mỗi lần gửi stats kèm sự kiện signals', () => {
+    const { send, of } = setup();
+    send(SAMPLE.setScenario);
+    send({ type: 'step', count: 4 });
+    const st = of('stats').at(-1)!.stats;
+    expect(st.kpi).toMatchObject({ maxQueue: expect.any(Number), avoidedJams: 0 });
+    const view = of('signals').at(-1)!.view;
+    expect(view.mode).toBe('fixed');
+    expect(view.controllers).toHaveLength(9);
+    expect(view.wave.controllers).toEqual([]);
+  });
+
+  it('setSignalMode đổi chế độ và gửi signals mới; chưa nạp kịch bản thì NO_SCENARIO', () => {
+    const { send, of } = setup();
+    expect(send({ type: 'setSignalMode', mode: 'actuated' })).toMatchObject({ code: 'NO_SCENARIO' });
+    send(SAMPLE.setScenario);
+    expect(send({ type: 'setSignalMode', mode: 'max-pressure' })).toMatchObject({ type: 'ack', cmd: 'setSignalMode' });
+    expect(of('signals').at(-1)!.view.mode).toBe('max-pressure');
+    send({ type: 'setSignalMode', mode: 'actuated' });
+    expect(of('signals').at(-1)!.view.mode).toBe('actuated');
+  });
+
+  it('setPhase ghi đè pha có thời hạn; pha/nút sai trả BAD_ARGUMENT', () => {
+    const { send, of } = setup();
+    expect(send({ type: 'setPhase', node: 'g1_1', phaseId: 'g1_1:A', durationS: 10 })).toMatchObject({ code: 'NO_SCENARIO' });
+    send(SAMPLE.setScenario);
+    expect(send({ type: 'setPhase', node: 'g1_1', phaseId: 'g1_1:A', durationS: 12 })).toMatchObject({ type: 'ack', cmd: 'setPhase' });
+    const c = of('signals').at(-1)!.view.controllers.find((x) => x.id === 'c:g1_1')!;
+    expect(c.manualRemainingS).toBe(12);
+    expect(c.groups[0]!.phaseIds).toContain('g1_1:A');
+    expect(c.groups[0]!.state).toBe(2);
+    const badPhase = send({ type: 'setPhase', node: 'g1_1', phaseId: 'g1_1:Z', durationS: 12 });
+    expect(badPhase).toMatchObject({ type: 'error', cmd: 'setPhase', code: 'BAD_ARGUMENT' });
+    if (badPhase.type === 'error') expect(badPhase.message).toContain('Không có pha');
+    expect(send({ type: 'setPhase', node: 'g0_0', phaseId: 'g1_1:A', durationS: 12 })).toMatchObject({ code: 'BAD_ARGUMENT' });
   });
 });
