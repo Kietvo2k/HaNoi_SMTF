@@ -6,7 +6,8 @@
   "exports": { ".": "./src/index.ts" },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "bench": "node scripts/bench-perf.ts"
+    "bench": "node scripts/bench-perf.ts",
+    "bench:routing": "node scripts/bench-routing.ts"
   },
   "dependencies": {
     "@smtf/network": "workspace:*",

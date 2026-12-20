@@ -2,6 +2,7 @@ import type { NetworkData, RoutingReport } from '@smtf/shared';
 import { compileDemand, type Demand } from '../demand/demand.ts';
 import type { Scenario } from '../demand/scenario.ts';
 import { buildRoutingGraph } from '../routing/graph.ts';
+import type { AntiHerding } from '../routing/reroute.ts';
 import { RoutingEngine } from '../routing/routing-engine.ts';
 import { buildSignalSystem, updateMoveState, type SignalSystem } from '../signals/system.ts';
 import { compileNetwork, type SimNetwork } from './network.ts';
@@ -19,6 +20,7 @@ export interface SimOptions {
   warmStart?: boolean;
   guidanceShare?: number;
   antiHerding?: boolean;
+  antiHerdingFlags?: AntiHerding;
   onRoutingReport?: (report: RoutingReport) => void;
 }
 
@@ -48,6 +50,7 @@ export function createSim(o: SimOptions): Sim {
   const routing = new RoutingEngine(buildRoutingGraph(net.source), demand.routes, demand.closed, o.seed, {
     ...(o.guidanceShare !== undefined ? { guidanceShare: o.guidanceShare } : {}),
     ...(o.antiHerding !== undefined ? { antiHerding: o.antiHerding } : {}),
+    ...(o.antiHerdingFlags !== undefined ? { antiHerdingFlags: o.antiHerdingFlags } : {}),
     ...(o.onRoutingReport ? { onReport: o.onRoutingReport } : {}),
   });
   const onPlace = (slot: number): void => routing.onPlace(state, slot);

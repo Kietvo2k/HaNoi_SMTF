@@ -9,7 +9,9 @@ import { fillEdgeCosts } from './bpr.ts';
 import { DEFAULT_TURN_PENALTIES, type RoutingGraph } from './graph.ts';
 import { createHolt, DEFAULT_HOLT_PARAMS, holtForecast, holtUpdate, resetHoltEdge, type HoltState } from './holt.ts';
 import { logitPick, logitProbabilities } from './logit.ts';
-import { DEFAULT_REROUTE_CONFIG, planReroutes, type GuidedVehicle, type RerouteConfig, type RerouteDecision } from './reroute.ts';
+import {
+  DEFAULT_REROUTE_CONFIG, planReroutes, type AntiHerding, type GuidedVehicle, type RerouteConfig, type RerouteDecision,
+} from './reroute.ts';
 import { patchRoute } from './route-ops.ts';
 import { addRoute, type RouteTable } from './static-route.ts';
 import { yenKShortest, type KPath } from './yen.ts';
@@ -22,8 +24,14 @@ const PCU_BY_CLS: readonly number[] = VEHICLE_CLASSES.map((c) => PCU[c]);
 export interface RoutingOptions {
   guidanceShare?: number;
   antiHerding?: boolean;
+  antiHerdingFlags?: AntiHerding;
   onReport?: (report: RoutingReport) => void;
 }
+
+// Spec 5.1: logit và trần 10% là luật của chu kỳ đổi đường; công tắc chống bầy đàn bật/tắt tải ảo.
+// (Ref 7.5 để ngỏ việc OFF có bỏ cả trần hay không; ở đây giữ logit + trần, chỉ tắt cơ chế tải ảo.)
+const ENGINE_ON: AntiHerding = Object.freeze({ logit: true, shuffle: false, cap: true, virtualLoad: true });
+const ENGINE_OFF: AntiHerding = Object.freeze({ logit: true, shuffle: false, cap: true, virtualLoad: false });
 
 function mix32(a: number, b: number, c: number): number {
   let h = ((a >>> 0) ^ Math.imul(b | 0, 0x9e3779b1) ^ Math.imul(c | 0, 0x85ebca6b)) >>> 0;
@@ -59,6 +67,7 @@ export class RoutingEngine {
   private readonly initCache = new Map<number, KPath[]>();
   private guidanceShare: number;
   private antiHerding: boolean;
+  private flags: AntiHerding;
   private cycleSteps = 0;
   private cycle = 1;
   private avoided = 0;
@@ -79,6 +88,7 @@ export class RoutingEngine {
     if (!(share >= 0 && share <= 1)) throw new Error(`Tỷ lệ xe có app phải trong 0..1, nhận ${share}`);
     this.guidanceShare = share;
     this.antiHerding = opts.antiHerding ?? true;
+    this.flags = opts.antiHerdingFlags ?? (this.antiHerding ? ENGINE_ON : ENGINE_OFF);
     this.onReport = opts.onReport ?? null;
   }
 
@@ -130,6 +140,7 @@ export class RoutingEngine {
 
   setAntiHerding(enabled: boolean): void {
     this.antiHerding = enabled;
+    this.flags = enabled ? ENGINE_ON : ENGINE_OFF;
   }
 
   setEdgeClosed(edge: number, closed: boolean): void {
@@ -190,10 +201,9 @@ export class RoutingEngine {
     }
     nonGuidedForced.sort((a, b) => a.entry.d.vehicleId - b.entry.d.vehicleId);
 
-    const flags = this.antiHerding;
     const cfg: RerouteConfig = {
       ...DEFAULT_REROUTE_CONFIG,
-      antiHerding: { logit: flags, shuffle: flags, cap: flags, virtualLoad: flags },
+      antiHerding: { ...this.flags },
       closedEdges: this.closed,
     };
     const res = planReroutes(g, this.edgeCost, this.edgeLoad, guided, st.time, this.cycle, this.seed, cfg, DEFAULT_TURN_PENALTIES);
@@ -229,18 +239,19 @@ export class RoutingEngine {
     if (!forced) return null;
     const oldTail = route.edges.slice(step);
     const edge = s.edge[slot]!;
-    const res = astar(this.graph, { kind: 'edge', edge }, dest, {
+    const paths = yenKShortest(this.graph, { kind: 'edge', edge }, dest, DEFAULT_REROUTE_CONFIG.k, {
       edgeCost: this.edgeCost, turnPenalty: DEFAULT_TURN_PENALTIES, closedEdges: this.closed,
-      heuristic: makeGeoHeuristic(this.graph, dest),
     });
-    if (!res.found || sameRoute(res.path, oldTail)) return null;
+    if (paths.length === 0 || sameRoute(paths[0]!.path, oldTail)) return null;
     const o = { edgeCost: this.edgeCost, turnPenalty: DEFAULT_TURN_PENALTIES };
     const costOld = pathCost(this.graph, oldTail, o, false);
-    const costNew = pathCost(this.graph, res.path, o, false);
+    const costNew = paths[0]!.cost;
     const gain = costOld > 0 ? (costOld - costNew) / costOld : 0;
+    const candidateRoutes = paths.map((p) => Int32Array.from(p.path));
+    const candidateCosts = paths.map((p) => p.cost);
     return {
-      vehicleId: s.id[slot]!, newRoute: Int32Array.from(res.path), oldRoute: oldTail, costOld, costNew, gain,
-      candidateRoutes: [Int32Array.from(res.path)], candidateCosts: [costNew], probabilities: [1], picked: 0,
+      vehicleId: s.id[slot]!, newRoute: Int32Array.from(paths[0]!.path), oldRoute: oldTail, costOld, costNew, gain,
+      candidateRoutes, candidateCosts, probabilities: logitProbabilities(candidateCosts, DEFAULT_REROUTE_CONFIG.theta), picked: 0,
       reason: `Xe ${s.id[slot]} buộc đổi đường (cạnh phía trước bị đóng): ${costOld.toFixed(1)} s → ${costNew.toFixed(1)} s`,
     };
   }
