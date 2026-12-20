@@ -7,7 +7,7 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | M0 Nền | Xong (db8ed7b) | `pnpm check` xanh |
 | M1 Mạng đường | Xong (4bf5c51): task 1–8 + 6b; ảnh docs/screens/m1-mang-duong.png | `docs/superpowers/plans/2026-12-20-m1-mang-duong.md` |
 | M2 Lõi mô phỏng | Xong (831866a): 12 task + 9b; Worker 3.315 xe, 207× khả năng, 10× thực chạy; ảnh docs/screens/m2-*.png | `docs/superpowers/plans/2026-12-21-m2-loi-mo-phong.md` |
-| M3 Dò đường | Đang soạn kế hoạch | |
+| M3 Dò đường | Xong nguyên mẫu (b08200b): 10 task; `pnpm check` xanh; benchmark thử tải 10 seed ON−OFF = −5,81 s KTC95 [−9,62; −2,00], thắng 8/10 seed; ảnh `docs/screens/m3-do-duong.png` | Kế hoạch: `D:/FilelaptrinhD/SMTF_REFACTOR-wt/_dieuphoi/2026-12-21-m3-do-duong.md` |
 | M4 Đèn thông minh | Đang soạn kế hoạch | |
 
 ## Giới hạn đã biết (để M2 quyết định)
