@@ -19,8 +19,7 @@ export const STATS_EVERY_TICKS = 10;   // thống kê mỗi giây
 const MAX_CATCH_UP = 3;                // bù tối đa 3 lần số bước danh định mỗi nhịp
 
 const LATER: Partial<Record<SimCommandType, string>> = {
-  closeEdge: 'M3', openEdge: 'M3', setGuidanceShare: 'M3',
-  setAntiHerding: 'M3', spawnEmergency: 'M5', setGating: 'M5',
+  spawnEmergency: 'M5', setGating: 'M5',
 };
 
 class HostError extends Error {
@@ -35,6 +34,8 @@ export function createSimHost(deps: HostDeps): SimHost {
   let sim: Sim | null = null;
   let seed = 0;
   let speed: SimSpeed = 1;
+  let guidanceShare = 0.3;
+  let antiHerding = true;
   let stopTimer: (() => void) | null = null;
   let debt = 0;
   let lastTick = 0;
@@ -103,7 +104,11 @@ export function createSimHost(deps: HostDeps): SimHost {
         const found = deps.scenarios.find((e) => e.id === cmd.scenarioId);
         if (!found) throw new HostError('UNKNOWN_SCENARIO', `Không có kịch bản "${cmd.scenarioId}"`);
         pause();
-        sim = createSim({ network: found.network, scenario: found.scenario, seed: cmd.seed });
+        sim = createSim({
+          network: found.network, scenario: found.scenario, seed: cmd.seed,
+          guidanceShare, antiHerding,
+          onRoutingReport: (report) => deps.post({ type: 'routing', report }, []),
+        });
         seed = cmd.seed;
         last = { capacityX: null, achievedX: null };
         deps.post({ type: 'scenarioLoaded', info: {
@@ -140,6 +145,21 @@ export function createSimHost(deps: HostDeps): SimHost {
       case 'setSpeed':
         speed = cmd.speed;
         if (sim) postStats(sim);
+        return;
+      case 'closeEdge':
+      case 'openEdge': {
+        const s = need();
+        if (!s.net.edgeIndex.has(cmd.edgeId)) throw new HostError('BAD_ARGUMENT', `Không có cạnh "${cmd.edgeId}"`);
+        s.setEdgeClosed(cmd.edgeId, cmd.type === 'closeEdge');
+        return;
+      }
+      case 'setGuidanceShare':
+        guidanceShare = cmd.share;
+        if (sim) sim.setGuidanceShare(cmd.share);
+        return;
+      case 'setAntiHerding':
+        antiHerding = cmd.enabled;
+        if (sim) sim.setAntiHerding(cmd.enabled);
         return;
       case 'setSignalMode': {
         const s = need();

@@ -111,6 +111,40 @@ export interface SignalView {
   wave: SignalWaveView;
 }
 
+/** Một đường ứng viên trong lớp hiển thị M3 (spec 5.1): chi phí dự báo và xác suất logit. */
+export interface RouteCandidateView {
+  edgeIds: string[];
+  costS: number;
+  probability: number;
+  picked: boolean;
+}
+
+/** Quyết định đổi đường đại diện để vẽ "A* đã duyệt", 3 đường ứng viên, đường cũ/mới. */
+export interface RoutingDecisionView {
+  vehicleId: number;
+  oldEdgeIds: string[];
+  newEdgeIds: string[];
+  candidates: RouteCandidateView[];
+  expandedEdgeIds: string[]; // các cạnh A* đã đóng, theo thứ tự duyệt
+  costOldS: number;
+  costNewS: number;
+  gain: number;
+  reason: string;            // nhật ký "vì sao" bằng số (spec 5.6)
+}
+
+/** Báo cáo định tuyến gửi web mỗi chu kỳ 30 s mô phỏng (M3). */
+export interface RoutingReport {
+  simTimeS: number;
+  avoided: number;           // bộ đếm "xe đã né kẹt" (cộng dồn)
+  noRoute: number;           // số lượt xe không tìm được đường tới đích (cộng dồn; xe dừng trước cạnh đóng)
+  guidedActive: number;      // số xe có app đang chạy
+  guidanceShare: number;
+  antiHerding: boolean;
+  cycle: number;
+  decisionsThisCycle: number;
+  decision: RoutingDecisionView | null;
+}
+
 export type SimEvent =
   | { type: 'ack'; reqId: number; cmd: SimCommandType }
   | { type: 'error'; reqId: number | null; cmd: SimCommandType | null; code: SimErrorCode; message: string }
@@ -118,4 +152,5 @@ export type SimEvent =
   | { type: 'scenarioLoaded'; info: ScenarioInfo }
   | { type: 'snapshot'; simTimeS: number; count: number; buf: Float32Array }
   | { type: 'stats'; stats: SimStats }
+  | { type: 'routing'; report: RoutingReport }
   | { type: 'signals'; view: SignalView }; // M4: trạng thái đèn, gửi kèm mỗi lần gửi stats

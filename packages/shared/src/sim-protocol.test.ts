@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { localToLonLat, lonLatToLocal } from './local-frame.ts';
-import { SIM_COMMAND_TYPES, VEHICLE_CLASSES, type SimCommand, type SimCommandType } from './sim-protocol.ts';
+import { SIM_COMMAND_TYPES, VEHICLE_CLASSES, type RoutingReport, type SimCommand, type SimCommandType, type SimEvent } from './sim-protocol.ts';
 import { parseEnvelope } from './sim-protocol-parse.ts';
 
 // Record theo SimCommandType: thiếu lệnh nào thì typecheck hỏng.
@@ -71,6 +71,29 @@ describe('hợp đồng lệnh', () => {
     expect(parseEnvelope({ reqId: 9, cmd: { type: 'fly' } })).toMatchObject({
       ok: false, reqId: 9, cmd: null, code: 'BAD_MESSAGE', message: 'Lệnh không có trong hợp đồng: fly',
     });
+  });
+});
+
+describe('sự kiện định tuyến M3', () => {
+  it('có đủ trường hiển thị: đếm né kẹt, tỉ lệ app, công tắc, ứng viên, A* đã duyệt, đường cũ/mới', () => {
+    const report: RoutingReport = {
+      simTimeS: 30, avoided: 4, noRoute: 0, guidedActive: 120, guidanceShare: 0.3, antiHerding: true, cycle: 1,
+      decisionsThisCycle: 4,
+      decision: {
+        vehicleId: 17,
+        oldEdgeIds: ['a', 'b'], newEdgeIds: ['a', 'c'],
+        candidates: [
+          { edgeIds: ['a', 'c'], costS: 331, probability: 0.42, picked: true },
+          { edgeIds: ['a', 'b'], costS: 412, probability: 0.58, picked: false },
+        ],
+        expandedEdgeIds: ['a', 'd', 'c'],
+        costOldS: 412, costNewS: 331, gain: 0.197, reason: 'Xe 17 đổi đường: 412,0 s → 331,0 s (−19,7%), P = 0,420',
+      },
+    };
+    const ev: SimEvent = { type: 'routing', report };
+    expect(ev.type).toBe('routing');
+    expect(ev.report.decision?.candidates).toHaveLength(2);
+    expect(ev.report.decision?.newEdgeIds).toEqual(['a', 'c']);
   });
 });
 

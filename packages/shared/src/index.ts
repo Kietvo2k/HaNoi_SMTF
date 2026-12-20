@@ -6,8 +6,9 @@ export type {
 export { M_PER_DEG_LAT, localToLonLat, lonLatToLocal, type Origin } from './local-frame.ts';
 export {
   SIM_COMMAND_TYPES, SNAPSHOT_HZ, SNAPSHOT_STRIDE, VEHICLE_CLASSES,
-  type CommandEnvelope, type ScenarioInfo, type ScenarioSummary, type SignalMode, type SimCommand,
-  type SignalControllerView, type SignalGroupView, type SignalView, type SignalWaveView,
+  type CommandEnvelope, type RouteCandidateView, type RoutingDecisionView, type RoutingReport,
+  type ScenarioInfo, type ScenarioSummary, type SignalControllerView, type SignalGroupView,
+  type SignalMode, type SignalView, type SignalWaveView, type SimCommand,
   type SimCommandType, type SimErrorCode, type SimEvent, type SimKpi, type SimSpeed, type SimStats,
 } from './sim-protocol.ts';
 export { parseEnvelope, type ParseResult } from './sim-protocol-parse.ts';

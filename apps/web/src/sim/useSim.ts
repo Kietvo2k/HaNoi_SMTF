@@ -1,6 +1,7 @@
 import type { SimCommand } from '@smtf/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearFrames, makeFrame, pushFrame, type FramePair } from './frames.ts';
+import { routingStore } from './routing-store.ts';
 import { createSimClient, workerPort, type SimClient } from './sim-client.ts';
 import { simStore } from './store.ts';
 
@@ -29,7 +30,14 @@ export function useSim(): SimHandle {
           pushFrame(frames.current, makeFrame(ev.simTimeS, ev.count, ev.buf, performance.now()));
           return;
         }
-        if (ev.type === 'scenarioLoaded') clearFrames(frames.current);
+        if (ev.type === 'routing') {
+          routingStore.getState().apply(ev.report);
+          return;
+        }
+        if (ev.type === 'scenarioLoaded') {
+          clearFrames(frames.current);
+          routingStore.getState().reset();
+        }
         simStore.getState().apply(ev);
       },
       onCrash: (message) => simStore.getState().crash(message),
@@ -61,6 +69,7 @@ export function useSim(): SimHandle {
   // "Chạy lại từ seed" (spec mục 11): tạo Worker mới và nạp lại đúng kịch bản, seed cuối cùng.
   const restart = useCallback(() => {
     simStore.getState().reset();
+    routingStore.getState().reset();
     clearFrames(frames.current);
     setGeneration((g) => g + 1);
   }, []);

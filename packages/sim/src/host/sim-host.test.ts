@@ -1,76 +1,9 @@
-import { SIM_COMMAND_TYPES, SNAPSHOT_STRIDE, type SimCommand, type SimCommandType, type SimEvent } from '@smtf/shared';
+import { SIM_COMMAND_TYPES, SNAPSHOT_STRIDE, type SimEvent } from '@smtf/shared';
 import { describe, expect, it } from 'vitest';
-import { GATES, parseScenario } from '../demand/scenario.ts';
 import { pointAlong, writeSnapshot } from '../engine/snapshot.ts';
 import { createSim } from '../engine/sim.ts';
-import { makeGridNetwork } from '../testing/grid-network.ts';
 import { createSimHost, type HostClock } from './sim-host.ts';
-
-const network = makeGridNetwork({ cols: 3, rows: 3, blockM: 100, lanes: 2, speedKmh: 36, signals: true });
-const scenario = parseScenario({
-  id: 'luoi', name: 'Lưới', description: 'Lưới thử', source: 'giả định cho test',
-  mix: { motorbike: 0.75, car: 0.22, bus: 0.03 },
-  od: GATES.flatMap((from) => GATES.filter((to) => to !== from).map((to) => ({ from, to, vehPerHour: 300 }))),
-  closedStreets: [], warmStartVehicles: 50,
-});
-
-// Đồng hồ giả: advance(ms) chạy các hàm hẹn giờ đúng số lần.
-function fakeClock(): HostClock & { advance(ms: number): void } {
-  let t = 0;
-  const timers: Array<{ ms: number; next: number; fn: () => void; on: boolean }> = [];
-  return {
-    now: () => t,
-    every(ms, fn) {
-      const timer = { ms, next: t + ms, fn, on: true };
-      timers.push(timer);
-      return () => { timer.on = false; };
-    },
-    advance(ms) {
-      const end = t + ms;
-      for (;;) {
-        const due = timers.filter((x) => x.on && x.next <= end).sort((a, b) => a.next - b.next)[0];
-        if (!due) break;
-        t = due.next;
-        due.next += due.ms;
-        due.fn();
-      }
-      t = end;
-    },
-  };
-}
-
-function setup() {
-  const events: Array<{ ev: SimEvent; transfer: ArrayBuffer[] }> = [];
-  const clock = fakeClock();
-  const host = createSimHost({ scenarios: [{ id: 'luoi', name: 'Lưới', network, scenario }], post: (ev, transfer) => events.push({ ev, transfer }), clock });
-  let reqId = 0;
-  const send = (cmd: SimCommand | Record<string, unknown>): SimEvent => {
-    const id = ++reqId;
-    host.handle({ reqId: id, cmd });
-    const reply = events.map((e) => e.ev).filter((e) => (e.type === 'ack' || e.type === 'error') && e.reqId === id);
-    expect(reply).toHaveLength(1);
-    return reply[0]!;
-  };
-  const of = <T extends SimEvent['type']>(type: T) => events.map((e) => e.ev).filter((e): e is Extract<SimEvent, { type: T }> => e.type === type);
-  return { host, events, clock, send, of };
-}
-
-const SAMPLE: Record<SimCommandType, SimCommand> = {
-  setScenario: { type: 'setScenario', scenarioId: 'luoi', seed: 3 },
-  setSignalMode: { type: 'setSignalMode', mode: 'max-pressure' },
-  setPhase: { type: 'setPhase', node: 'g1_1', phaseId: 'g1_1:A', durationS: 20 },
-  closeEdge: { type: 'closeEdge', edgeId: 'g0_0~g1_0' },
-  openEdge: { type: 'openEdge', edgeId: 'g0_0~g1_0' },
-  spawnEmergency: { type: 'spawnEmergency', fromNode: 'g0_0', toNode: 'g2_2' },
-  setGuidanceShare: { type: 'setGuidanceShare', share: 0.3 },
-  setAntiHerding: { type: 'setAntiHerding', enabled: true },
-  setGating: { type: 'setGating', enabled: true },
-  play: { type: 'play' },
-  pause: { type: 'pause' },
-  step: { type: 'step', count: 2 },
-  setSpeed: { type: 'setSpeed', speed: 5 },
-};
-const IMPLEMENTED: SimCommandType[] = ['setScenario', 'setSignalMode', 'setPhase', 'play', 'pause', 'step', 'setSpeed'];
+import { fakeClock, IMPLEMENTED, network, scenario, SAMPLE, setup } from './sim-host-fixture.ts';
 
 describe('ảnh chụp', () => {
   it('pointAlong nội suy trên đường gấp khúc và cho hướng', () => {
@@ -248,49 +181,21 @@ describe('sim host', () => {
     expect(of('stats').at(-1)!.stats.hash).toBe(direct.hash());
   });
 
-  it('stats có kpi; mỗi lần gửi stats kèm sự kiện signals', () => {
+  it('lệnh M3: setGuidanceShare/setAntiHerding nhận cả trước khi nạp kịch bản; cạnh lạ trả BAD_ARGUMENT', () => {
     const { send, of } = setup();
-    send(SAMPLE.setScenario);
-    send({ type: 'step', count: 4 });
-    const st = of('stats').at(-1)!.stats;
-    expect(st.kpi).toMatchObject({ maxQueue: expect.any(Number), avoidedJams: 0 });
-    const view = of('signals').at(-1)!.view;
-    expect(view.mode).toBe('fixed');
-    expect(view.controllers).toHaveLength(9);
-    expect(view.wave.controllers).toEqual([]);
-  });
-
-  it('setSignalMode đổi chế độ và gửi signals mới; chưa nạp kịch bản thì NO_SCENARIO', () => {
-    const { send, of } = setup();
-    expect(send({ type: 'setSignalMode', mode: 'actuated' })).toMatchObject({ code: 'NO_SCENARIO' });
-    send(SAMPLE.setScenario);
-    expect(send({ type: 'setSignalMode', mode: 'max-pressure' })).toMatchObject({ type: 'ack', cmd: 'setSignalMode' });
-    expect(of('signals').at(-1)!.view.mode).toBe('max-pressure');
-    send({ type: 'setSignalMode', mode: 'actuated' });
-    expect(of('signals').at(-1)!.view.mode).toBe('actuated');
-  });
-
-  it('setSignalMode từ chối chế độ ngoài hợp đồng bằng BAD_ARGUMENT và giữ nguyên chế độ hiện tại', () => {
-    const { send, of } = setup();
-    send(SAMPLE.setScenario);
-    expect(send({ type: 'setSignalMode', mode: 'actuated' })).toMatchObject({ type: 'ack', cmd: 'setSignalMode' });
-    const bad = send({ type: 'setSignalMode', mode: 'turbo' });
-    expect(bad).toMatchObject({ type: 'error', cmd: 'setSignalMode', code: 'BAD_ARGUMENT' });
-    expect(of('signals').at(-1)!.view.mode).toBe('actuated');
-  });
-
-  it('setPhase ghi đè pha có thời hạn; pha/nút sai trả BAD_ARGUMENT', () => {
-    const { send, of } = setup();
-    expect(send({ type: 'setPhase', node: 'g1_1', phaseId: 'g1_1:A', durationS: 10 })).toMatchObject({ code: 'NO_SCENARIO' });
-    send(SAMPLE.setScenario);
-    expect(send({ type: 'setPhase', node: 'g1_1', phaseId: 'g1_1:A', durationS: 12 })).toMatchObject({ type: 'ack', cmd: 'setPhase' });
-    const c = of('signals').at(-1)!.view.controllers.find((x) => x.id === 'c:g1_1')!;
-    expect(c.manualRemainingS).toBe(12);
-    expect(c.groups[0]!.phaseIds).toContain('g1_1:A');
-    expect(c.groups[0]!.state).toBe(2);
-    const badPhase = send({ type: 'setPhase', node: 'g1_1', phaseId: 'g1_1:Z', durationS: 12 });
-    expect(badPhase).toMatchObject({ type: 'error', cmd: 'setPhase', code: 'BAD_ARGUMENT' });
-    if (badPhase.type === 'error') expect(badPhase.message).toContain('Không có pha');
-    expect(send({ type: 'setPhase', node: 'g0_0', phaseId: 'g1_1:A', durationS: 12 })).toMatchObject({ code: 'BAD_ARGUMENT' });
+    expect(send({ type: 'setGuidanceShare', share: 1 })).toMatchObject({ type: 'ack' });
+    expect(send({ type: 'setAntiHerding', enabled: false })).toMatchObject({ type: 'ack' });
+    expect(send(SAMPLE.setScenario)).toMatchObject({ type: 'ack' });
+    expect(send({ type: 'closeEdge', edgeId: 'khong-co' })).toMatchObject({ type: 'error', code: 'BAD_ARGUMENT', cmd: 'closeEdge' });
+    expect(send(SAMPLE.closeEdge)).toMatchObject({ type: 'ack' });
+    expect(send(SAMPLE.openEdge)).toMatchObject({ type: 'ack' });
+    expect(send(SAMPLE.closeEdge)).toMatchObject({ type: 'ack' });
+    send({ type: 'step', count: 60 });
+    const report = of('routing').at(-1)!.report;
+    expect(report.simTimeS).toBe(30);
+    expect(report.guidanceShare).toBe(1);
+    expect(report.antiHerding).toBe(false);
+    expect(report.guidedActive).toBeGreaterThan(0);
+    expect(report.decision).not.toBeNull();
   });
 });

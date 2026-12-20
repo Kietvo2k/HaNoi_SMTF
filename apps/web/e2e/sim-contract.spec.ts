@@ -45,8 +45,8 @@ test('mọi lệnh của hợp đồng có ack hoặc error có mã qua Worker t
   ]);
   expect(result).toEqual([
     'NO_SCENARIO', 'UNKNOWN_SCENARIO', 'ack',
-    'ack', 'BAD_ARGUMENT', 'NOT_IMPLEMENTED', 'NOT_IMPLEMENTED', 'NOT_IMPLEMENTED',
-    'NOT_IMPLEMENTED', 'NOT_IMPLEMENTED', 'NOT_IMPLEMENTED',
+    'ack', 'BAD_ARGUMENT', 'BAD_ARGUMENT', 'BAD_ARGUMENT', 'NOT_IMPLEMENTED',
+    'ack', 'ack', 'NOT_IMPLEMENTED',
     'ack', 'ack', 'ack', 'ack',
   ]);
   expect(errors).toEqual([]);
