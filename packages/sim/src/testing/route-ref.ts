@@ -61,17 +61,29 @@ export function dijkstraEdgeRef(
 export function bruteForceBest(
   g: RefGraph, src: RefSource, destNode: number, closed?: readonly boolean[],
 ): RefResult {
+  const all = bruteForcePaths(g, src, destNode, closed);
+  if (all.length === 0) return { found: false, cost: Infinity, path: [] };
+  all.sort((a, b) => a.cost - b.cost);
+  return { found: true, cost: all[0]!.cost, path: all[0]!.path };
+}
+
+/** Chi phí các đường đơn ngắn nhất (đã sắp tăng dần), tối đa `limit` phần tử. */
+export function bruteForceTopCosts(
+  g: RefGraph, src: RefSource, destNode: number, limit: number, closed?: readonly boolean[],
+): number[] {
+  const all = bruteForcePaths(g, src, destNode, closed);
+  all.sort((a, b) => a.cost - b.cost);
+  return all.slice(0, limit).map((p) => p.cost);
+}
+
+function bruteForcePaths(g: RefGraph, src: RefSource, destNode: number, closed?: readonly boolean[]): Array<{ cost: number; path: number[] }> {
   const E = g.edges.length;
-  if (src.kind === 'node' && src.node === destNode) return { found: true, cost: 0, path: [] };
-  let best = Infinity;
-  let bestPath: number[] = [];
+  if (src.kind === 'node' && src.node === destNode) return [{ cost: 0, path: [] }];
+  const out: Array<{ cost: number; path: number[] }> = [];
   const used = new Array<boolean>(E).fill(false);
   const walk = (e: number, cost: number, path: number[]): void => {
     if (g.edges[e]!.b === destNode) {
-      if (cost < best) {
-        best = cost;
-        bestPath = [...path];
-      }
+      out.push({ cost, path: [...path] });
       return;
     }
     for (const m of g.moves) {
@@ -94,5 +106,5 @@ export function bruteForceBest(
     used[src.edge] = true;
     walk(src.edge, 0, [src.edge]);
   }
-  return best === Infinity ? { found: false, cost: Infinity, path: [] } : { found: true, cost: best, path: bestPath };
+  return out;
 }
