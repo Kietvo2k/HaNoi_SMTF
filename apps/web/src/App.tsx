@@ -11,8 +11,14 @@ import { InfoTabs } from './sim/InfoTabs.tsx';
 import { useLayers } from './sim/layers-store.ts';
 import { networkStats, type EdgeProps } from './map/network-geojson.ts';
 import { installDebugHook } from './sim/debug-hook.ts';
+import { useClosedEdges } from './sim/closed-store.ts';
+import { setEdgeClosed } from './sim/edge-commands.ts';
+import { MapInteractions } from './sim/MapInteractions.tsx';
+import { MapOverlays } from './sim/MapOverlays.tsx';
 import { RoutingControls } from './sim/RoutingControls.tsx';
 import { RoutingLayer } from './sim/RoutingLayer.tsx';
+import { SelectedVehiclePanel } from './sim/SelectedVehiclePanel.tsx';
+import type { SelectedVehicle } from './sim/vehicle-pick.ts';
 import { SignalLayer } from './sim/SignalLayer.tsx';
 import { SignalPanel } from './sim/SignalPanel.tsx';
 import { SimControls } from './sim/SimControls.tsx';
@@ -30,8 +36,14 @@ export function App() {
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [compare, setCompare] = useState(false);
   const [selectedCtrl, setSelectedCtrl] = useState<string | null>(null);
+  const [selectedVehicle, setSelectedVehicle] = useState<SelectedVehicle | null>(null);
+  const onSelectVehicle = useCallback((v: SelectedVehicle | null) => setSelectedVehicle(v), []);
   const sim = useSim();
   const origin = useSimStore((s) => s.scenario?.origin ?? null);
+  const hasScenario = useSimStore((s) => s.scenario !== null);
+  const scenarioKey = useSimStore((s) => (s.scenario ? `${s.scenario.id}:${s.scenario.seed}` : ''));
+  const edgeClosed = useClosedEdges((s) => (edge ? s.closed[edge.id] === true : false));
+  useEffect(() => { setSelectedVehicle(null); }, [scenarioKey]);
   const signals = useSimStore((s) => s.signals);
   const simTimeS = useSimStore((s) => s.stats?.simTimeS ?? 0);
   const mfd = useSimStore((s) => s.mfd);
@@ -66,6 +78,11 @@ export function App() {
             <SignalLayer map={map} nodes={network.nodes} signals={signals} selectedId={selectedCtrl} onSelect={setSelectedCtrl} />
             {showGating && <GatingLayer map={map} network={network} mfd={mfd} />}
             {showViolations && <ViolationLayer map={map} network={network} />}
+            <MapOverlays map={map} network={network} highlightEdgeId={selectedVehicle?.edgeId ?? null} />
+            <MapInteractions
+              map={map} frames={sim.frames} origin={origin} network={network} send={sim.send}
+              onSelectEdge={onSelectEdge} onSelectVehicle={onSelectVehicle}
+            />
           </div>
           <aside>
             <h2>Mô phỏng</h2>
@@ -76,6 +93,7 @@ export function App() {
               send={sim.send} signals={signals} selectedId={selectedCtrl} onSelect={setSelectedCtrl} simTimeS={simTimeS}
             />
             <InfoTabs network={network} mfd={mfd} decisions={decisions} violations={violations} explainMeta={explainMeta} />
+            <SelectedVehiclePanel vehicle={selectedVehicle} onClear={() => setSelectedVehicle(null)} />
             <h2>Mạng đường khu Hồ Gươm</h2>
             <dl>
               <dt>Nút giao</dt><dd data-testid="stat-nodes">{vi.format(stats.interiorNodes)}</dd>
@@ -85,14 +103,23 @@ export function App() {
             </dl>
             <h2>Đoạn đang chọn</h2>
             {edge ? (
-              <dl>
-                <dt>Tên</dt><dd>{edge.name || '(không tên)'}</dd>
-                <dt>Cấp đường</dt><dd>{edge.highway}</dd>
-                <dt>Số làn</dt><dd>{edge.lanes}</dd>
-                <dt>Tốc độ</dt><dd>{edge.speedKmh} km/h</dd>
-                <dt>Dài</dt><dd>{vi.format(Math.round(edge.lengthM))} m</dd>
-              </dl>
-            ) : <p>Bấm vào một đoạn đường để xem chi tiết.</p>}
+              <>
+                <dl>
+                  <dt>Tên</dt><dd data-testid="selected-edge-name">{edge.name || '(không tên)'}</dd>
+                  <dt>Cấp đường</dt><dd>{edge.highway}</dd>
+                  <dt>Số làn</dt><dd>{edge.lanes}</dd>
+                  <dt>Tốc độ</dt><dd>{edge.speedKmh} km/h</dd>
+                  <dt>Dài</dt><dd>{vi.format(Math.round(edge.lengthM))} m</dd>
+                  <dt>Trạng thái</dt><dd data-testid="selected-edge-state">{edgeClosed ? 'Đang chặn' : 'Đang mở'}</dd>
+                </dl>
+                <button
+                  type="button" data-testid="edge-toggle-panel" disabled={!hasScenario}
+                  onClick={() => { void setEdgeClosed(sim.send, edge.id, !edgeClosed).catch(() => {}); }}
+                >
+                  {edgeClosed ? 'Mở đường' : 'Chặn đường'}
+                </button>
+              </>
+            ) : <p>Bấm vào một đoạn đường để xem chi tiết; chuột phải để chặn hoặc mở đường.</p>}
             <p>Xe máy = {vi.format(PCU.motorbike)} PCU</p>
           </aside>
         </div>

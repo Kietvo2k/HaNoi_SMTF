@@ -1,0 +1,81 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const ORIGIN = 'http://127.0.0.1:4173';
+
+function watch(page: Page): { errors: string[]; requests: string[] } {
+  const errors: string[] = [];
+  const requests: string[] = [];
+  page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('request', (req) => requests.push(req.url()));
+  return { errors, requests };
+}
+
+test('M6 giao diện: lớp hiển thị mặc định, nhiệt kẹt, chuột phải chặn/mở đường, bấm xe xem đường', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/?debug=1');
+  await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+
+  // Tab Lớp hiển thị: mặc định chỉ bật xe, nhiệt kẹt, vi phạm (spec mục 6).
+  await page.getByTestId('tab-layers').click();
+  await expect(page.getByTestId('layer-vehicles')).toBeChecked();
+  await expect(page.getByTestId('layer-heat')).toBeChecked();
+  await expect(page.getByTestId('layer-violations')).toBeChecked();
+  await expect(page.getByTestId('layer-astar')).not.toBeChecked();
+  await expect(page.getByTestId('layer-candidates')).not.toBeChecked();
+  await expect(page.getByTestId('layer-gating')).not.toBeChecked();
+  await expect(page.getByTestId('layer-green-wave')).not.toBeChecked();
+
+  await page.getByTestId('sim-scenario').selectOption('sang-cao-diem');
+  await page.getByTestId('sim-seed').fill('7');
+  await page.getByTestId('sim-load').click();
+  await expect(page.getByTestId('stat-active')).toHaveAttribute('data-value', '400', { timeout: 15_000 });
+  await expect(page.getByTestId('heat-legend')).toBeVisible();
+  const mapEl = page.locator('[data-map-ready="true"]');
+  await expect(mapEl).toHaveAttribute('data-heat-visible', 'true');
+  await expect.poll(async () => Number(await mapEl.getAttribute('data-heat-edges')), { timeout: 5_000 }).toBeGreaterThan(20);
+  await page.getByTestId('layer-heat').uncheck();
+  await expect(page.getByTestId('heat-legend')).toBeHidden();
+  await expect(mapEl).toHaveAttribute('data-heat-visible', 'false');
+  await page.getByTestId('layer-heat').check();
+  await expect(page.getByTestId('heat-legend')).toBeVisible();
+
+  // Chuột phải vào cạnh Phố Tràng Tiền: menu chặn/mở đường.
+  const canvas = page.locator('.maplibregl-canvas');
+  const box = await canvas.boundingBox();
+  expect(box).not.toBeNull();
+  const pt = await page.evaluate(() => window.__smtfMap!.edgePoint('9965723:0:f'));
+  expect(pt).not.toBeNull();
+  await page.mouse.click(box!.x + pt!.x, box!.y + pt!.y, { button: 'right' });
+  await expect(page.getByTestId('edge-menu')).toBeVisible();
+  await expect(page.getByTestId('edge-toggle')).toHaveText('Chặn đường');
+  await page.getByTestId('edge-toggle').click();
+  await expect(page.getByTestId('selected-edge-state')).toHaveText('Đang chặn');
+  await expect(page.getByTestId('edge-toggle-panel')).toHaveText('Mở đường');
+  await page.mouse.click(box!.x + pt!.x, box!.y + pt!.y, { button: 'right' });
+  await expect(page.getByTestId('edge-toggle')).toHaveText('Mở đường');
+  await page.getByTestId('edge-toggle').click();
+  await expect(page.getByTestId('selected-edge-state')).toHaveText('Đang mở');
+
+  // Bấm xe: chọn xe gần nhất, hiện loại, tốc độ, đoạn đường.
+  const veh = await page.evaluate(() => window.__smtfMap!.firstVehicle());
+  expect(veh).not.toBeNull();
+  await page.mouse.click(box!.x + veh!.x, box!.y + veh!.y);
+  await expect(page.getByTestId('selected-vehicle')).toBeVisible();
+  await expect(page.getByTestId('vehicle-id')).toHaveText(`#${veh!.id}`);
+  await expect(page.getByTestId('vehicle-road')).not.toBeEmpty();
+  await page.getByTestId('vehicle-clear').click();
+  await expect(page.getByTestId('selected-vehicle')).toBeHidden();
+
+  // Bấm vòng pha để chọn bộ điều khiển (đổi pha tay đã kiểm ở M4).
+  const ring = page.locator('[data-testid^="signal-ring-"]').first();
+  await expect(ring).toBeVisible();
+  await ring.click();
+  await expect(ring).toHaveAttribute('aria-pressed', 'true');
+
+  for (const url of w.requests) {
+    expect(url.startsWith(ORIGIN) || url.startsWith('data:') || url.startsWith('blob:'), `request ra ngoài origin: ${url}`).toBe(true);
+  }
+  expect(w.errors).toEqual([]);
+});

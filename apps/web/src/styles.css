@@ -68,3 +68,7 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .violation-marker { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #dc2626; border: 2px solid #fff; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px rgba(220,38,38,0.35); }
 .heat-legend { position: absolute; left: 8px; bottom: 28px; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,0.92); border: 1px solid #cbd5e1; font-size: 11px; color: #334155; pointer-events: none; }
 .heat-scale { width: 84px; height: 8px; border-radius: 4px; background: linear-gradient(to right, #16a34a, #eab308, #dc2626); }
+.edge-menu { position: absolute; z-index: 20; min-width: 150px; padding: 6px 8px; background: #fff; border: 1px solid #94a3b8; border-radius: 6px; box-shadow: 0 4px 12px rgba(15,23,42,0.18); font-size: 12px; }
+.edge-menu-title { margin-bottom: 4px; font-weight: 600; color: #0f172a; }
+.edge-menu button, .vehicle-panel button { padding: 3px 8px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 4px; cursor: pointer; }
+.vehicle-panel { margin-top: 10px; padding-top: 8px; border-top: 1px solid #e2e8f0; }

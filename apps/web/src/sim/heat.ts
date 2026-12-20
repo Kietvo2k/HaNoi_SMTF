@@ -77,6 +77,12 @@ function nearestEdge(index: HeatIndex, x: number, y: number): number {
   return best;
 }
 
+/** Mã cạnh gần điểm cục bộ (x, y) trong bán kính 14 m, hoặc null. */
+export function nearestEdgeId(index: HeatIndex, x: number, y: number): string | null {
+  const ei = nearestEdge(index, x, y);
+  return ei >= 0 ? index.edges[ei]!.id : null;
+}
+
 /** Tính v/c tức thời cho từng cạnh từ ảnh chụp xe (buf: id, x, y, hướng, loại, tốc độ). */
 export function computeEdgeVc(index: HeatIndex, buf: Float32Array, count: number): Float32Array {
   const pcu = new Float64Array(index.edges.length);

@@ -1,6 +1,7 @@
 import type { SimCommand } from '@smtf/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearFrames, makeFrame, pushFrame, type FramePair } from './frames.ts';
+import { closedEdgesStore } from './closed-store.ts';
 import { routingStore } from './routing-store.ts';
 import { createSimClient, workerPort, type SimClient } from './sim-client.ts';
 import { simStore } from './store.ts';
@@ -37,6 +38,7 @@ export function useSim(): SimHandle {
         if (ev.type === 'scenarioLoaded') {
           clearFrames(frames.current);
           routingStore.getState().reset();
+          closedEdgesStore.getState().reset();
         }
         simStore.getState().apply(ev);
       },
