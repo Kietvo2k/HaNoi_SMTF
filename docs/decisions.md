@@ -32,3 +32,8 @@ Một dòng một quyết định, kèm lý do.
 - 2026-12-21 M3: thêm lệnh `closeEdge`/`openEdge` ngoài spec để demo đổi đường; xe dừng trước cạnh đóng khi không còn đường (`noRoute` trong báo cáo định tuyến).
 - 2026-12-21 M3: test Hồ Gươm 3.600 bước đặt hạn 45 s (≈ 3× số đo 14,1 s); test logit dùng dung sai theo độ lớn `8·EPS·max(1,θ)·S` kèm phản ví dụ hồi quy.
 - 2026-12-21 M5: bắt đầu soạn nguyên mẫu M5 từ commit 8c475cb (M3+M4 trước vòng sửa M3) để tiết kiệm thời gian; sẽ gộp main trước khi vào.
+- 2026-12-21 M5: nguyên mẫu DeepSeek; Sonnet soát FAIL (lưu lượng MFD sai → k_c không tin được); vòng A (gộp main, LIGHT_CLOSED cho cạnh đóng để vượt đỏ không bị tính, đo PI thử tải) + vòng B (Σ PCU·v, hiệu chuẩn k_c chốt phương pháp trước: bỏ 300 s đầu, mẫu 30 s, OD × {1,2,3,5,8} × ≥5 seed, ô 1 PCU/km/làn, bootstrap theo seed). Gộp sau 2 vòng; tiêu chí PI blocked (PLAN.md).
+- 2026-12-21 M5: xe liều mặc định 2% trong lõi (spec 5.5 "tỷ lệ nhỏ, chỉnh được"); golden hash đổi vì thêm xe liều + trường emg/reckless. Benchmark M4 vẫn ĐẠT.
+- 2026-12-21 M5: tiêu chí cứu thương đo trên 3 cặp O–D × 20 seed, warm 600 s chốt trước vòng B (vòng đầu dùng 300 s không đạt — ghi trung thực).
+- 2026-12-21 M5: không thêm luật cấm rẽ giả vào dữ liệu thật; vi phạm rẽ trái cấm phủ bằng fixture.
+- 2026-12-21 M6: bắt đầu nguyên mẫu từ nguyên mẫu M5 cũ (08d7cfe) song song vòng sửa M5; gộp main trước khi vào.
