@@ -6,6 +6,7 @@ import { basemap, network } from './data/hoan-kiem.ts';
 import { NetworkMap } from './map/NetworkMap.tsx';
 import { EmergencyPanel } from './sim/EmergencyPanel.tsx';
 import { GatingLayer } from './sim/GatingLayer.tsx';
+import { HeatLayer } from './sim/HeatLayer.tsx';
 import { InfoTabs } from './sim/InfoTabs.tsx';
 import { useLayers } from './sim/layers-store.ts';
 import { networkStats, type EdgeProps } from './map/network-geojson.ts';
@@ -39,6 +40,7 @@ export function App() {
   const explainMeta = useSimStore((s) => s.explainMeta);
   const emergency = useSimStore((s) => s.emergency);
   const showVehicles = useLayers((s) => s.vehicles);
+  const showHeat = useLayers((s) => s.heat);
   const showGating = useLayers((s) => s.gating);
   const showViolations = useLayers((s) => s.violations);
   useEffect(() => installDebugHook(sim.send, sim.crashWorker), [sim.send, sim.crashWorker]);
@@ -58,6 +60,7 @@ export function App() {
         <div className="body">
           <div className="map-wrap">
             <NetworkMap network={network} basemap={basemap} onSelectEdge={onSelectEdge} onMapReady={setMap} />
+            <HeatLayer map={map} frames={sim.frames} origin={origin} network={network} visible={showHeat} />
             <RoutingLayer map={map} origin={origin} network={network} />
             {showVehicles && <VehicleLayer map={map} frames={sim.frames} origin={origin} />}
             <SignalLayer map={map} nodes={network.nodes} signals={signals} selectedId={selectedCtrl} onSelect={setSelectedCtrl} />

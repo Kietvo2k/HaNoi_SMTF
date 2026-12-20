@@ -1,0 +1,107 @@
+import type { NetworkData, Origin } from '@smtf/shared';
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { useEffect, useMemo } from 'react';
+import type { FramePair } from './frames.ts';
+import { buildHeatIndex, computeEdgeVc, HEAT_TAU_S, smoothHeat, type HeatIndex } from './heat.ts';
+
+// Lớp nhiệt kẹt trên bản đồ (spec mục 6): tô màu từng cạnh theo v/c đã làm mượt 10 s.
+const REFRESH_MS = 400;
+type HeatFC = {
+  type: 'FeatureCollection';
+  features: Array<{
+    type: 'Feature';
+    properties: { id: string; lanes: number; vc: number };
+    geometry: { type: 'LineString'; coordinates: Array<[number, number]> };
+  }>;
+};
+
+function heatData(network: NetworkData, values: Float32Array): HeatFC {
+  return {
+    type: 'FeatureCollection',
+    features: network.edges.map((e, i) => ({
+      type: 'Feature',
+      properties: { id: e.id, lanes: e.lanes, vc: Math.min(1, Math.max(0, values[i] ?? 0)) },
+      geometry: { type: 'LineString', coordinates: e.coords },
+    })),
+  };
+}
+
+type Props = { map: MapLibreMap | null; frames: FramePair; origin: Origin | null; network: NetworkData; visible: boolean };
+
+export function HeatLayer({ map, frames, origin, network, visible }: Props) {
+  const index: HeatIndex | null = useMemo(
+    () => (origin ? buildHeatIndex(network, origin) : null),
+    [network, origin],
+  );
+
+  useEffect(() => {
+    if (!map || !index) return;
+    const container = map.getContainer();
+    if (!map.getSource('nhiet')) {
+      map.addSource('nhiet', { type: 'geojson', data: heatData(network, new Float32Array(index.edges.length)) });
+    }
+    if (!map.getLayer('nhiet')) {
+      map.addLayer({
+        id: 'nhiet', type: 'line', source: 'nhiet',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': ['interpolate', ['linear'], ['get', 'vc'], 0, 'rgb(22,163,74)', 0.5, 'rgb(234,179,8)', 1, 'rgb(220,38,38)'],
+          'line-width': ['+', 3, ['get', 'lanes']],
+          'line-opacity': 0.7,
+        },
+      });
+    }
+    try { map.setLayoutProperty('nhiet', 'visibility', visible ? 'visible' : 'none'); } catch { /* bản đồ đang tháo */ }
+    container.dataset.heatVisible = String(visible);
+    container.dataset.heatEdges = String(index.edges.length);
+    container.dataset.heatMaxVc = '0';
+    container.dataset.heatMeanVc = '0';
+
+    let timer: ReturnType<typeof setInterval> | null = null;
+    if (visible) {
+      let smoothed: Float32Array | null = null;
+      let lastFrameAt = -1;
+      let lastAt = 0;
+      const sample = (): void => {
+        const f = frames.curr;
+        if (!f || f.receivedAt === lastFrameAt) return;
+        const raw = computeEdgeVc(index, f.buf, f.count);
+        const now = performance.now();
+        const dtS = lastAt > 0 ? (now - lastAt) / 1000 : 0;
+        smoothed = smoothHeat(smoothed, raw, dtS, HEAT_TAU_S);
+        lastFrameAt = f.receivedAt;
+        lastAt = now;
+        const src = map.getSource('nhiet') as unknown as { setData(d: unknown): void } | undefined;
+        src?.setData(heatData(network, smoothed));
+        let max = 0;
+        let sum = 0;
+        for (const v of smoothed) { if (v > max) max = v; sum += v; }
+        container.dataset.heatMaxVc = max.toFixed(3);
+        container.dataset.heatMeanVc = (sum / Math.max(1, smoothed.length)).toFixed(3);
+      };
+      sample();
+      timer = setInterval(sample, REFRESH_MS);
+    }
+
+    return () => {
+      if (timer) clearInterval(timer);
+      try {
+        if (map.getLayer('nhiet')) map.removeLayer('nhiet');
+        if (map.getSource('nhiet')) map.removeSource('nhiet');
+      } catch { /* bản đồ đã tháo */ }
+      delete container.dataset.heatVisible;
+      delete container.dataset.heatEdges;
+      delete container.dataset.heatMaxVc;
+      delete container.dataset.heatMeanVc;
+    };
+  }, [map, index, frames, network, visible]);
+
+  if (!visible) return null;
+  return (
+    <div className="heat-legend" data-testid="heat-legend" aria-label="Thang nhiệt kẹt">
+      <span>Thông thoáng</span>
+      <span className="heat-scale" aria-hidden="true" />
+      <span>Kẹt</span>
+    </div>
+  );
+}
