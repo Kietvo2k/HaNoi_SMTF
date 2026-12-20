@@ -5,6 +5,9 @@ const chromiumUse = { ...devices['Desktop Chrome'], launchOptions: { args: ['--e
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
+  // Giới hạn 4 tiến trình: e2e So sánh (hai Worker 10×) lệch nhịp khi 6 trình duyệt tranh CPU;
+  // vẫn chạy đủ mọi test, không nới lỏng assert nào.
+  workers: 4,
   reporter: 'list',
   use: { baseURL: 'http://127.0.0.1:4173' },
   webServer: {

@@ -1,3 +1,4 @@
+import { fmtVi } from '@smtf/sim';
 import { lonLatToLocal, type NetworkData, type Origin } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useMemo, useRef } from 'react';
@@ -92,7 +93,7 @@ export function RoutingLayer({ map, origin, network }: Props) {
             }
           }
           if (!end) return;
-          const label = `P${i + 1} ${c.costS.toFixed(1)} s · ${(c.probability * 100).toFixed(0)}%`;
+          const label = `P${i + 1} ${fmtVi(c.costS, 1)} s · ${fmtVi(c.probability * 100, 0)}%`;
           const tw = ctx.measureText(label).width;
           ctx.fillStyle = 'rgba(255,255,255,0.9)';
           ctx.fillRect(end[0] + 4, end[1] - 16, tw + 8, 16);

@@ -1,3 +1,4 @@
+import { fmtVi } from '@smtf/sim';
 import type { SignalControllerView, SignalView } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useMemo, useState } from 'react';
@@ -98,11 +99,11 @@ export function SignalLayer({ map, nodes, signals, selectedId, onSelect }: Props
           <strong>{hover.ctrl.id}</strong> · {hover.ctrl.nodes.join(', ')}
           {hover.ctrl.groups.map((g, gi) => (
             <div key={gi} data-testid={`signal-tooltip-group-${gi}`}>
-              {g.phaseIds.join(', ')}: {STATE_LABEL[g.state] ?? '?'} · áp lực {g.pressure.toFixed(1)} · chờ {g.waitS.toFixed(1)} s
+              {g.phaseIds.join(', ')}: {STATE_LABEL[g.state] ?? '?'} · áp lực {fmtVi(g.pressure, 1)} · chờ {fmtVi(g.waitS, 1)} s
             </div>
           ))}
           {hover.ctrl.manualRemainingS !== null && (
-            <div>Điều khiển tay còn {hover.ctrl.manualRemainingS.toFixed(1)} s</div>
+            <div>Điều khiển tay còn {fmtVi(hover.ctrl.manualRemainingS, 1)} s</div>
           )}
         </div>
       )}

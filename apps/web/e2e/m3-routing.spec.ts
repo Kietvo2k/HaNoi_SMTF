@@ -23,6 +23,7 @@ test('M3: đổi đường khi đóng phố, lớp A* và đường ứng viên,
   await page.evaluate(async () => {
     await window.__smtfSim!.send({ type: 'closeEdge', edgeId: '9965723:0:f' });
   });
+  await page.getByTestId('tab-layers').click();
   await expect(page.getByTestId('layer-astar')).not.toBeChecked();
   await expect(page.getByTestId('layer-candidates')).not.toBeChecked();
   await page.getByTestId('layer-astar').check();

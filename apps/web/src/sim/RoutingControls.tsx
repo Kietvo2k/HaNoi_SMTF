@@ -1,6 +1,6 @@
 import type { SimCommand } from '@smtf/shared';
 import { useEffect, useState } from 'react';
-import { routingStore, useRoutingStore } from './routing-store.ts';
+import { useRoutingStore } from './routing-store.ts';
 import { simStore } from './store.ts';
 
 const viInt = new Intl.NumberFormat('vi-VN');
@@ -11,8 +11,6 @@ type Props = { send: (cmd: SimCommand) => Promise<void> };
 
 export function RoutingControls({ send }: Props) {
   const report = useRoutingStore((s) => s.report);
-  const showAstar = useRoutingStore((s) => s.showAstar);
-  const showCandidates = useRoutingStore((s) => s.showCandidates);
   const [sharePct, setSharePct] = useState(30);
   const [anti, setAnti] = useState(true);
   const fire = (cmd: SimCommand): void => {
@@ -24,9 +22,6 @@ export function RoutingControls({ send }: Props) {
     setSharePct(Math.round(report.guidanceShare * 100));
     setAnti(report.antiHerding);
   }, [report]);
-  const setLayer = (key: 'showAstar' | 'showCandidates', value: boolean): void => {
-    routingStore.getState().setLayer(key, value);
-  };
   const d = report?.decision ?? null;
 
   return (
@@ -54,20 +49,6 @@ export function RoutingControls({ send }: Props) {
               fire({ type: 'setAntiHerding', enabled: v });
             }}
           /> Chống bầy đàn
-        </label>
-      </div>
-      <div className="row">
-        <label>
-          <input
-            data-testid="layer-astar" type="checkbox" checked={showAstar}
-            onChange={(e) => setLayer('showAstar', e.target.checked)}
-          /> A* đã duyệt
-        </label>
-        <label>
-          <input
-            data-testid="layer-candidates" type="checkbox" checked={showCandidates}
-            onChange={(e) => setLayer('showCandidates', e.target.checked)}
-          /> Đường ứng viên, cũ/mới
         </label>
       </div>
       <dl>

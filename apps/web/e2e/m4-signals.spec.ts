@@ -22,6 +22,9 @@ test('đèn thông minh: vòng pha, hover áp lực, đổi chế độ, ép pha
   const layer = page.getByTestId('signal-layer');
   await expect(layer).toHaveAttribute('data-controllers', '24', { timeout: 15_000 });
 
+  // M6: lớp làn sóng xanh mặc định tắt theo spec mục 6; bật trong tab Lớp hiển thị.
+  await page.getByTestId('tab-layers').click();
+  await page.getByTestId('layer-green-wave').check();
   const chart = page.getByTestId('green-wave-chart');
   await expect(chart).toBeVisible();
   await expect(chart.locator('rect[fill="#22c55e"]').first()).toBeVisible();
