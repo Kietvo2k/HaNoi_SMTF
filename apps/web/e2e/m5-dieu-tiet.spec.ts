@@ -27,6 +27,9 @@ test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, c�
   await expect.poll(() => num(page, 'stat-sim-time'), { timeout: 20_000 }).toBeGreaterThanOrEqual(35);
   await page.getByTestId('sim-play').click();
 
+  // M6: lớp gating mặc định tắt theo spec mục 6; bật trong tab Lớp hiển thị trước khi xem tab MFD.
+  await page.getByTestId('tab-layers').click();
+  await page.getByTestId('layer-gating').check();
   // Tab MFD: đồ thị trực tiếp, chấm hiện tại, k_c, viền vùng, biểu tượng cửa ngõ
   await page.getByTestId('tab-mfd').click();
   await expect(page.getByTestId('panel-mfd')).toBeVisible();

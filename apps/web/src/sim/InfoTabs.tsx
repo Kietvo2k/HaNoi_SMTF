@@ -1,8 +1,9 @@
 import { describeDecision, fmtVi, makeNodeLabel } from '@smtf/sim';
 import type { DecisionRecord, MfdView, NetworkData, ViolationRecord } from '@smtf/shared';
 import { useMemo, useState } from 'react';
+import { LayersPanel } from './LayersPanel.tsx';
 
-type Tab = 'mfd' | 'explain' | 'violations';
+type Tab = 'mfd' | 'explain' | 'violations' | 'layers';
 type Props = {
   network: NetworkData;
   mfd: MfdView | null;
@@ -51,6 +52,7 @@ export function InfoTabs({ network, mfd, decisions, violations, explainMeta }: P
         <button type="button" role="tab" data-testid="tab-mfd" aria-selected={tab === 'mfd'} onClick={() => setTab('mfd')}>MFD</button>
         <button type="button" role="tab" data-testid="tab-explain" aria-selected={tab === 'explain'} onClick={() => setTab('explain')}>Vì sao</button>
         <button type="button" role="tab" data-testid="tab-violations" aria-selected={tab === 'violations'} onClick={() => setTab('violations')}>Vi phạm ({violations.length})</button>
+        <button type="button" role="tab" data-testid="tab-layers" aria-selected={tab === 'layers'} onClick={() => setTab('layers')}>Lớp hiển thị</button>
       </div>
       {tab === 'mfd' && (
         <div role="tabpanel" data-testid="panel-mfd">
@@ -76,6 +78,11 @@ export function InfoTabs({ network, mfd, decisions, violations, explainMeta }: P
               )}
             </>
           )}
+        </div>
+      )}
+      {tab === 'layers' && (
+        <div role="tabpanel" data-testid="panel-layers-tab">
+          <LayersPanel />
         </div>
       )}
       {tab === 'explain' && (

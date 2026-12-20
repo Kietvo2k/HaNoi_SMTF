@@ -1,6 +1,7 @@
 import type { SignalMode, SignalView, SimCommand } from '@smtf/shared';
 import { useState } from 'react';
 import { GreenWaveChart } from './GreenWaveChart.tsx';
+import { useLayers } from './layers-store.ts';
 import { simStore } from './store.ts';
 
 const MODES: ReadonlyArray<{ id: SignalMode; label: string }> = [
@@ -21,6 +22,7 @@ type Props = {
 
 export function SignalPanel({ send, signals, selectedId, onSelect, simTimeS }: Props) {
   const [duration, setDuration] = useState(15);
+  const showGreenWave = useLayers((s) => s.greenWave);
   const fire = (cmd: SimCommand): void => {
     send(cmd).catch((e: unknown) => simStore.getState().fail(e));
   };
@@ -90,7 +92,7 @@ export function SignalPanel({ send, signals, selectedId, onSelect, simTimeS }: P
           </label>
         </>
       )}
-      <GreenWaveChart signals={signals} simTimeS={simTimeS} />
+      {showGreenWave && <GreenWaveChart signals={signals} simTimeS={simTimeS} />}
     </section>
   );
 }

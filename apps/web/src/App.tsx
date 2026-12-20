@@ -7,6 +7,7 @@ import { NetworkMap } from './map/NetworkMap.tsx';
 import { EmergencyPanel } from './sim/EmergencyPanel.tsx';
 import { GatingLayer } from './sim/GatingLayer.tsx';
 import { InfoTabs } from './sim/InfoTabs.tsx';
+import { useLayers } from './sim/layers-store.ts';
 import { networkStats, type EdgeProps } from './map/network-geojson.ts';
 import { installDebugHook } from './sim/debug-hook.ts';
 import { RoutingControls } from './sim/RoutingControls.tsx';
@@ -17,6 +18,7 @@ import { SimControls } from './sim/SimControls.tsx';
 import { useSimStore } from './sim/store.ts';
 import { useSim } from './sim/useSim.ts';
 import { VehicleLayer } from './sim/VehicleLayer.tsx';
+import { ViolationLayer } from './sim/ViolationLayer.tsx';
 
 const vi = new Intl.NumberFormat('vi-VN');
 const stats = networkStats(network);
@@ -36,6 +38,9 @@ export function App() {
   const violations = useSimStore((s) => s.violations);
   const explainMeta = useSimStore((s) => s.explainMeta);
   const emergency = useSimStore((s) => s.emergency);
+  const showVehicles = useLayers((s) => s.vehicles);
+  const showGating = useLayers((s) => s.gating);
+  const showViolations = useLayers((s) => s.violations);
   useEffect(() => installDebugHook(sim.send, sim.crashWorker), [sim.send, sim.crashWorker]);
   return (
     <div className="app">
@@ -54,9 +59,10 @@ export function App() {
           <div className="map-wrap">
             <NetworkMap network={network} basemap={basemap} onSelectEdge={onSelectEdge} onMapReady={setMap} />
             <RoutingLayer map={map} origin={origin} network={network} />
-            <VehicleLayer map={map} frames={sim.frames} origin={origin} />
+            {showVehicles && <VehicleLayer map={map} frames={sim.frames} origin={origin} />}
             <SignalLayer map={map} nodes={network.nodes} signals={signals} selectedId={selectedCtrl} onSelect={setSelectedCtrl} />
-            <GatingLayer map={map} network={network} mfd={mfd} />
+            {showGating && <GatingLayer map={map} network={network} mfd={mfd} />}
+            {showViolations && <ViolationLayer map={map} network={network} />}
           </div>
           <aside>
             <h2>Mô phỏng</h2>
