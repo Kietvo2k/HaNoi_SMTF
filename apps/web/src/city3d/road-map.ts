@@ -6,6 +6,8 @@ import type { P } from './ribbon.ts';
 export const LANE_M = 3.2;
 export const CUTBACK_EXTRA_M = 1;
 export const CUTBACK_MAX_M = 12;
+/** Lùi thêm sau khoảng rút ở nút: bề rộng dải vạch dừng (0,4 m) + khe hở 0,05 m, để mũi xe đứng hẳn sau vạch. */
+export const STOP_SETBACK_M = 0.45;
 
 export interface MapNode { id: string; lon: number; lat: number; signal: boolean }
 export interface MapEdge { id: string; from: string; to: string; lanes: number; coords: ReadonlyArray<readonly [number, number]> }
@@ -244,12 +246,13 @@ export function edgeAt(e: CutEdge, s: number): { x: number; y: number; hx: numbe
 
 /**
  * Ánh xạ vị trí dọc cạnh sim `s` (0…L) vào đoạn đã rút: s=0 → −s0 (sau nút đầu, nối liền cạnh trước),
- * s=L → L−s1 (trước vạch dừng ở nút cuối). Không nén khoảng cách dọc cạnh khi hai đầu cùng bề rộng nút.
+ * s=L → L−s1−STOP_SETBACK (toàn bộ xe dừng sau dải vạch dừng ở nút cuối). Không nén khoảng cách dọc cạnh
+ * khi hai đầu cùng bề rộng nút.
  */
 export function displayArc(e: CutEdge, s: number): number {
   const L = e.length || 1;
   const sc = clamp(Number.isFinite(s) ? s : 0, 0, L);
-  return -e.s0 + (sc / L) * (L + e.s0 - e.s1);
+  return -(e.s0 + STOP_SETBACK_M) + (sc / L) * (L + e.s0 - e.s1);
 }
 
 /** Dời đầu xe (đã có lệch làn) theo vectơ tiếp tuyến để bám đoạn đã rút mà vẫn giữ độ lệch ngang. */

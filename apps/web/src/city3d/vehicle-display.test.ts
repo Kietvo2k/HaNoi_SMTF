@@ -1,7 +1,10 @@
+import { lonLatToLocal } from '@smtf/shared';
 import { describe, expect, it } from 'vitest';
 import { makeFrame } from '../sim/frames.ts';
 import { buildRoadMap } from './road-map.ts';
+import { stopMarkSpecs } from './stoplines.ts';
 import { sampleVehicles } from './vehicle-display.ts';
+import { kindOf, MODEL_LENGTH_M, vehiclePose, type VehicleKind } from './vehicle-pose.ts';
 
 const origin: [number, number] = [105.8, 21.0];
 const lat = (n: number): number => 21.0 + n / 111_320;
@@ -68,5 +71,82 @@ describe('ánh xạ vị trí xe khi vẽ qua nút giao (thuần)', () => {
     expect(out[2]).toBe(999);
     expect(out[3]).toBe(0);
     expect(Array.from(out).every(Number.isFinite)).toBe(true);
+  });
+
+  it('xe dừng đèn: toàn bộ thân xe ở sau vạch dừng với mọi loại xe và lệch ngang xe máy (mũi xe cách tâm nút ≥ mép xa vạch dừng)', () => {
+    const net = crossNet();
+    const marks = stopMarkSpecs(net);
+    const nodeB = lonLatToLocal(origin, net.nodes[1]!.lon, net.nodes[1]!.lat);
+    // Vạch dừng của hướng vào từ phía Tây (cạnh ab): đoạn thẳng đứng nằm bên trái nút B.
+    const line = marks.find((m) => m.kind === 'line'
+      && Math.abs(m.a[0] - m.b[0]) < 0.1
+      && (m.a[0] + m.b[0]) / 2 < nodeB[0] - 1)!;
+    expect(line).toBeDefined();
+    // Hướng cạnh ab: Đông (1, 0); mép xa (phía xe) của dải vạch = giữa dải + nửa bề rộng dải.
+    const midX = (line.a[0] + line.b[0]) / 2;
+    const farEdge = nodeB[0] - midX + line.halfW;
+    expect(farEdge).toBeGreaterThan(4.2);
+
+    const kinds: VehicleKind[] = ['moto', 'car', 'bus', 'truck', 'ambulance'];
+    const findId = (k: VehicleKind): { id: number; cls: number; amb: Set<number> } => {
+      for (let id = 1; id < 2000; id++) {
+        for (const cls of [0, 1, 2]) {
+          if (cls === 0 && k !== 'moto') continue;
+          if (cls === 2 && k !== 'bus') continue;
+          if (cls === 1 && (k === 'moto' || k === 'bus')) continue;
+          const amb = new Set(k === 'ambulance' ? [id] : []);
+          if (kindOf(cls, id, amb) === k) return { id, cls, amb };
+        }
+      }
+      throw new Error(`không tìm được id cho ${k}`);
+    };
+    const lanes: Record<VehicleKind, number[]> = { moto: [-0.8, -2.4], car: [-1.6], bus: [-1.6], truck: [-1.6], ambulance: [-1.6] };
+    for (const kind of kinds) {
+      const { id, cls } = findId(kind);
+      for (const north of lanes[kind]) {
+        for (const scale of [1, 1.6]) {
+          const cache = new Map<number, string>();
+          const out = new Float32Array(6);
+          // Sim dừng đầu xe cách cuối cạnh STOP_EPS 0,05 m, lệch sang làn phải (phía Nam, y giảm).
+          const curr = makeFrame(0, 1, new Float32Array([id, 99.95, north, 0, cls, 0]), 0);
+          sampleVehicles({ prev: null, curr }, 0, map, cache, out);
+          expect(cache.get(id)).toBe('ab');
+          const pose = vehiclePose(out[1]!, out[2]!, out[3]!, kind, scale);
+          const half = (MODEL_LENGTH_M[kind] * scale) / 2;
+          const frontX = pose.x + Math.cos(out[3]!) * half;
+          const frontN = -pose.z + Math.sin(out[3]!) * half;
+          const dist = Math.hypot(frontX - nodeB[0], frontN - nodeB[1]);
+          expect(dist, `${kind} lệch ${north} tỉ lệ ${scale}`).toBeGreaterThanOrEqual(farEdge - 1e-3);
+          expect(Number.isFinite(frontX) && Number.isFinite(frontN)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('xe qua nút với mọi loại xe vẫn đi mượt, tiến đều, không NaN', () => {
+    const kinds: VehicleKind[] = ['moto', 'car', 'bus', 'truck', 'ambulance'];
+    for (const kind of kinds) {
+      let id = 1;
+      let cls = 1;
+      for (; id < 2000; id++) {
+        if (kind === 'moto') { cls = 0; if (kindOf(0, id, new Set()) === 'moto') break; }
+        else if (kind === 'bus') { cls = 2; if (kindOf(2, id, new Set()) === 'bus') break; }
+        else if (kind === 'ambulance') { cls = 1; if (kindOf(1, id, new Set([id])) === 'ambulance') break; }
+        else { cls = 1; if (kindOf(1, id, new Set()) === kind) break; }
+      }
+      const cache = new Map<number, string>();
+      const prev = makeFrame(0, 1, new Float32Array([id, 99.95, -1.6, 0, cls, 5]), 0);
+      const curr = makeFrame(0.1, 1, new Float32Array([id, 102, -1.6, 0, cls, 5]), 100);
+      const xs: number[] = [];
+      for (const now of [100, 150, 200]) {
+        const out = new Float32Array(6);
+        sampleVehicles({ prev, curr }, now, map, cache, out);
+        expect(Array.from(out).every(Number.isFinite)).toBe(true);
+        xs.push(out[1]!);
+      }
+      expect(xs[1]!).toBeGreaterThan(xs[0]!);
+      expect(xs[2]!).toBeGreaterThan(xs[1]!);
+      expect(xs[2]! - xs[0]!).toBeLessThan(3.5);
+    }
   });
 });

@@ -1,5 +1,6 @@
 import { lonLatToLocal } from '@smtf/shared';
 import { describe, expect, it } from 'vitest';
+import { STOP_SETBACK_M } from './road-map.ts';
 import { stopMarkSpecs, type NetLite } from './stoplines.ts';
 
 // Gốc (105.8, 21.0); nút B ở 100 m phía Đông, đường chạy hướng Đông; đường cắt ngang (Bắc–Nam) rộng 1 làn mỗi chiều.
@@ -54,7 +55,7 @@ describe('vạch dừng và vạch đi bộ tại nút có đèn (đặt sau kho
     expect(ys[0]).toBeCloseTo(-3.2, 1);
     expect(ys[1]).toBeCloseTo(3.2, 1);
   });
-  it('vạch đi bộ: song song hướng xe, nằm giữa vạch dừng và tâm nút (không bị xe dừng đè), trong bề rộng đường', () => {
+  it('vạch dừng: song song hướng xe, nằm giữa vạch dừng và tâm nút (không bị xe dừng đè), trong bề rộng đường', () => {
     const marks = stopMarkSpecs(net(true, true, 2));
     const b = local(...at(100, 0));
     // Chỉ lấy vạch của hướng vào từ phía Tây (các hướng còn lại có vạch riêng ở phía Bắc/Nam).
@@ -66,5 +67,13 @@ describe('vạch dừng và vạch đi bộ tại nút có đèn (đặt sau kho
       expect(Math.abs(z.a[1] - z.b[1])).toBeLessThan(0.05);
       expect(Math.min(z.a[1], z.b[1]) - b[1]).toBeGreaterThanOrEqual(-6.5);
     }
+  });
+  it('cả dải vạch dừng nằm trước khoảng lùi đầu xe (mép xa cách tâm nút < khoảng rút + khoảng lùi), để xe dừng không đè vạch', () => {
+    const line = stopMarkSpecs(net(true, true, 2)).find((m) => m.kind === 'line')!;
+    const b = local(...at(100, 0));
+    // Đầu xe dừng ở cách tâm nút CUT + STOP_SETBACK_M; mép xa của dải rộng 0,4 m ở CUT + 0,4.
+    const farEdge = b[0] - (line.a[0] + line.b[0]) / 2 + line.halfW;
+    expect(farEdge).toBeCloseTo(CUT + 0.4, 3);
+    expect(farEdge).toBeLessThan(CUT + STOP_SETBACK_M);
   });
 });
