@@ -7,7 +7,7 @@ import type { Live3DState } from './scene-types.ts';
 
 // Cảnh 3D (M7): nạp three.js lười bằng import() chỉ khi bật; tắt thì gỡ lớp, trả camera + lớp 2D y nguyên.
 const PITCH_3D_DEG = 58;
-const HIDDEN_2D_LAYERS = ['nuoc', 'duong', 'den', 'nhiet', 'dong', 'chon'] as const;
+const HIDDEN_2D_LAYERS = ['nuoc', 'dao', 'duong', 'cau-vien', 'cau', 'pho-di-bo', 'den', 'nhiet', 'dong', 'chon'] as const;
 
 type Props = {
   enabled: boolean;

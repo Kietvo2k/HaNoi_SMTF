@@ -1,28 +1,39 @@
 import type { NetworkData, Origin } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useMemo } from 'react';
+import { roadOffsetExpression, roadWidthExpression, twoWayEdgeIds } from '../map/landmarks-geojson.ts';
 import type { FramePair } from './frames.ts';
 import { buildHeatIndex, HEAT_TAU_S, sampleHeat, type HeatIndex, type HeatSmoothState } from './heat.ts';
 
 // Lớp nhiệt kẹt trên bản đồ (spec mục 6): tô màu từng cạnh theo v/c đã làm mượt 10 s.
 const REFRESH_MS = 400;
+const LANE_WIDTH_M = 3.2;
 type HeatFC = {
   type: 'FeatureCollection';
   features: Array<{
     type: 'Feature';
-    properties: { id: string; lanes: number; vc: number };
+    properties: { id: string; lanes: number; widthM: number; offsetM: number; vc: number };
     geometry: { type: 'LineString'; coordinates: Array<[number, number]> };
   }>;
 };
 
-function heatData(network: NetworkData, values: Float32Array): HeatFC {
+function heatData(network: NetworkData, twoWay: Set<string>, values: Float32Array): HeatFC {
   return {
     type: 'FeatureCollection',
-    features: network.edges.map((e, i) => ({
-      type: 'Feature',
-      properties: { id: e.id, lanes: e.lanes, vc: Math.min(1, Math.max(0, values[i] ?? 0)) },
-      geometry: { type: 'LineString', coordinates: e.coords },
-    })),
+    features: network.edges.map((e, i) => {
+      const lanes = Math.max(1, e.lanes);
+      return {
+        type: 'Feature',
+        properties: {
+          id: e.id,
+          lanes: e.lanes,
+          widthM: lanes * LANE_WIDTH_M,
+          offsetM: twoWay.has(e.id) ? (lanes * LANE_WIDTH_M) / 2 : 0,
+          vc: Math.min(1, Math.max(0, values[i] ?? 0)),
+        },
+        geometry: { type: 'LineString', coordinates: e.coords },
+      };
+    }),
   };
 }
 
@@ -33,12 +44,13 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
     () => (origin ? buildHeatIndex(network, origin) : null),
     [network, origin],
   );
+  const twoWay = useMemo(() => twoWayEdgeIds(network), [network]);
 
   useEffect(() => {
     if (!map || !index) return;
     const container = map.getContainer();
     if (!map.getSource('nhiet')) {
-      map.addSource('nhiet', { type: 'geojson', data: heatData(network, new Float32Array(index.edges.length)) });
+      map.addSource('nhiet', { type: 'geojson', data: heatData(network, twoWay, new Float32Array(index.edges.length)) });
     }
     if (!map.getLayer('nhiet')) {
       map.addLayer({
@@ -46,10 +58,11 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
           'line-color': ['interpolate', ['linear'], ['get', 'vc'], 0, 'rgb(22,163,74)', 0.5, 'rgb(234,179,8)', 1, 'rgb(220,38,38)'],
-          'line-width': ['+', 3, ['get', 'lanes']],
-          'line-opacity': 0.7,
+          'line-width': roadWidthExpression('widthM', 2.5),
+          'line-offset': roadOffsetExpression('offsetM'),
+          'line-opacity': 0.72,
         },
-      });
+      }, map.getLayer('pho-di-bo') ? 'pho-di-bo' : undefined);
     }
     try { map.setLayoutProperty('nhiet', 'visibility', visible ? 'visible' : 'none'); } catch { /* bản đồ đang tháo */ }
     container.dataset.heatVisible = String(visible);
@@ -68,7 +81,7 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
         if (next === smoothed) return;
         smoothed = next;
         const src = map.getSource('nhiet') as unknown as { setData(d: unknown): void } | undefined;
-        src?.setData(heatData(network, smoothed.values));
+        src?.setData(heatData(network, twoWay, smoothed.values));
         let max = 0;
         let sum = 0;
         for (const v of smoothed.values) { if (v > max) max = v; sum += v; }
@@ -90,7 +103,7 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
       delete container.dataset.heatMaxVc;
       delete container.dataset.heatMeanVc;
     };
-  }, [map, index, frames, network, visible]);
+  }, [map, index, twoWay, frames, network, visible]);
 
   if (!visible) return null;
   return (
