@@ -2,7 +2,7 @@ import {
   ClampToEdgeWrapping, Color, DataTexture, LinearFilter, RedFormat, UnsignedByteType, Vector2, Vector3, Vector4,
   type MeshStandardMaterial, type Texture, type WebGLProgramParametersWithUniforms,
 } from 'three';
-import { LIT_MAX, LIT_MIN, TONE_NEUTRAL_MAX, TONE_WARM_MAX, WINDOW_DIST } from './windows.ts';
+import { LIT_MAX, LIT_MIN, TONE_NEUTRAL_MAX, TONE_WARM_MAX, WINDOW_DIST, WINDOW_FOOTPRINT } from './windows.ts';
 
 // Mảnh shader dùng chung: sương che mép dữ liệu, cửa sổ atlas + ánh sáng đêm, màu bãi sông cho mặt đất.
 export const shared = {
@@ -45,10 +45,13 @@ export function patchEdgeFog(shader: Shader): void {
 }
 
 const HASH = 'float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }';
+const glf = (v: number): string => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 
 const MAP_FRAGMENT = `
   float gPane = 0.0;
   vec2 gCell = vec2(0.0);
+  float gFar1 = 0.0;
+  float gFar2 = 0.0;
   vec2 gdx = dFdx(vMapUv) * vec2(1.0 / 3.0, 1.0);
   vec2 gdy = dFdy(vMapUv) * vec2(1.0 / 3.0, 1.0);
   float wKind = floor(vWin);
@@ -58,10 +61,22 @@ const MAP_FRAGMENT = `
     diffuseColor.rgb *= textureGrad(map, auv, gdx, gdy).rgb;
     gPane = textureGrad(paneMap, auv, gdx, gdy).r;
     gCell = floor(vMapUv);
+    // Bề rộng một ô cửa trên điểm ảnh (ô/px): ở xa hoặc góc nghiêng thì gộp ô thô rồi về tỉ lệ
+    // trung bình để cửa sổ sinh trong shader không nhấp nháy thành moiré.
+    vec2 fp = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv)));
+    // Tường kính phủ gần kín ô nên hạt cửa sổ nổi hơn hẳn: lọc sớm gấp ~2,4 lần.
+    float p = max(fp.x, fp.y) * (wKind > 2.5 ? 2.4 : 1.0);
+    float dist = length(cameraPosition - vGw);
+    gFar1 = max(smoothstep(${glf(WINDOW_FOOTPRINT.coarseStart)}, ${glf(WINDOW_FOOTPRINT.coarseEnd)}, p),
+      smoothstep(${glf(WINDOW_DIST.coarseStart)}, ${glf(WINDOW_DIST.coarseEnd)}, dist));
+    gFar2 = max(smoothstep(${glf(WINDOW_FOOTPRINT.flatStart)}, ${glf(WINDOW_FOOTPRINT.flatEnd)}, p),
+      smoothstep(${glf(WINDOW_DIST.flatStart)}, ${glf(WINDOW_DIST.flatEnd)}, dist));
   }`;
 
 const EMISSIVE_FRAGMENT = `#include <emissivemap_fragment>
-  if (uNight > 0.01 && gPane > 0.5) {
+  // Mặt nạ ô kính: gần cắt sắc theo mip gốc; tường kính ở xa (ô đã trộn về trung bình) phủ kín ô để hết vân lưới.
+  float paneMask = wKind > 2.5 ? mix(smoothstep(0.4, 0.6, gPane), 0.85, gFar2) : smoothstep(0.4, 0.6, gPane);
+  if (uNight > 0.01 && paneMask > 0.01) {
     float seed = fract(vWin);
     float fracLit = ${LIT_MIN} + (${LIT_MAX} - ${LIT_MIN}) * clamp((seed - 0.05) / 0.85, 0.0, 1.0);
     vec2 coarse = floor(gCell / 3.0);
@@ -69,18 +84,15 @@ const EMISSIVE_FRAGMENT = `#include <emissivemap_fragment>
     float litCoarse = step(hash21(coarse + seed * 37.3), fracLit);
     float h2Near = hash21(gCell * 1.37 + 5.1);
     float h2Coarse = hash21(coarse * 1.37 + 9.3);
-    float dist = length(cameraPosition - vGw);
-    float far1 = smoothstep(${WINDOW_DIST.coarseStart}.0, ${WINDOW_DIST.coarseEnd}.0, dist);
-    float far2 = smoothstep(${WINDOW_DIST.flatStart}.0, ${WINDOW_DIST.flatEnd}.0, dist);
-    // Gần: từng ô cửa; xa: ô thô 3×3 rồi trộn về tỉ lệ sáng trung bình của toà (giảm tần số, hết moiré).
-    float lit = mix(mix(litNear, litCoarse, far1), fracLit, far2);
-    float h2 = mix(mix(h2Near, h2Coarse, far1), 0.42, far2);
+    // Gần: từng ô cửa; xa/nghiêng: ô thô 3×3 rồi trộn về tỉ lệ sáng trung bình của toà (giảm tần số, hết moiré).
+    float lit = mix(mix(litNear, litCoarse, gFar1), fracLit, gFar2);
+    float h2 = mix(mix(h2Near, h2Coarse, gFar1), 0.42, gFar2);
     vec3 warm = vec3(1.0, 0.68, 0.34);
     vec3 neutral = vec3(1.0, 0.86, 0.66);
     vec3 cool = vec3(0.68, 0.82, 1.0);
     vec3 tone = h2 < ${TONE_WARM_MAX} ? warm : (h2 < ${TONE_NEUTRAL_MAX} ? neutral : cool);
     float bright = 0.55 + 0.55 * fract(h2 * 13.7);
-    totalEmissiveRadiance += tone * lit * uNight * bright;
+    totalEmissiveRadiance += tone * lit * paneMask * uNight * bright;
   }`;
 
 /** Nhà: màu đỉnh × ô cửa sổ trong atlas (kiểu theo thuộc tính win), cửa sổ sáng đèn ban đêm. */
