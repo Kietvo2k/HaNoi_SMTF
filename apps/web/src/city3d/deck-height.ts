@@ -1,4 +1,4 @@
-import type { makeBridgeElevation } from './bridges.ts';
+import { makeBridgeElevation } from './bridges.ts';
 import type { CityRoad } from './city-types.ts';
 import { densify, type P } from './ribbon.ts';
 
@@ -43,4 +43,13 @@ export function deckHeightAt(g: DeckGrid | null, x: number, north: number): numb
   const gy = Math.floor((north - g.y0) / g.cell);
   if (gx < 0 || gy < 0 || gx >= g.nx || gy >= g.ny) return 0;
   return g.data[gy * g.nx + gx]!;
+}
+
+/** Hàm cao độ mặt cầu cho cả thành phố: dựng lưới từ toàn bộ đường cầu (dùng chung worker và test). */
+export function makeDeckSampler(
+  roads: readonly CityRoad[], box: { x0: number; y0: number; x1: number; y1: number }, cell = 4,
+  elev: ReturnType<typeof makeBridgeElevation> = makeBridgeElevation(roads),
+): (x: number, north: number) => number {
+  const g = buildDeckGrid(roads, elev, box, cell);
+  return (x, north) => deckHeightAt(g, x, north);
 }

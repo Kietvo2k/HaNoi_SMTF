@@ -16,6 +16,7 @@ import { riverDistanceTexture, shared } from './shaders.ts';
 import { SignalHeads } from './signal-heads.ts';
 import { TreeLayer } from './trees.ts';
 import { cameraPlacement, VIEWS, type ViewName, type ViewSpec } from './views.ts';
+import { deckHeightAt, type DeckGrid } from './deck-height.ts';
 import { displayScale } from './vehicle-pose.ts';
 import { Vehicles3D, type VehicleUpdate } from './vehicles3d.ts';
 
@@ -161,6 +162,12 @@ export class CityScene {
   setRiverField(nx: number, ny: number, data: Uint8Array, box: [number, number, number, number]): void {
     this.mats.groundUniforms.river.value = riverDistanceTexture(data, nx, ny);
     this.mats.groundUniforms.box.value.set(box[0], box[1], box[2], box[3]);
+  }
+
+  /** Nối lưới cao độ bản mặt cầu vào chỗ đặt xe: xe trên cầu bám đúng mặt cầu và dốc dẫn. */
+  setDeck(m: { x0: number; y0: number; cell: number; nx: number; ny: number; data: Float32Array }): void {
+    const g: DeckGrid = { x0: m.x0, y0: m.y0, cell: m.cell, nx: m.nx, ny: m.ny, data: m.data };
+    this.heightAt = (x, north) => deckHeightAt(g, x, north);
   }
 
   setHeightAt(fn: (x: number, north: number) => number): void {

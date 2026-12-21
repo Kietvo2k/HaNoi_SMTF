@@ -3,6 +3,7 @@ import { addBuilding } from './buildings-mesh.ts';
 import { makeBridgeElevation } from './bridges.ts';
 import type { CityBuilding, CityPoly, CityRoad } from './city-types.ts';
 import { makeBuildingKeep } from './building-filter.ts';
+import { buildDeckGrid } from './deck-height.ts';
 import { buildDistanceField, sampleDistanceField } from './distance-field.ts';
 import { addFlatPolygon } from './flat-mesh.ts';
 import { MeshBuilder } from './mesh-builder.ts';
@@ -102,6 +103,9 @@ async function run(msg: WorkerIn): Promise<void> {
     layers.set('marking', mk);
     for (const [id, mb] of layers) send(id, `r:${key}`, mb);
   }
+
+  const deck = buildDeckGrid(roads, elev, { x0: bx0, y0: by0, x1: bx1, y1: by1 }, 4);
+  post({ t: 'deck', x0: deck.x0, y0: deck.y0, cell: deck.cell, nx: deck.nx, ny: deck.ny, data: deck.data }, [deck.data.buffer as ArrayBuffer]);
 
   progress(0.5, 'Dựng nhà');
   const chunks = new Map<string, CityBuilding[]>();

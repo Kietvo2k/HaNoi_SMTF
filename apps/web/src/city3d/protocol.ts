@@ -38,6 +38,8 @@ export type WorkerOut =
   | { t: 'lamps'; pts: Float32Array }
   /** Trường khoảng cách tới sông (Uint8, 4 m/đơn vị) phủ hộp [x0, Bắc0, x1, Bắc1]. */
   | { t: 'df'; nx: number; ny: number; data: Uint8Array; box: [number, number, number, number] }
+  /** Lưới cao độ mặt cầu (Float32, mét) phủ hộp bắt đầu tại (x0, y0), ô `cell` m. */
+  | { t: 'deck'; x0: number; y0: number; cell: number; nx: number; ny: number; data: Float32Array }
   | { t: 'meta'; meta: CityMetaLite }
   | { t: 'done'; ms: number }
   | { t: 'error'; message: string };

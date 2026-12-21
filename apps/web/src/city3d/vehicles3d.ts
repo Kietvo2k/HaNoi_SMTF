@@ -10,7 +10,7 @@ import { kindOf, MODEL_LENGTH_M, variantOf, vehiclePose, type VehicleKind } from
 // Xe sim trong cảnh thành phố: mỗi (loại, biến thể màu) một InstancedMesh. Vị trí lấy nguyên từ ảnh chụp sim
 // (đầu xe, hướng, làn bên phải đã được sim tính), chỉ nội suy giữa hai khung; không dịch hay làm tròn vị trí.
 const KINDS: readonly VehicleKind[] = ['moto', 'car', 'bus', 'truck', 'ambulance'];
-const ROAD_Y = 0.14;
+export const ROAD_Y = 0.14;
 
 function toGeometry(m: VehicleModel): BufferGeometry {
   const g = new BufferGeometry();
