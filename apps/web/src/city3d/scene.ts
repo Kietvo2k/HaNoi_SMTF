@@ -12,6 +12,7 @@ import { LightRig } from './light-rig.ts';
 import { createMaterials, type CityMaterials } from './materials.ts';
 import type { CityMetaLite, MeshMsg } from './protocol.ts';
 import { QUALITY, type Quality, type QualitySpec } from './quality.ts';
+import { buildRoadMap, type RoadMap } from './road-map.ts';
 import { riverDistanceTexture, shared } from './shaders.ts';
 import { SignalHeads } from './signal-heads.ts';
 import { TreeLayer } from './trees.ts';
@@ -42,6 +43,7 @@ export class CityScene {
   private readonly rig: LightRig;
   private readonly world = new Group();
   private readonly vehicles: Vehicles3D;
+  private readonly roadMap: RoadMap;
   private readonly heads: SignalHeads;
   private trees: TreeLayer | null = null;
   private lamps: LampLayer | null = null;
@@ -86,6 +88,7 @@ export class CityScene {
     ground.receiveShadow = true;
     this.world.add(ground);
 
+    this.roadMap = buildRoadMap(opts.network);
     this.vehicles = new Vehicles3D(q.vehicle);
     this.heads = new SignalHeads(opts.network);
     this.world.add(this.vehicles.group, this.heads.group);
@@ -240,7 +243,7 @@ export class CityScene {
     const live = this.opts.live.current;
     this.heads.update(live.signals);
     this.vehicleStats = this.vehicles.update(live.frames, {
-      ambulances: live.ambulances, scale: displayScale(dist), heightAt: this.heightAt, show: live.showVehicles, now: performance.now(),
+      ambulances: live.ambulances, scale: displayScale(dist), heightAt: this.heightAt, show: live.showVehicles, now: performance.now(), roadMap: this.roadMap,
     });
     this.renderer.render(this.scene, this.camera);
     if (this.firstVehiclesFrameAt === null && this.vehicleStats.vehicles > 0) this.firstVehiclesFrameAt = performance.now();

@@ -2,9 +2,11 @@ import { SNAPSHOT_STRIDE } from '@smtf/shared';
 import {
   BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial,
 } from 'three';
-import { interpolate, type FramePair } from '../sim/frames.ts';
+import type { FramePair } from '../sim/frames.ts';
 import { patchVehicle } from './shaders.ts';
 import { buildBeacon, buildVehicleModel, VARIANTS, type VehicleModel } from './vehicle-models.ts';
+import type { RoadMap } from './road-map.ts';
+import { sampleVehicles } from './vehicle-display.ts';
 import { kindOf, MODEL_LENGTH_M, variantOf, vehiclePose, type VehicleKind } from './vehicle-pose.ts';
 
 // Xe sim trong cảnh thành phố: mỗi (loại, biến thể màu) một InstancedMesh. Vị trí lấy nguyên từ ảnh chụp sim
@@ -34,6 +36,8 @@ export interface VehicleUpdateOpts {
   show: boolean;
   /** Mốc thời gian (ms) cho đèn hiệu nhấp nháy. */
   now: number;
+  /** Bản đồ nút giao để ánh xạ vị trí xe (xe dừng sau vạch, qua nút mượt). */
+  roadMap?: RoadMap | null;
 }
 
 export class Vehicles3D {
@@ -48,6 +52,7 @@ export class Vehicles3D {
   private counts = new Int32Array(0);
   private slot = new Int16Array(0);
   private readonly col = new Color();
+  private readonly edgeCache = new Map<number, string>();
 
   constructor(detail: 0 | 1 | 2) {
     patchVehicle(this.mat);
@@ -100,7 +105,7 @@ export class Vehicles3D {
     if (this.slot.length < frame.count) this.slot = new Int16Array(frame.count * 2);
     if (this.counts.length !== this.entries.length) this.counts = new Int32Array(this.entries.length);
     this.counts.fill(0);
-    const n = interpolate(frames, o.now, this.scratch);
+    const n = sampleVehicles(frames, o.now, o.roadMap ?? null, this.edgeCache, this.scratch);
     let total = 0;
     let amb = 0;
     for (let k = 0; k < n; k++) {
