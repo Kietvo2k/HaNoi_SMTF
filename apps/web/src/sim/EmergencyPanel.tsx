@@ -17,6 +17,7 @@ export function EmergencyPanel({ network, emergency, send }: Props) {
   };
   const latest = emergency?.latest ?? null;
   const active = (emergency?.activeIds.length ?? 0) > 0;
+  const samePoint = from === to;
   return (
     <section className="emergency-panel" data-testid="emergency-panel" aria-label="Xe cứu thương">
       <h2>Xe cứu thương</h2>
@@ -32,12 +33,20 @@ export function EmergencyPanel({ network, emergency, send }: Props) {
           </select>
         </label>
       </div>
-      <button
-        type="button" data-testid="emergency-call" disabled={from === to}
-        onClick={() => fire({ type: 'spawnEmergency', fromNode: from, toNode: to })}
-      >
-        Gọi cứu thương
-      </button>
+      <div className="row">
+        <button
+          type="button" data-testid="emergency-call" disabled={samePoint}
+          aria-describedby={samePoint ? 'emergency-same-hint' : undefined}
+          onClick={() => fire({ type: 'spawnEmergency', fromNode: from, toNode: to })}
+        >
+          Gọi cứu thương
+        </button>
+        {samePoint && (
+          <p id="emergency-same-hint" className="hint" data-testid="emergency-same-hint">
+            Điểm đi và điểm đến phải khác nhau
+          </p>
+        )}
+      </div>
       {latest && (
         <div className="emergency-latest" data-testid="emergency-latest">
           <dl>

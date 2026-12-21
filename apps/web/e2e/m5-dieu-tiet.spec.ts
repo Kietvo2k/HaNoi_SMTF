@@ -112,3 +112,29 @@ test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, c�
   }
   expect(w.errors).toEqual([]);
 });
+
+test('M5 cứu thương: Từ = Đến thì nút Gọi vô hiệu kèm gợi ý và aria-describedby', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+  const from = page.getByTestId('emergency-from');
+  const to = page.getByTestId('emergency-to');
+  const values = await from.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+  expect(values.length).toBeGreaterThan(1);
+  const same = values[2] ?? values[0]!;
+  await from.selectOption(same);
+  await to.selectOption(same);
+  const call = page.getByTestId('emergency-call');
+  await expect(call).toBeDisabled();
+  const hint = page.getByTestId('emergency-same-hint');
+  await expect(hint).toBeVisible();
+  await expect(hint).toHaveText('Điểm đi và điểm đến phải khác nhau');
+  await expect(call).toHaveAttribute('aria-describedby', 'emergency-same-hint');
+  await expect(hint).toHaveAttribute('id', 'emergency-same-hint');
+
+  const diff = values.find((v) => v !== same)!;
+  await to.selectOption(diff);
+  await expect(call).toBeEnabled();
+  await expect(hint).toBeHidden();
+  expect(await call.getAttribute('aria-describedby')).toBeNull();
+});
