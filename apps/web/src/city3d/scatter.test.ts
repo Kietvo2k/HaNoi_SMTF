@@ -19,6 +19,13 @@ describe('rải cây và đèn', () => {
     const w = walkLine([0, 0, 100, 0], 25);
     expect(w.map((p) => p[0])).toEqual([0, 25, 50, 75, 100]);
   });
+  it('cây OSM nằm trong lòng đường bị loại; không cây nào có tâm trong lòng đường', () => {
+    const inp = base();
+    inp.osmTrees = [200, 0, 200, 5, 200, -6]; // giữa đường và sát mép trong lòng đường (w12)
+    const a = scatterTrees(inp);
+    for (let i = 0; i < a.length; i += 4) expect(Math.abs(a[i + 1]!)).toBeGreaterThan(6);
+    expect(scatterTrees(inp).length).toBeGreaterThan(0);
+  });
   it('cây dọc đường không nằm trên lòng đường, ở hai bên, tất định', () => {
     const a = scatterTrees(base());
     expect(a.length).toBeGreaterThan(40);

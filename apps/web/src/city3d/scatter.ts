@@ -66,11 +66,14 @@ export function scatterTrees(inp: ScatterInput): Float32Array {
   const add = (x: number, y: number, seed: number, minDist = 3, bush = false): void => {
     if (!free(x, y, minDist)) return;
     taken.add(`${minDist}:${Math.floor(x / minDist)},${Math.floor(y / minDist)}`);
-    out.push(x, -y, bush ? 0.5 + rand01(seed, 1) * 0.6 : 0.8 + rand01(seed, 1) * 0.55, bush ? (rand01(seed, 3) < 0.12 ? 2 : 3) : Math.floor(rand01(seed, 2) * 3));
+    out.push(x, -y, bush ? 0.5 + rand01(seed, 1) * 0.6 : 0.8 + rand01(seed, 1) * 0.5, bush ? (rand01(seed, 3) < 0.12 ? 2 : 3) : Math.floor(rand01(seed, 2) * 3));
   };
   const ok = (x: number, y: number): boolean => !inp.buildings.has(x, y) && !inp.water.has(x, y) && !inp.roadMask.has(x, y);
 
-  for (let i = 0; i + 1 < inp.osmTrees.length; i += 2) add(inp.osmTrees[i]!, inp.osmTrees[i + 1]!, i + 7, 1.5);
+  for (let i = 0; i + 1 < inp.osmTrees.length; i += 2) {
+    const x = inp.osmTrees[i]!, y = inp.osmTrees[i + 1]!;
+    if (ok(x, y)) add(x, y, i + 7, 1.5);
+  }
 
   for (const r of inp.roads) {
     const rule = TREE_ROADS[r.k];
