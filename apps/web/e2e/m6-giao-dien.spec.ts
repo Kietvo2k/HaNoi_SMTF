@@ -126,6 +126,47 @@ test('M6 mobile 390×844: bản đồ cao ít nhất 50% màn hình, không cu�
   expect(errors).toEqual([]);
 });
 
+test('M9 mobile 360×780: thanh trên ≤ 120 px, bản đồ ≥ 50%, đệm đáy bằng dòng thời gian, cuộn hết không bị che', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+  page.on('pageerror', (err) => errors.push(err.message));
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('/');
+  await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+  const m = await page.evaluate(() => {
+    const rect = (sel: string): DOMRect => document.querySelector(sel)!.getBoundingClientRect();
+    const body = document.querySelector('.body') as HTMLElement;
+    return {
+      vh: innerHeight,
+      headerH: rect('.app-header').height,
+      mapH: rect('.map-wrap').height,
+      timelineH: rect('.timeline').height,
+      bodyPadBottom: parseFloat(getComputedStyle(body).paddingBottom),
+      scrollW: document.documentElement.scrollWidth,
+      clientW: document.documentElement.clientWidth,
+    };
+  });
+  expect(m.headerH).toBeLessThanOrEqual(120);
+  expect(m.mapH).toBeGreaterThanOrEqual(m.vh * 0.5);
+  expect(m.bodyPadBottom).toBeCloseTo(m.timelineH, 0);
+  expect(m.scrollW).toBeLessThanOrEqual(m.clientW);
+  await page.evaluate(() => {
+    const ws = document.querySelector('.workspace') as HTMLElement;
+    ws.scrollTo(0, ws.scrollHeight);
+  });
+  await expect.poll(async () => page.evaluate(() => {
+    const ws = document.querySelector('.workspace') as HTMLElement;
+    return ws.scrollTop > 0 && Math.abs(ws.scrollTop + ws.clientHeight - ws.scrollHeight) < 2;
+  }), { timeout: 5_000 }).toBe(true);
+  const end = await page.evaluate(() => ({
+    panelBottom: document.querySelector('.side-panel')!.getBoundingClientRect().bottom,
+    timelineTop: document.querySelector('.timeline')!.getBoundingClientRect().top,
+  }));
+  expect(end.panelBottom).toBeLessThanOrEqual(end.timelineTop + 0.5);
+  expect(errors).toEqual([]);
+});
+
 test('M6 mobile 390×844: cuộn chuột trên dải Dòng thời gian cuộn nội dung', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });

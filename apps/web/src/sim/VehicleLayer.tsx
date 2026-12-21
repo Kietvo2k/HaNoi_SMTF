@@ -5,7 +5,6 @@ import { interpolate, type FramePair } from './frames.ts';
 import { makeProjector, screenAngle, toScreen } from './projector.ts';
 
 // Lớp canvas vẽ xe trên bản đồ, 60 FPS, nội suy giữa hai ảnh chụp liên tiếp (chu kỳ đo được).
-const COLORS = ['#2563eb', '#dc2626', '#d97706']; // xe máy, ô tô, buýt
 const SIZE_M: ReadonlyArray<readonly [number, number]> = [[1.9, 0.8], [4.5, 1.8], [12, 2.5]]; // dài, rộng
 
 type Props = { map: MapLibreMap | null; frames: FramePair; origin: Origin | null };
@@ -18,6 +17,8 @@ export function VehicleLayer({ map, frames, origin }: Props) {
     if (!el || !map || !origin) return;
     const ctx = el.getContext('2d');
     if (!ctx) throw new Error('Trình duyệt không hỗ trợ canvas 2D');
+    const css = getComputedStyle(document.documentElement);
+    const colors = ['--vehicle-motorbike', '--vehicle-car', '--vehicle-bus'].map((name) => css.getPropertyValue(name).trim());
     let raf = 0;
     let scratch = new Float32Array(0);
     let lastMark = -Infinity;
@@ -48,7 +49,7 @@ export function VehicleLayer({ map, frames, origin }: Props) {
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(screenAngle(proj, scratch[o + 3]!));
-        ctx.fillStyle = COLORS[cls] ?? COLORS[1]!;
+        ctx.fillStyle = colors[cls] ?? colors[1]!;
         ctx.fillRect(-len, -wid / 2, len, wid); // đầu xe ở (x, y), thân kéo về phía sau
         ctx.restore();
         drawn++;

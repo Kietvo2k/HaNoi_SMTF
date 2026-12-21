@@ -1,17 +1,19 @@
-import { fmtVi } from '@smtf/sim';
-import type { SignalView, SimCommand } from '@smtf/shared';
+import type { NetworkData, SignalView, SimCommand } from '@smtf/shared';
 import { useState } from 'react';
+import { fmtSo } from './format.ts';
 import { GreenWaveChart } from './GreenWaveChart.tsx';
 import { useLayers } from './layers-store.ts';
+import { nodeDisplayName } from './node-label.ts';
 import { simStore } from './store.ts';
 
 const STATE_LABEL: Readonly<Record<number, string>> = { 0: 'Đỏ', 1: 'Vàng', 2: 'Xanh' };
-const STATE_COLOR: Readonly<Record<number, string>> = { 0: '#dc2626', 1: '#b45309', 2: '#15803d' };
+const STATE_CLASS: Readonly<Record<number, string>> = { 0: 'state-red', 1: 'state-amber', 2: 'state-green' };
 
 // Giữ thời hạn ép pha người dùng đã nhập qua lần dựng lại panel (đổi chế độ xem, nạp kịch bản).
 let savedDurationS = 15;
 
 type Props = {
+  network: NetworkData;
   send: (cmd: SimCommand) => Promise<void>;
   signals: SignalView | null;
   selectedId: string | null;
@@ -19,7 +21,7 @@ type Props = {
   simTimeS: number;
 };
 
-export function SignalPanel({ send, signals, selectedId, onSelect, simTimeS }: Props) {
+export function SignalPanel({ network, send, signals, selectedId, onSelect, simTimeS }: Props) {
   const [duration, setDurationState] = useState(savedDurationS);
   const setDuration = (next: number): void => {
     savedDurationS = next;
@@ -31,23 +33,25 @@ export function SignalPanel({ send, signals, selectedId, onSelect, simTimeS }: P
   };
   const ctrls = signals?.controllers ?? [];
   const current = ctrls.find((c) => c.id === selectedId) ?? ctrls[0] ?? null;
+  const namesOf = (ids: readonly string[]): string => ids.map((id) => nodeDisplayName(network, id)).join(' · ');
   return (
     <section className="signal-panel" data-testid="signal-panel" aria-label="Đèn tín hiệu">
       <h2>Đèn tín hiệu</h2>
-      {!signals && <p>Chưa nạp kịch bản để hiện trạng thái đèn.</p>}
+      {!signals && <p className="empty-state">Chưa nạp kịch bản để hiện trạng thái đèn.</p>}
       {signals && current && (
         <>
-          <label>Bộ điều khiển{' '}
+          <label>
+            Bộ điều khiển{' '}
             <select data-testid="signal-controller" value={current.id} onChange={(e) => onSelect(e.target.value)}>
-              {ctrls.map((c) => <option key={c.id} value={c.id}>{c.id}</option>)}
+              {ctrls.map((c) => <option key={c.id} value={c.id}>{namesOf(c.nodes)}</option>)}
             </select>
           </label>
           <dl>
-            <dt>Nút</dt><dd>{current.nodes.join(', ')}</dd>
-            <dt>Chu kỳ / lệch pha</dt><dd>{fmtVi(current.cycleS, 1)} s / {fmtVi(current.offsetS, 1)} s</dd>
+            <dt>Nút</dt><dd className="wrap">{namesOf(current.nodes)}</dd>
+            <dt>Chu kỳ / lệch pha</dt><dd>{fmtSo(current.cycleS, 1)} s / {fmtSo(current.offsetS, 1)} s</dd>
             {current.manualRemainingS !== null && (
               <>
-                <dt>Điều khiển tay còn</dt><dd data-testid="signal-manual-remaining">{fmtVi(current.manualRemainingS, 1)} s</dd>
+                <dt>Điều khiển tay còn</dt><dd data-testid="signal-manual-remaining">{fmtSo(current.manualRemainingS, 1)} s</dd>
               </>
             )}
           </dl>
@@ -57,12 +61,13 @@ export function SignalPanel({ send, signals, selectedId, onSelect, simTimeS }: P
               {current.groups.map((g, gi) => {
                 const pid = g.phaseIds[0] ?? '';
                 const node = pid.split(':')[0] ?? '';
+                const phaseLabel = g.phaseIds.map((id) => id.split(':').slice(1).join(':') || id).join(', ');
                 return (
                   <tr key={gi} data-testid={`signal-group-${gi}`}>
-                    <td>{g.phaseIds.join(', ')}</td>
-                    <td style={{ color: STATE_COLOR[g.state] }}>{STATE_LABEL[g.state] ?? '?'}</td>
-                    <td data-testid={`signal-pressure-${gi}`} data-value={g.pressure.toFixed(2)}>{fmtVi(g.pressure, 1)}</td>
-                    <td>{fmtVi(g.waitS, 1)}</td>
+                    <td>{phaseLabel}</td>
+                    <td className={STATE_CLASS[g.state] ?? ''}>{STATE_LABEL[g.state] ?? '?'}</td>
+                    <td data-testid={`signal-pressure-${gi}`} data-value={g.pressure.toFixed(2)}>{fmtSo(g.pressure, 1)}</td>
+                    <td>{fmtSo(g.waitS, 1)}</td>
                     <td>
                       <button
                         type="button" data-testid={`signal-force-${gi}`} disabled={!pid}
@@ -76,7 +81,8 @@ export function SignalPanel({ send, signals, selectedId, onSelect, simTimeS }: P
               })}
             </tbody>
           </table>
-          <label>Thời hạn ép pha (s){' '}
+          <label>
+            Thời hạn ép pha (s){' '}
             <input
               data-testid="signal-duration" type="number" min={1} max={600} value={duration}
               onChange={(e) => setDuration(Math.min(600, Math.max(1, Math.floor(Number(e.target.value) || 1))))}
