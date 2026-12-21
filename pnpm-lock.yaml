@@ -62,6 +62,9 @@ importers:
       '@smtf/sim':
         specifier: workspace:*
         version: link:../../packages/sim
+      earcut:
+        specifier: ^3.2.5
+        version: 3.2.5
       maplibre-gl:
         specifier: ^5.24.2
         version: 5.24.2

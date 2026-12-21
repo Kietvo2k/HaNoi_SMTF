@@ -1,6 +1,6 @@
 import { PCU } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { CompareView } from './compare/CompareView.tsx';
 import { basemap, network } from './data/hoan-kiem.ts';
 import { NetworkMap } from './map/NetworkMap.tsx';
@@ -35,6 +35,12 @@ import { PresentationBar } from './present/PresentationBar.tsx';
 import { SCENES, sceneCommands, type SceneDef } from './present/scenes.ts';
 
 const stats = networkStats(network);
+
+// M8: cảnh thành phố 3D mới bật bằng ?city3d=1. CHƯA là mặc định: e2e m7-3d (3.000 xe ≥ 20 FPS) chưa đạt ổn định trên cảnh mới
+// (số đo thật ghi trong plan M8), nên "Chế độ 3D" mặc định vẫn là cảnh bản đồ nghiêng M7.
+const CITY3D = new URLSearchParams(window.location.search).has('city3d');
+const NO_IDS: readonly number[] = [];
+const City3D = lazy(() => import('./city3d/City3D.tsx').then((m) => ({ default: m.City3D })));
 
 export function App() {
   const [edge, setEdge] = useState<EdgeProps | null>(null);
@@ -184,10 +190,21 @@ export function App() {
               map={map} frames={sim.frames} origin={origin} network={network} send={sim.send}
               onSelectEdge={onSelectEdge} onSelectVehicle={onSelectVehicle}
             />
-            <Scene3D
-              enabled={mode3d} map={map} network={network} basemap={basemap} frames={sim.frames}
-              signals={signals} showVehicles={showVehicles} showHeat={showHeat}
-            />
+            {!CITY3D ? (
+              <Scene3D
+                enabled={mode3d} map={map} network={network} basemap={basemap} frames={sim.frames}
+                signals={signals} showVehicles={showVehicles} showHeat={showHeat}
+              />
+            ) : (
+              mode3d && (
+                <Suspense fallback={null}>
+                  <City3D
+                    enabled network={network} frames={sim.frames} signals={signals}
+                    emergencyIds={emergency?.activeIds ?? NO_IDS} showVehicles={showVehicles}
+                  />
+                </Suspense>
+              )
+            )}
           </div>
           <aside className={`side-panel${panelOpen ? '' : ' collapsed'}`} aria-label="Bảng điều khiển mô phỏng">
             <div className="panel-head">

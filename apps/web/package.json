@@ -15,6 +15,7 @@
     "@smtf/network": "workspace:*",
     "@smtf/shared": "workspace:*",
     "@smtf/sim": "workspace:*",
+    "earcut": "^3.2.5",
     "maplibre-gl": "^5.24.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

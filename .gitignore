@@ -4,3 +4,7 @@ dist/
 !.env.example
 .vercel/
 coverage/
+
+# Dữ liệu OSM thô của thành phố 3D (lớn); tải lại: pnpm --filter @smtf/network fetch-city
+data/hoan-kiem/city/osm-city-raw.json
+data/hoan-kiem/city/.cache/
