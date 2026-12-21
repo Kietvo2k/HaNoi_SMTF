@@ -138,7 +138,7 @@ export function buildCity(input: readonly RawElement[], opt: CityOptions): CityD
       if (!clipped) continue;
       const item: CityPoly = { i: el.id, p: clipped.map(flat) };
       if (t.name) item.n = t.name;
-      if (isWater) water.push(item);
+      if (isWater) water.push(t.water === 'river' || t.waterway === 'riverbank' ? { ...item, k: 'river' } : item);
       else green.push({ ...item, k: gk! });
     }
   }

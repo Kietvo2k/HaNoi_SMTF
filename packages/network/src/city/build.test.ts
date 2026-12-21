@@ -16,6 +16,7 @@ const els: RawElement[] = [
   { type: 'way', id: 11, tags: { highway: 'primary', bridge: 'yes', layer: '1' }, geometry: g([[105.86, 21.02], [105.87, 21.02]]) },
   { type: 'way', id: 12, tags: { railway: 'rail' }, geometry: g([[105.84, 21.01], [105.84, 21.04]]) },
   { type: 'way', id: 20, tags: { natural: 'water', name: 'Hồ Hoàn Kiếm' }, geometry: sqAt(105.852, 21.028, 0.003) },
+  { type: 'way', id: 22, tags: { natural: 'water', water: 'river' }, geometry: sqAt(105.87, 21.02, 0.003) },
   { type: 'way', id: 21, tags: { leisure: 'park' }, geometry: sqAt(105.84, 21.02, 0.002) },
   { type: 'node', id: 30, tags: { natural: 'tree' }, lon: 105.85, lat: 21.02 },
   { type: 'node', id: 31, tags: { highway: 'street_lamp' }, lon: 105.851, lat: 21.02 },
@@ -49,7 +50,9 @@ describe('buildCity', () => {
     expect(a.roads.find((r) => r.i === 12)).toMatchObject({ k: 'rail' });
   });
   it('nước, xanh, cây, đèn, địa danh', () => {
-    expect(a.water.length).toBe(1);
+    expect(a.water.length).toBe(2);
+    expect(a.water.find((w) => w.i === 22)?.k).toBe('river');
+    expect(a.water.find((w) => w.i === 20)?.k).toBeUndefined();
     expect(a.green.length).toBe(1);
     expect(a.trees.length).toBe(2);
     expect(a.lamps.length).toBe(2);

@@ -11,7 +11,8 @@ const PAUSE_MS = 6_000;
 
 type Elem = { type: string; id: number; [k: string]: unknown };
 
-const GROUPS: Array<{ name: string; body: (b: string) => string }> = [
+// Lưu ý: `out geom tags` bỏ mất thành viên của relation, nên relation lấy riêng ở nhóm cuối bằng `out geom`.
+const GROUPS: Array<{ name: string; body: (b: string) => string; full?: boolean }> = [
   {
     name: 'nhà',
     body: (b) => `way["building"]${b}; way["building:part"]${b}; relation["building"]${b}; relation["building:part"]${b};`,
@@ -32,11 +33,18 @@ const GROUPS: Array<{ name: string; body: (b: string) => string }> = [
       node["name"]["amenity"~"^(theatre|place_of_worship|marketplace|post_office)$"]${b}; way["name"]["amenity"~"^(theatre|place_of_worship|marketplace|post_office)$"]${b};
       node["name"]["railway"="station"]${b}; way["name"]["railway"="station"]${b};`,
   },
+  {
+    name: 'relation',
+    full: true,
+    body: (b) => `relation["building"]${b}; relation["building:part"]${b}; relation["man_made"="bridge"]${b};
+      relation["natural"="water"]${b}; relation["water"]${b}; relation["waterway"="riverbank"]${b};
+      relation["leisure"~"^(park|garden)$"]${b}; relation["landuse"~"^(grass|forest|recreation_ground)$"]${b}; relation["natural"~"^(wood|scrub)$"]${b};`,
+  },
 ];
 
-async function query(body: string): Promise<Elem[]> {
-  const q = `[out:json][timeout:240];(${body});out geom tags;`;
-  for (let attempt = 1; attempt <= 8; attempt++) {
+async function query(body: string, full = false): Promise<Elem[]> {
+  const q = `[out:json][timeout:240];(${body});out geom${full ? "" : " tags"};`;
+  for (let attempt = 1; attempt <= 40; attempt++) {
     const res = await fetch(ENDPOINT, {
       method: 'POST',
       body: new URLSearchParams({ data: q }),
@@ -47,10 +55,10 @@ async function query(body: string): Promise<Elem[]> {
       if (json.remark) throw new Error(`Overpass trả dữ liệu không đầy đủ: ${json.remark}`);
       return json.elements;
     }
-    console.log(`  Overpass mã ${res?.status ?? "mất kết nối"}, thử lại lần ${attempt} sau ${attempt * 30}s`);
-    await new Promise((r) => setTimeout(r, attempt * 30_000));
+    console.log(`  Overpass mã ${res?.status ?? "mất kết nối"}, thử lại lần ${attempt} sau ${Math.min(attempt * 30, 240)}s`);
+    await new Promise((r) => setTimeout(r, Math.min(attempt * 30, 240) * 1000));
   }
-  throw new Error('Overpass không trả lời sau 8 lần thử');
+  throw new Error('Overpass không trả lời sau 40 lần thử');
 }
 
 const cacheDir = new URL('../../../data/hoan-kiem/city/.cache/', import.meta.url);
@@ -66,11 +74,15 @@ for (let r = 0; r < ROWS; r++) {
       try {
         els = JSON.parse(await readFile(cacheFile, 'utf8')) as Elem[];
       } catch {
-        els = await query(g.body(cell));
+        els = await query(g.body(cell), g.full);
         await writeFile(cacheFile, JSON.stringify(els));
         await new Promise((res) => setTimeout(res, PAUSE_MS));
       }
-      for (const el of els) merged.set(`${el.type}/${el.id}`, el);
+      for (const el of els) {
+        const key = `${el.type}/${el.id}`;
+        if (el.type === "relation" && merged.get(key)?.members && !el.members) continue; // giữ bản relation có thành viên
+        merged.set(key, el);
+      }
       console.log(`ô ${r},${c} nhóm ${g.name}: ${els.length} phần tử (gộp ${merged.size})`);
     }
   }
