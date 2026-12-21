@@ -116,3 +116,18 @@ Số đo M4 trên là trước khi gộp M3/M5 (định tuyến động, xe li�
 ## 9. Nợ kỹ thuật còn lại
 
 Xem `PLAN.md` mục "Nợ kỹ thuật" (movements quay đầu/cấm rẽ theo hướng, validate chưa kiểm movement trỏ cạnh thiếu, ghi nguồn ODbL trong network.json, trần 90 s chỉ bảo đảm khi ≤ 2 nhóm pha, làn sóng xanh với cảm ứng chỉ khởi động pha, công tắc chống bầy đàn, đồ thị dò đường theo cạnh chưa theo làn, cạnh bóng sai chiều, ...).
+
+## 10. Bổ sung buổi sáng 21/12 (06:13–08:20, chỉ DeepSeek viết mã, Haiku test thực tế)
+
+| Việc | Kết quả | SHA gộp |
+|---|---|---|
+| Kịch bản "Cao điểm tăng dần" (người dùng chọn hướng tải tăng dần cho PI) | Sinh xe Poisson không thuần nhất (thinning), F = 2 chọn theo quy tắc chốt trước; gating bật thật 5/5 seed và ở cảnh thuyết trình 5; **PI vẫn chưa đạt** (sai lệch 371% [246; 496], mật độ ~35 vs k_c 7,5, ~5.800 xe chờ vào) → còn nhiều lối vào không đèn | 6c4235e |
+| M7 3D (người dùng yêu cầu; spec xếp ở giai đoạn 6) | Dựng từ chính network.json/basemap.json đã kiểm; three.js InstancedMesh nạp lười (bản 2D +4,5 kB); mở 3D 87 ms (ngưỡng 3 s, bản cũ 29–35 s); 29,9–30,3 FPS với > 3.000 xe trên SwiftShader (ngưỡng 20); 0 request ngoài | fe31318 |
+| Sửa sau test thực tế lần 1 | Lỗi trang "Could not compile fragment shader" (clippingMask của MapLibre trên SwiftShader cũ, tự khôi phục) được bắt + e2e; tự nạp kịch bản khi mở; cảnh 4/5 cuộn tới tab; bảng vi phạm; cột So sánh; nhãn Gating; bản đồ mobile ≥ 50%; xe 3D phóng to dễ nhìn | f3dde9d |
+| Sửa sau test thực tế lần 2 | Giữ thời hạn ép pha khi panel dựng lại; gợi ý khi cứu thương Từ = Đến; cuộn mobile qua dải thời gian | b558e46 |
+
+**Test thực tế (Haiku, Playwright headless trên bản build tĩnh, chụp ảnh và xem từng ảnh):** lần 2 đạt 27/28 bước (bước còn lại do script chờ sai, chức năng ép pha đúng), 0 lỗi console, 0 pageerror, 0 request ngoài origin; các lỗi vừa của lần 1 đã hết. Báo cáo: `SMTF_REFACTOR-wt/_dieuphoi/haiku-test/`, `haiku-test2/` (ngoài repo).
+
+**Cổng kiểm cuối trên main (b558e46):** `CI=1 pnpm check` exit 0 — 71 tệp / 474 test, bench:check ĐẠT 3/3, build xanh, Playwright 23/23 (gồm 3D, SwiftShader, mobile).
+
+**Còn mở:** tiêu chí PI (cần chọn tiếp: điều tiết cả lối vào không đèn, hoặc đổi tiêu chí); deploy Vercel do người dùng tự làm.
