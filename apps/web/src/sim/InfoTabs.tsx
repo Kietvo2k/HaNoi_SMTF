@@ -27,6 +27,10 @@ const TABS: ReadonlyArray<{ id: Tab; label: string; testId: string }> = [
 const KIND_LABEL: Record<string, string> = { red_light: 'Vượt đèn đỏ', wrong_way: 'Đi sai chiều', banned_left_turn: 'Rẽ trái cấm' };
 const CLASS_LABEL: Record<string, string> = { motorbike: 'Xe máy', car: 'Ô tô', bus: 'Buýt' };
 
+export function mfdKcLabelProps(kcX: number, width: number): { x: number; anchor: 'start' | 'end' } {
+  return kcX > width - 58 ? { x: kcX - 4, anchor: 'end' } : { x: kcX + 3, anchor: 'start' };
+}
+
 function MfdChart({ mfd }: { mfd: MfdView }) {
   const pts = mfd.history;
   const W = 276;
@@ -37,13 +41,15 @@ function MfdChart({ mfd }: { mfd: MfdView }) {
   const sx = (k: number): number => pad + (k / maxK) * (W - pad - 8);
   const sy = (q: number): number => H - 20 - (q / maxQ) * (H - pad - 8);
   const poly = pts.map((p) => `${sx(p.k).toFixed(1)},${sy(p.q).toFixed(1)}`).join(' ');
+  const kcX = sx(mfd.kc);
+  const kcLabel = mfdKcLabelProps(kcX, W);
   return (
     <svg data-testid="mfd-chart" width={W} height={H} role="img" aria-label="Đồ thị MFD vùng">
       <rect x={0} y={0} width={W} height={H} fill="#f8fafc" stroke="#cbd5e1" />
       <line x1={pad} y1={H - 20} x2={W - 4} y2={H - 20} stroke="#64748b" />
       <line x1={pad} y1={8} x2={pad} y2={H - 20} stroke="#64748b" />
-      <line data-testid="mfd-kc-line" x1={sx(mfd.kc)} y1={8} x2={sx(mfd.kc)} y2={H - 20} stroke="#dc2626" strokeDasharray="4 3" />
-      <text x={sx(mfd.kc) + 3} y={16} fontSize={10} fill="#b91c1c">k_c {fmtVi(mfd.kc, 1)}</text>
+      <line data-testid="mfd-kc-line" x1={kcX} y1={8} x2={kcX} y2={H - 20} stroke="#dc2626" strokeDasharray="4 3" />
+      <text x={kcLabel.x} y={16} fontSize={10} textAnchor={kcLabel.anchor} fill="#b91c1c">k_c {fmtVi(mfd.kc, 1)}</text>
       <polyline points={poly} fill="none" stroke="#2563eb" strokeWidth={1.5} />
       <circle data-testid="mfd-current" data-k={mfd.k} data-q={mfd.q} cx={sx(mfd.k)} cy={sy(mfd.q)} r={4.5} fill={mfd.active ? '#16a34a' : '#f97316'} stroke="#fff" />
       <text x={W / 2} y={H - 4} fontSize={10} textAnchor="middle" fill="#334155">k (PCU/km/làn)</text>

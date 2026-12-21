@@ -13,12 +13,13 @@ type Props = {
   landmarks?: LandmarksData;
   rules?: Rules;
   scenarioId?: string;
+  hidePedestrianLegend?: boolean;
   onSelectEdge: (edge: EdgeProps) => void;
   onMapReady?: (map: maplibregl.Map | null) => void;
 };
 
 export function NetworkMap({
-  network, basemap, landmarks = defaultLandmarks, rules = defaultRules, scenarioId = '', onSelectEdge, onMapReady,
+  network, basemap, landmarks = defaultLandmarks, rules = defaultRules, scenarioId = '', hidePedestrianLegend = false, onSelectEdge, onMapReady,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -113,7 +114,7 @@ export function NetworkMap({
     map.setLayoutProperty('pho-di-bo', 'visibility', scenarioId === 'toi-cuoi-tuan' ? 'visible' : 'none');
   }, [ready, scenarioId]);
 
-  const pedestrianOn = scenarioId === 'toi-cuoi-tuan';
+  const pedestrianOn = scenarioId === 'toi-cuoi-tuan' && !hidePedestrianLegend;
 
   return (
     <>
