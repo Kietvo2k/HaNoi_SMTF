@@ -1,14 +1,12 @@
 import earcut from 'earcut';
-import { buildingColor } from './colors.ts';
+import { buildingColor, TILE_AREA_MAX_M2, TILE_HEIGHT_MAX_M } from './colors.ts';
 import type { CityBuilding } from './city-types.ts';
 import { MeshBuilder } from './mesh-builder.ts';
 import { rand01 } from './rand.ts';
+import { addRoofDetails, type DetailLevel } from './roof-details.ts';
+import { addWalls, type P } from './walls.ts';
 
-// Khối nhà: tường (UV theo mét để cửa sổ đúng tầng 3,2 m), mái phẳng hoặc mái dốc cho nhà nhỏ phố cổ.
-export const BAY_W_M = 3.0;
-export const FLOOR_H_M = 3.2;
-type P = [number, number];
-
+// Khối nhà: tường (UV theo mét để cửa sổ đúng tầng 3,2 m), mái phẳng có gờ + thiết bị hoặc mái dốc cho nhà nhỏ phố cổ.
 const signedArea = (r: readonly P[]): number => {
   let s = 0;
   for (let i = 0; i < r.length; i++) {
@@ -23,32 +21,6 @@ function toRing(flat: readonly number[], ccw: boolean): P[] {
   const r: P[] = [];
   for (let k = 0; k < flat.length; k += 2) r.push([flat[k]!, flat[k + 1]!]);
   return signedArea(r) > 0 === ccw ? r : r.reverse();
-}
-
-/** Tường quanh một vòng (ngoài CCW, lỗ CW): pháp tuyến hướng ra khỏi phần đặc. */
-export function addWalls(
-  mb: MeshBuilder, ring: readonly P[], y0: number, y1: number,
-  col: readonly [number, number, number], windows: boolean, uOff: number,
-): void {
-  let u = uOff;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % ring.length]!;
-    const dx = b[0] - a[0];
-    const dn = b[1] - a[1];
-    const len = Math.hypot(dx, dn);
-    if (len < 0.05) continue;
-    const nx = dn / len;
-    const nz = dx / len;
-    const w = windows ? 1 : 0;
-    const v0 = mb.vertex(a[0], y0, -a[1], nx, 0, nz, col[0], col[1], col[2], u, y0, w);
-    const v1 = mb.vertex(b[0], y0, -b[1], nx, 0, nz, col[0], col[1], col[2], u + len, y0, w);
-    const v2 = mb.vertex(b[0], y1, -b[1], nx, 0, nz, col[0], col[1], col[2], u + len, y1, w);
-    const v3 = mb.vertex(a[0], y1, -a[1], nx, 0, nz, col[0], col[1], col[2], u, y1, w);
-    mb.tri(v0, v1, v2);
-    mb.tri(v0, v2, v3);
-    u += len;
-  }
 }
 
 /** Mặt phẳng nhiều đỉnh (lồi) với pháp tuyến tính từ hình học, lật cho khớp hướng `hint`. */
@@ -127,22 +99,21 @@ function gableRoof(mb: MeshBuilder, ring: readonly P[], y: number, roof: readonl
   return true;
 }
 
-const PITCH_AREA_MAX = 260;
-const PITCH_H_MAX = 18;
-
-/** Thêm một toà nhà (tường + mái) vào bộ dựng. */
-export function addBuilding(mb: MeshBuilder, b: CityBuilding): void {
+/** Thêm một toà nhà (tường + mái); `detail` > 0 thêm gờ mái và thiết bị trên mái phẳng. */
+export function addBuilding(mb: MeshBuilder, b: CityBuilding, detail: DetailLevel = 0): void {
   const outer = toRing(b.p[0]!, true);
   if (outer.length < 3) return;
   const holes = b.p.slice(1).map((h) => toRing(h, false));
-  const color = buildingColor(b.i, b.t, b.z, b.h);
-  const y0 = b.min ?? 0;
-  const windows = b.t !== 'minor' && b.h - y0 > 5;
-  const uOff = Math.floor(rand01(b.i, 5) * 8) * BAY_W_M;
   const area = Math.abs(signedArea(outer));
-  const pitched = color.tile && !b.pod && b.h <= PITCH_H_MAX && area <= PITCH_AREA_MAX && b.roof !== 'flat' && b.t !== 'ind';
-  addWalls(mb, outer, y0, b.h, color.wall, windows, uOff);
-  for (const h of holes) addWalls(mb, h, y0, b.h, color.wall, windows, uOff);
+  const color = buildingColor(b.i, b.t, b.z, b.h, area);
+  const y0 = b.min ?? 0;
+  const kind = b.t !== 'minor' && b.h - y0 > 5 ? color.windowKind : 0;
+  const win = kind === 0 ? 0 : kind + 0.05 + rand01(b.i, 77) * 0.85;
+  const uOff = Math.floor(rand01(b.i, 5) * 8) * 3;
+  const pitched = color.tile && !b.pod && b.h <= TILE_HEIGHT_MAX_M && area <= TILE_AREA_MAX_M2 && b.roof !== 'flat' && b.t !== 'ind';
+  addWalls(mb, outer, y0, b.h, color.wall, win, uOff);
+  for (const h of holes) addWalls(mb, h, y0, b.h, color.wall, win, uOff);
   if (pitched && holes.length === 0 && gableRoof(mb, outer, b.h, color.roof, color.wall)) return;
   flatRoof(mb, [outer, ...holes], b.h, color.roof);
+  if (holes.length === 0 && !b.pod) addRoofDetails(mb, outer, b.h, color.wall, b.i, area, detail);
 }

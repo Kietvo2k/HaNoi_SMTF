@@ -1,5 +1,5 @@
 import { CanvasTexture, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
-import { BAY_W_M, FLOOR_H_M } from './buildings-mesh.ts';
+import { BAY_W_M, FLOOR_H_M } from './walls.ts';
 import { rand01 } from './rand.ts';
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -9,33 +9,78 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
   return [c, c.getContext('2d')!];
 }
 
-/** Một nhịp cửa sổ (3,0 m × 3,2 m): nền trắng (nhân với màu tường), ô cửa tối có khung và gờ. */
-export function windowTexture(): CanvasTexture {
-  const [c, g] = canvas(128, 128);
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, 128, 128);
-  const x = 26, y = 22, w = 76, h = 78;
-  g.fillStyle = '#d9d4c8';
-  g.fillRect(x - 5, y - 4, w + 10, h + 8);
-  const grad = g.createLinearGradient(0, y, 0, y + h);
-  grad.addColorStop(0, '#46586b');
-  grad.addColorStop(1, '#2d3b49');
-  g.fillStyle = grad;
-  g.fillRect(x, y, w, h);
-  g.fillStyle = '#e6e1d4';
-  g.fillRect(x + w / 2 - 2, y, 4, h);
-  g.fillRect(x, y + h * 0.42, w, 3);
-  g.fillStyle = '#b9b3a4';
-  g.fillRect(x - 8, y + h + 4, w + 16, 5);
-  g.fillStyle = 'rgba(0,0,0,0.12)';
-  g.fillRect(0, 118, 128, 10);
-  const t = new CanvasTexture(c);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.repeat.set(1 / BAY_W_M, 1 / FLOOR_H_M);
-  t.colorSpace = SRGBColorSpace;
-  t.minFilter = LinearMipmapLinearFilter;
-  t.anisotropy = 8;
-  return t;
+const CELL = 128;
+
+/** Vẽ một ô cửa sổ vào cột `col` của atlas; `mask` = true vẽ bản mặt nạ ô kính (trắng) cho ánh sáng đêm. */
+function drawCell(g: CanvasRenderingContext2D, col: number, mask: boolean): void {
+  g.save();
+  g.translate(col * CELL, 0);
+  const rect = (c: string, x: number, y: number, w: number, h: number): void => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  rect(mask ? '#000000' : '#ffffff', 0, 0, CELL, CELL);
+  if (col === 0) {
+    // Cửa sổ thường: khung xám nhạt, kính xanh tối, song đứng + ngang, gờ dưới.
+    const x = 26, y = 22, w = 76, h = 78;
+    if (mask) rect('#ffffff', x, y, w, h);
+    else {
+      rect('#d9d4c8', x - 5, y - 4, w + 10, h + 8);
+      const grad = g.createLinearGradient(0, y, 0, y + h);
+      grad.addColorStop(0, '#46586b');
+      grad.addColorStop(1, '#2d3b49');
+      g.fillStyle = grad;
+      g.fillRect(x, y, w, h);
+      rect('#e6e1d4', x + w / 2 - 2, y, 4, h);
+      rect('#e6e1d4', x, y + h * 0.42, w, 3);
+      rect('#b9b3a4', x - 8, y + h + 4, w + 16, 5);
+      rect('rgba(0,0,0,0.12)', 0, 118, CELL, 10);
+    }
+  } else if (col === 1) {
+    // Khu Pháp: cửa cao có hai cánh chớp xanh lục, gờ cửa kem.
+    const x = 40, y = 16, w = 48, h = 92;
+    if (mask) rect('#ffffff', x, y, w, h);
+    else {
+      rect('#f0e8d2', x - 6, y - 5, w + 12, h + 10);
+      rect('#41566a', x, y, w, h);
+      rect('#e6e1d4', x + w / 2 - 1.5, y, 3, h);
+      for (const sx of [x - 20, x + w]) {
+        rect('#8fc088', sx, y - 2, 20, h + 4);
+        for (let ly = y + 4; ly < y + h; ly += 6) rect('rgba(30,60,30,0.55)', sx + 2, ly, 16, 2);
+      }
+      rect('#cfc7b0', x - 10, y + h + 5, w + 20, 5);
+      rect('rgba(0,0,0,0.1)', 0, 118, CELL, 10);
+    }
+  } else {
+    // Mặt dựng kính: kính xanh nhạt phản sáng, khung nhôm mảnh.
+    if (mask) rect('#ffffff', 5, 14, 118, 98);
+    else {
+      const grad = g.createLinearGradient(0, 0, CELL, CELL);
+      grad.addColorStop(0, '#d9e7f3');
+      grad.addColorStop(0.5, '#a9c2d6');
+      grad.addColorStop(1, '#c8d9e8');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, CELL, CELL);
+      rect('#f4f6f8', 0, 0, CELL, 5);
+      rect('#f4f6f8', 0, 0, 4, CELL);
+      rect('#8e9aa6', 0, 112, CELL, 16);
+      rect('#f4f6f8', CELL / 2 - 1.5, 5, 3, 107);
+    }
+  }
+  g.restore();
+}
+
+/** Atlas 3 ô: màu cửa sổ (nhân với màu tường) và mặt nạ ô kính; ô = 3,0 m × 3,2 m. */
+export function windowAtlas(): { map: CanvasTexture; pane: CanvasTexture } {
+  const make = (mask: boolean): CanvasTexture => {
+    const [c, g] = canvas(CELL * 3, CELL);
+    for (let k = 0; k < 3; k++) drawCell(g, k, mask);
+    const t = new CanvasTexture(c);
+    t.wrapS = t.wrapT = RepeatWrapping;
+    t.repeat.set(1 / BAY_W_M, 1 / FLOOR_H_M);
+    t.colorSpace = mask ? NoColorSpace : SRGBColorSpace;
+    t.minFilter = LinearMipmapLinearFilter;
+    t.anisotropy = mask ? 1 : 8;
+    return t;
+  };
+  return { map: make(false), pane: make(true) };
 }
 
 /** Nhiễu nhẹ nhân với màu mặt đất để không bệt (lặp mỗi 28 m). */

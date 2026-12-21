@@ -1,4 +1,5 @@
 import type { CityPoly, CityRoad } from './city-types.ts';
+import { sampleDistanceField, type DistanceField } from './distance-field.ts';
 import { rand01 } from './rand.ts';
 import { PolyIndex, RoadMask } from './spatial.ts';
 
@@ -14,6 +15,8 @@ export interface ScatterInput {
   osmLamps: readonly number[];
   /** 0..1: tỉ lệ cây rải thêm (nấc chất lượng). */
   density: number;
+  /** Bãi sông: bụi cây rải ở nơi cách nước ≤ maxDist (m), xác suất giảm dần theo khoảng cách. */
+  bush?: { df: DistanceField; maxDist: number };
 }
 
 const TREE_ROADS: Readonly<Record<string, { every: number; p: number; side: number }>> = {
@@ -60,10 +63,10 @@ export function scatterTrees(inp: ScatterInput): Float32Array {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (taken.has(`${minDist}:${cx + a},${cy + b}`)) return false;
     return true;
   };
-  const add = (x: number, y: number, seed: number, minDist = 3): void => {
+  const add = (x: number, y: number, seed: number, minDist = 3, bush = false): void => {
     if (!free(x, y, minDist)) return;
     taken.add(`${minDist}:${Math.floor(x / minDist)},${Math.floor(y / minDist)}`);
-    out.push(x, -y, 0.8 + rand01(seed, 1) * 0.55, Math.floor(rand01(seed, 2) * 3));
+    out.push(x, -y, bush ? 0.5 + rand01(seed, 1) * 0.6 : 0.8 + rand01(seed, 1) * 0.55, bush ? (rand01(seed, 3) < 0.12 ? 2 : 3) : Math.floor(rand01(seed, 2) * 3));
   };
   const ok = (x: number, y: number): boolean => !inp.buildings.has(x, y) && !inp.water.has(x, y) && !inp.roadMask.has(x, y);
 
@@ -114,7 +117,28 @@ export function scatterTrees(inp: ScatterInput): Float32Array {
       }
     }
   }
+  if (inp.bush) scatterBushes(inp, ok, add);
   return Float32Array.from(out);
+}
+
+const BUSH_STEP_M = 13;
+
+/** Bụi cây (biến thể 3) và vài cây lẻ trên bãi sông: lưới có jitter, loại nhà/nước/lòng đường. */
+function scatterBushes(
+  inp: ScatterInput, ok: (x: number, y: number) => boolean, add: (x: number, y: number, seed: number, minDist?: number, bush?: boolean) => void,
+): void {
+  const { df, maxDist } = inp.bush!;
+  for (let gx = df.x0; gx < df.x1; gx += BUSH_STEP_M) {
+    for (let gy = df.y0; gy < df.y1; gy += BUSH_STEP_M) {
+      const x = gx + rand01(Math.round(gx), Math.round(gy) + 1000) * BUSH_STEP_M;
+      const y = gy + rand01(Math.round(gy), Math.round(gx) + 2000) * BUSH_STEP_M;
+      const d = sampleDistanceField(df, x, y);
+      if (d <= 0 || d > maxDist) continue;
+      const p = (1 - d / maxDist) * 0.55 * inp.density;
+      if (rand01(Math.round(x * 3), Math.round(y * 5)) > p || !ok(x, y)) continue;
+      add(x, y, Math.round(x * 7 + y * 11), 4, true);
+    }
+  }
 }
 
 export function scatterLamps(inp: ScatterInput): Float32Array {

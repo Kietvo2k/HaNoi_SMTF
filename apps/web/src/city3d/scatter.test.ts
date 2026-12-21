@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CityRoad } from './city-types.ts';
 import { scatterLamps, scatterTrees, walkLine, type ScatterInput } from './scatter.ts';
+import { buildDistanceField, sampleDistanceField } from './distance-field.ts';
 import { PolyIndex, RoadMask } from './spatial.ts';
 
 const road: CityRoad = { i: 5, k: 'primary', w: 12, p: [0, 0, 400, 0], b: 0, l: 0 };
@@ -40,5 +41,23 @@ describe('rải cây và đèn', () => {
     const lo = base();
     lo.density = 0.3;
     expect(scatterTrees(lo).length).toBeLessThan(scatterTrees(base()).length);
+  });
+  it('bụi cây rải ở bãi sông (cách nước ≤ 420 m), không trong nước/nhà/lòng đường, tất định', () => {
+    const river = new PolyIndex([[[0, -2000, 300, -2000, 300, 2000, 0, 2000]]]);
+    const df = buildDistanceField(river, { x0: -1000, y0: -2000, x1: 1000, y1: 2000, cell: 20, unit: 4 });
+    const withBush = (): ScatterInput => ({ ...base(), roads: [], water: river, bush: { df, maxDist: 420 } });
+    const a = scatterTrees(withBush());
+    const bushes: number[][] = [];
+    for (let i = 0; i < a.length; i += 4) if (a[i + 3] === 3) bushes.push([a[i]!, -a[i + 1]!]);
+    expect(bushes.length).toBeGreaterThan(200);
+    for (const [x, y] of bushes) {
+      expect(river.has(x!, y!)).toBe(false);
+      expect(sampleDistanceField(df, x!, y!)).toBeLessThanOrEqual(430);
+    }
+    expect(Array.from(a)).toEqual(Array.from(scatterTrees(withBush())));
+    const noBush = withBush();
+    delete noBush.bush;
+    const none = scatterTrees(noBush);
+    expect(Array.from(none).filter((_, i) => i % 4 === 3 && none[i] === 3).length).toBe(0);
   });
 });
