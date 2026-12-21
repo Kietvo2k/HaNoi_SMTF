@@ -5,6 +5,7 @@ import { landmarks as defaultLandmarks, rules as defaultRules } from '../data/ho
 import {
   bridgesToGeoJson, edgesWithWidthToGeoJson, islandsToGeoJson, pedestrianToGeoJson, roadWidthExpression,
 } from './landmarks-geojson.ts';
+import { MAP_THEME } from './map-theme.ts';
 import { signalsToGeoJson, type EdgeProps } from './network-geojson.ts';
 
 type Props = {
@@ -36,7 +37,7 @@ export function NetworkMap({
     const [w, s, e, n] = network.bbox;
     const map = new maplibregl.Map({
       container: container.current,
-      style: { version: 8, sources: {}, layers: [{ id: 'nen', type: 'background', paint: { 'background-color': '#f4f1ea' } }] },
+      style: { version: 8, sources: {}, layers: [{ id: 'nen', type: 'background', paint: { 'background-color': MAP_THEME.background } }] },
       bounds: [[w, s], [e, n]],
       fitBoundsOptions: { padding: 24 },
       attributionControl: { compact: false, customAttribution: '© OpenStreetMap contributors (ODbL)' },
@@ -46,18 +47,25 @@ export function NetworkMap({
     map.on('webglcontextrestored', () => setWebglLost(false));
     map.on('load', () => {
       map.addSource('nuoc', { type: 'geojson', data: basemap });
-      map.addLayer({ id: 'nuoc', type: 'fill', source: 'nuoc', paint: { 'fill-color': '#a9cfe8' } });
+      map.addLayer({
+        id: 'nuoc', type: 'fill', source: 'nuoc',
+        paint: { 'fill-color': MAP_THEME.waterFill, 'fill-outline-color': MAP_THEME.waterOutline },
+      });
       map.addSource('dao', { type: 'geojson', data: islandsToGeoJson(landmarks) });
       map.addLayer({
         id: 'dao', type: 'fill', source: 'dao',
-        paint: { 'fill-color': '#cfe5c4', 'fill-outline-color': '#7fa872' },
+        paint: { 'fill-color': MAP_THEME.parkFill, 'fill-outline-color': MAP_THEME.parkOutline },
       });
       map.addSource('duong', { type: 'geojson', data: edgesWithWidthToGeoJson(network) });
       map.addLayer({
         id: 'duong', type: 'line', source: 'duong',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': ['match', ['get', 'highway'], 'primary', '#c0392b', 'secondary', '#e67e22', 'tertiary', '#d4ac0d', '#7f8c8d'],
+          'line-color': ['match', ['get', 'highway'],
+            'primary', MAP_THEME.roadPrimary,
+            'secondary', MAP_THEME.roadSecondary,
+            'tertiary', MAP_THEME.roadTertiary,
+            MAP_THEME.roadDefault],
           'line-width': roadWidthExpression('widthM', 1.6),
         },
       });
@@ -65,13 +73,13 @@ export function NetworkMap({
       map.addLayer({
         id: 'cau-vien', type: 'line', source: 'cau',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#334155', 'line-width': roadWidthExpression('widthM', 3.4) },
+        paint: { 'line-color': MAP_THEME.bridgeCasing, 'line-width': roadWidthExpression('widthM', 3.4) },
       });
       map.addLayer({
         id: 'cau', type: 'line', source: 'cau',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': ['match', ['get', 'kind'], 'footbridge', '#dc2626', '#94a3b8'],
+          'line-color': ['match', ['get', 'kind'], 'footbridge', MAP_THEME.bridgeFoot, MAP_THEME.bridgeOther],
           'line-width': roadWidthExpression('widthM', 2.0),
         },
       });
@@ -79,12 +87,15 @@ export function NetworkMap({
       map.addLayer({
         id: 'pho-di-bo', type: 'line', source: 'pho-di-bo',
         layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' },
-        paint: { 'line-color': '#7c3aed', 'line-width': 5, 'line-dasharray': [2, 1.5], 'line-opacity': 0.9 },
+        paint: { 'line-color': MAP_THEME.pedestrian, 'line-width': 5, 'line-dasharray': [2, 1.5], 'line-opacity': 0.9 },
       });
       map.addSource('den', { type: 'geojson', data: signalsToGeoJson(network) });
       map.addLayer({
         id: 'den', type: 'circle', source: 'den',
-        paint: { 'circle-radius': 5, 'circle-color': '#27ae60', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5 },
+        paint: {
+          'circle-radius': 5, 'circle-color': MAP_THEME.signalDot,
+          'circle-stroke-color': MAP_THEME.signalDotStroke, 'circle-stroke-width': 1.5,
+        },
       });
       map.on('click', 'duong', (ev) => {
         const f = ev.features?.[0];

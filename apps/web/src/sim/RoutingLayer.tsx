@@ -7,10 +7,6 @@ import { useRoutingStore } from './routing-store.ts';
 
 // Lớp canvas tĩnh cho M3: tô các cạnh A* đã duyệt theo thứ tự, vẽ 3 đường ứng viên,
 // đường cũ nét đứt và đường mới nét liền. Bật/tắt bằng hai công tắc trong RoutingControls.
-const CANDIDATE_COLORS = ['#2563eb', '#9333ea', '#0d9488'];
-const OLD_COLOR = '#6b7280';
-const NEW_COLOR = '#16a34a';
-
 type Props = { map: MapLibreMap | null; origin: Origin | null; network: NetworkData };
 
 export function RoutingLayer({ map, origin, network }: Props) {
@@ -25,6 +21,13 @@ export function RoutingLayer({ map, origin, network }: Props) {
     if (!el || !map || !origin) return;
     const ctx = el.getContext('2d');
     if (!ctx) throw new Error('Trình duyệt không hỗ trợ canvas 2D');
+    const css = getComputedStyle(document.documentElement);
+    const col = (name: string): string => css.getPropertyValue(name).trim();
+    const candidateColors = [col('--route-candidate-1'), col('--route-candidate-2'), col('--route-candidate-3')];
+    const oldColor = col('--route-old');
+    const newColor = col('--route-new');
+    const labelBg = col('--route-label-bg');
+    const labelInk = col('--route-label-ink');
 
     const draw = (): void => {
       const dpr = window.devicePixelRatio || 1;
@@ -68,21 +71,21 @@ export function RoutingLayer({ map, origin, network }: Props) {
         ctx.lineJoin = 'round';
         ctx.setLineDash([]);
         dec.candidates.forEach((c, i) => {
-          ctx.strokeStyle = CANDIDATE_COLORS[i % CANDIDATE_COLORS.length]!;
+          ctx.strokeStyle = candidateColors[i % candidateColors.length]!;
           ctx.globalAlpha = c.picked ? 0.9 : 0.45;
           ctx.lineWidth = c.picked ? 5 : 3;
           tracePath(c.edgeIds);
         });
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = OLD_COLOR;
+        ctx.strokeStyle = oldColor;
         ctx.lineWidth = 4;
         ctx.setLineDash([10, 7]);
         tracePath(dec.oldEdgeIds);
         ctx.setLineDash([]);
-        ctx.strokeStyle = NEW_COLOR;
+        ctx.strokeStyle = newColor;
         ctx.lineWidth = 5;
         tracePath(dec.newEdgeIds);
-        ctx.font = '12px system-ui, sans-serif';
+        ctx.font = '12px "Be Vietnam Pro", system-ui, sans-serif';
         dec.candidates.forEach((c, i) => {
           let end: [number, number] | null = null;
           for (const id of c.edgeIds) {
@@ -95,9 +98,9 @@ export function RoutingLayer({ map, origin, network }: Props) {
           if (!end) return;
           const label = `P${i + 1} ${fmtVi(c.costS, 1)} s · ${fmtVi(c.probability * 100, 0)}%`;
           const tw = ctx.measureText(label).width;
-          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          ctx.fillStyle = labelBg;
           ctx.fillRect(end[0] + 4, end[1] - 16, tw + 8, 16);
-          ctx.fillStyle = '#111827';
+          ctx.fillStyle = labelInk;
           ctx.fillText(label, end[0] + 8, end[1] - 4);
         });
         el.dataset.candidates = String(dec.candidates.length);

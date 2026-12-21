@@ -83,6 +83,7 @@ export function CompareView({ network, basemap }: Props) {
     }
   };
   const options = leftScenarios.length > 0 ? leftScenarios : FALLBACK_SCENARIOS;
+  const scenarioName = leftInfo ? options.find((s) => s.id === leftInfo.id)?.name ?? leftInfo.id : 'chưa nạp';
   const trim = (v: number | null): string => (v === null ? '' : String(Math.round(v * 100) / 100));
   const synced = isSynced(leftStats?.simTimeS, rightStats?.simTimeS);
 
@@ -109,13 +110,13 @@ export function CompareView({ network, basemap }: Props) {
               {MODE_OPTIONS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
             </select>
           </label>
-          <button type="button" data-testid="compare-load" disabled={!ready} onClick={loadAndPlay}>Nạp &amp; chạy</button>
+          <button type="button" className="btn-primary" data-testid="compare-load" disabled={!ready} onClick={loadAndPlay}>Nạp &amp; chạy</button>
           <button type="button" data-testid="compare-play" disabled={!leftInfo || !rightInfo} onClick={togglePlay}>
             {running ? 'Tạm dừng' : 'Chạy'}
           </button>
         </div>
         {(leftError || rightError) && (
-          <p role="alert" data-testid="compare-error">{leftError?.message ?? rightError?.message}</p>
+          <p role="alert" className="alert" data-testid="compare-error">{leftError?.message ?? rightError?.message}</p>
         )}
       </section>
       <div className="compare-panes">
@@ -135,7 +136,7 @@ export function CompareView({ network, basemap }: Props) {
         </section>
       </div>
       <section className="compare-kpis" aria-label="KPI so sánh">
-        <h2>KPI cạnh nhau ({leftInfo?.id ?? 'chưa nạp'}, seed {leftInfo?.seed ?? seed})</h2>
+        <h2>KPI cạnh nhau ({scenarioName}, seed {leftInfo?.seed ?? seed})</h2>
         <p className="hint">
           Thời gian mô phỏng: trái <span data-testid="compare-time-left" data-value={leftStats?.simTimeS ?? ''}>{leftStats ? vi1.format(leftStats.simTimeS) : '—'}</span> s
           {' · '}phải <span data-testid="compare-time-right" data-value={rightStats?.simTimeS ?? ''}>{rightStats ? vi1.format(rightStats.simTimeS) : '—'}</span> s

@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { MAP_THEME } from '../src/map/map-theme.ts';
 
 const ORIGIN = 'http://127.0.0.1:4173';
 // Ngưỡng chốt TRƯỚC khi đo (ghi số thật vào log; không nới nếu trượt).
 const OPEN_3D_LIMIT_MS = 3_000;
 const MIN_3D_FPS = 20;
+const BG_RGB = [1, 3, 5].map((i) => parseInt(MAP_THEME.background.slice(i, i + 2), 16));
 
 test.describe.configure({ mode: 'serial' });
 
@@ -22,10 +24,11 @@ function expectSameOrigin(requests: string[]): void {
   }
 }
 
-/** Đếm điểm ảnh của canvas WebGL khác màu nền #f4f1ea (chụp màn hình rồi đọc bằng canvas 2D trong trang). */
+/** Đếm điểm ảnh của canvas WebGL khác màu nền bản đồ tối trong map-theme.ts (chụp màn hình rồi đọc bằng canvas 2D trong trang). */
 async function nonBackgroundPixels(page: Page): Promise<number> {
+  const bg = BG_RGB;
   const b64 = (await page.locator('canvas.maplibregl-canvas').screenshot()).toString('base64');
-  return page.evaluate(async (data) => {
+  return page.evaluate(async ({ data, bg }) => {
     const img = new Image();
     img.src = `data:image/png;base64,${data}`;
     await img.decode();
@@ -38,11 +41,11 @@ async function nonBackgroundPixels(page: Page): Promise<number> {
     const px = ctx.getImageData(0, 0, c.width, c.height).data;
     let diff = 0;
     for (let i = 0; i < px.length; i += 4) {
-      const d = Math.abs(px[i]! - 244) + Math.abs(px[i + 1]! - 241) + Math.abs(px[i + 2]! - 234);
+      const d = Math.abs(px[i]! - bg[0]!) + Math.abs(px[i + 1]! - bg[1]!) + Math.abs(px[i + 2]! - bg[2]!);
       if (d > 30) diff++;
     }
     return diff;
-  }, b64);
+  }, { data: b64, bg });
 }
 
 test('M7 3D: bật từ nút 3D, đo thời gian khung đầu có xe, instance ≈ xe đang chạy, tắt về 2D', async ({ page }) => {

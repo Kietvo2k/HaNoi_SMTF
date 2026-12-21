@@ -1,7 +1,7 @@
-import { describeDecision, fmtVi, makeNodeLabel } from '@smtf/sim';
+import { describeDecision, makeNodeLabel } from '@smtf/sim';
 import type { DecisionRecord, MfdView, NetworkData, ViolationRecord } from '@smtf/shared';
 import { useMemo, type KeyboardEvent } from 'react';
-import { mmss } from './format.ts';
+import { fmtSo, mmss } from './format.ts';
 import { KpiPanel } from './KpiPanel.tsx';
 import { LayersPanel } from './LayersPanel.tsx';
 
@@ -44,16 +44,19 @@ function MfdChart({ mfd }: { mfd: MfdView }) {
   const kcX = sx(mfd.kc);
   const kcLabel = mfdKcLabelProps(kcX, W);
   return (
-    <svg data-testid="mfd-chart" width={W} height={H} role="img" aria-label="Đồ thị MFD vùng">
-      <rect x={0} y={0} width={W} height={H} fill="#f8fafc" stroke="#cbd5e1" />
-      <line x1={pad} y1={H - 20} x2={W - 4} y2={H - 20} stroke="#64748b" />
-      <line x1={pad} y1={8} x2={pad} y2={H - 20} stroke="#64748b" />
-      <line data-testid="mfd-kc-line" x1={kcX} y1={8} x2={kcX} y2={H - 20} stroke="#dc2626" strokeDasharray="4 3" />
-      <text x={kcLabel.x} y={16} fontSize={10} textAnchor={kcLabel.anchor} fill="#b91c1c">k_c {fmtVi(mfd.kc, 1)}</text>
-      <polyline points={poly} fill="none" stroke="#2563eb" strokeWidth={1.5} />
-      <circle data-testid="mfd-current" data-k={mfd.k} data-q={mfd.q} cx={sx(mfd.k)} cy={sy(mfd.q)} r={4.5} fill={mfd.active ? '#16a34a' : '#f97316'} stroke="#fff" />
-      <text x={W / 2} y={H - 4} fontSize={10} textAnchor="middle" fill="#334155">k (PCU/km/làn)</text>
-      <text x={10} y={14} fontSize={10} fill="#334155">q (PCU/giờ/làn)</text>
+    <svg className="mfd-chart" data-testid="mfd-chart" width={W} height={H} role="img" aria-label="Đồ thị MFD vùng">
+      <rect className="mfd-bg" x={0} y={0} width={W} height={H} />
+      <line className="mfd-axis" x1={pad} y1={H - 20} x2={W - 4} y2={H - 20} />
+      <line className="mfd-axis" x1={pad} y1={8} x2={pad} y2={H - 20} />
+      <line className="mfd-kc" data-testid="mfd-kc-line" x1={kcX} y1={8} x2={kcX} y2={H - 20} />
+      <text className="mfd-kc-label" x={kcLabel.x} y={16} textAnchor={kcLabel.anchor}>k_c {fmtSo(mfd.kc, 1)}</text>
+      <polyline className="mfd-line" points={poly} />
+      <circle
+        className={`mfd-current${mfd.active ? ' is-active' : ''}`}
+        data-testid="mfd-current" data-k={mfd.k} data-q={mfd.q} cx={sx(mfd.k)} cy={sy(mfd.q)} r={4.5}
+      />
+      <text className="mfd-label" x={W / 2} y={H - 4} textAnchor="middle">k (PCU/km/làn)</text>
+      <text className="mfd-label" x={10} y={14}>q (PCU/giờ/làn)</text>
     </svg>
   );
 }
@@ -94,35 +97,35 @@ export function InfoTabs({ network, mfd, decisions, violations, explainMeta, tab
             aria-controls={`panel-${t.id}`} aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1}
             onClick={() => onTabChange(t.id)}
           >
-            {t.id === 'violations' ? `Vi phạm (${fmtVi(violations.length, 0)})` : t.label}
+            {t.id === 'violations' ? `Vi phạm (${fmtSo(violations.length)})` : t.label}
           </button>
         ))}
       </div>
       {tab === 'kpi' && (
         <div {...panelProps('kpi', 'panel-kpi')}>
-          <h2>KPI</h2>
+          <h3>KPI</h3>
           <KpiPanel />
         </div>
       )}
       {tab === 'mfd' && (
         <div {...panelProps('mfd', 'panel-mfd')}>
-          <h2>MFD vùng quanh hồ</h2>
-          {!mfd ? <p>Chưa cấu hình vùng điều tiết.</p> : (
+          <h3>MFD vùng quanh hồ</h3>
+          {!mfd ? <p className="empty-state">Chưa cấu hình vùng điều tiết.</p> : (
             <>
               <dl>
-                <dt>Mật độ k</dt><dd data-testid="mfd-k" data-value={mfd.k}>{fmtVi(mfd.k, 2)}</dd>
-                <dt>Mục tiêu k_c</dt><dd data-testid="mfd-kc" data-value={mfd.kc}>{fmtVi(mfd.kc, 2)}</dd>
-                <dt>Lưu lượng q</dt><dd data-testid="mfd-q" data-value={mfd.q}>{fmtVi(mfd.q, 0)}</dd>
+                <dt>Mật độ k (PCU/km/làn)</dt><dd data-testid="mfd-k" data-value={mfd.k}>{fmtSo(mfd.k, 2)}</dd>
+                <dt>Mục tiêu k_c</dt><dd data-testid="mfd-kc" data-value={mfd.kc}>{fmtSo(mfd.kc, 2)}</dd>
+                <dt>Lưu lượng q (PCU/giờ/làn)</dt><dd data-testid="mfd-q" data-value={mfd.q}>{fmtSo(mfd.q, 0)}</dd>
                 <dt>Điều tiết</dt><dd data-testid="mfd-active" data-value={String(mfd.active)}>{mfd.enabled ? (mfd.active ? 'Đang bật (PI)' : 'Chờ ngưỡng 70% k_c') : 'Đã tắt'}</dd>
-                <dt>u cho phép</dt><dd data-testid="mfd-u" data-value={mfd.u}>{fmtVi(mfd.u, 1)} PCU/chu kỳ ({fmtVi(mfd.uMin, 1)}–{fmtVi(mfd.uMax, 1)})</dd>
-                <dt>Dung tích vùng</dt><dd>{fmtVi(mfd.areaKm, 2)} km·làn</dd>
+                <dt>u cho phép</dt><dd data-testid="mfd-u" data-value={mfd.u}>{fmtSo(mfd.u, 1)} PCU/chu kỳ ({fmtSo(mfd.uMin, 1)}–{fmtSo(mfd.uMax, 1)})</dd>
+                <dt>Dung tích vùng</dt><dd>{fmtSo(mfd.areaKm, 2)} km·làn</dd>
               </dl>
               <MfdChart mfd={mfd} />
               <p className="hint">Phương pháp k_c: {mfd.method}</p>
               {mfd.active && mfd.greenByNode && (
                 <ul className="gating-greens">
                   {Object.entries(mfd.greenByNode).map(([node, green]) => (
-                    <li key={node}>Cửa ngõ {node}: xanh vào {fmtVi(green, 1)} s</li>
+                    <li key={node}>Cửa ngõ {nodeLabel(node)}: xanh vào {fmtSo(green, 1)} s</li>
                   ))}
                 </ul>
               )}
@@ -132,11 +135,11 @@ export function InfoTabs({ network, mfd, decisions, violations, explainMeta, tab
       )}
       {tab === 'explain' && (
         <div {...panelProps('explain', 'panel-explain')}>
-          <h2>Vì sao</h2>
+          <h3>Vì sao</h3>
           <p className="hint">
-            {fmtVi(decisions.length, 0)} quyết định · bỏ khỏi bộ đệm {fmtVi(explainMeta.dropped, 0)} · gộp {fmtVi(explainMeta.suppressed, 0)} · seq tới {fmtVi(explainMeta.nextSeq, 0)}
+            {fmtSo(decisions.length)} quyết định · bỏ khỏi bộ đệm {fmtSo(explainMeta.dropped)} · gộp {fmtSo(explainMeta.suppressed)} · seq tới {fmtSo(explainMeta.nextSeq)}
           </p>
-          {recentDecisions.length === 0 ? <p>Chưa có quyết định nào được ghi.</p> : (
+          {recentDecisions.length === 0 ? <p className="empty-state">Chưa có quyết định nào được ghi.</p> : (
             <ol className="decision-list" reversed>
               {recentDecisions.map((d) => (
                 <li key={d.seq} data-testid="explain-item" data-code={d.code} data-seq={d.seq}>
@@ -149,8 +152,8 @@ export function InfoTabs({ network, mfd, decisions, violations, explainMeta, tab
       )}
       {tab === 'violations' && (
         <div {...panelProps('violations', 'panel-violations')}>
-          <h2>Vi phạm</h2>
-          {recentViolations.length === 0 ? <p>Chưa có vi phạm.</p> : (
+          <h3>Vi phạm</h3>
+          {recentViolations.length === 0 ? <p className="empty-state">Chưa có vi phạm.</p> : (
             <div className="violation-scroll" data-testid="violation-scroll">
               <table className="violation-table">
                 <thead><tr><th>Mã</th><th>Loại</th><th>Giờ</th><th>Biển</th><th>Xe</th></tr></thead>
