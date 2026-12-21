@@ -17,9 +17,14 @@ test('nạp kịch bản sáng cao điểm, chạy 10×: xe được vẽ trên 
   const w = watch(page);
   await page.goto('/');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
+  // Mở trang là tự nạp sẵn kịch bản mặc định: dropdown phản ánh đúng kịch bản đã nạp, bấm Chạy được ngay.
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
   await expect(page.getByTestId('sim-scenario').locator('option')).toHaveCount(5); // gồm kịch bản cao điểm tăng dần
   await expect(page.getByTestId('sim-scenario').locator('option', { hasText: 'Cao điểm tăng dần' })).toHaveCount(1);
+  await expect(page.getByTestId('sim-scenario')).toHaveValue('sang-cao-diem');
+  await expect(page.getByTestId('sim-play')).toBeEnabled();
+  await expect(page.getByTestId('sim-load-hint')).toBeHidden();
+  await expect(page.getByTestId('sim-load')).toBeEnabled();
   await page.getByTestId('sim-scenario').selectOption('sang-cao-diem');
   await page.getByTestId('sim-seed').fill('7');
   await page.getByTestId('sim-load').click();
@@ -46,6 +51,9 @@ test('nạp kịch bản sáng cao điểm, chạy 10×: xe được vẽ trên 
 test('tốc độ 1× mặc định: nạp kịch bản, bấm Chạy, thời gian mô phỏng tăng khỏi 0', async ({ page }) => {
   const w = watch(page);
   await page.goto('/');
+  await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByTestId('sim-scenario')).toHaveValue('sang-cao-diem');
+  await expect(page.getByTestId('sim-play')).toBeEnabled();
   await expect(page.getByTestId('sim-load')).toBeEnabled({ timeout: 15_000 });
   await expect(page.getByTestId('sim-speed-1')).toHaveAttribute('aria-pressed', 'true'); // 1× mặc định, không bấm đổi tốc độ
   await page.getByTestId('sim-load').click();

@@ -74,7 +74,7 @@ export function createThreeLayer(opts: ThreeLayerOptions): CustomLayerInterface 
         renderer.setViewport(0, 0, lastW, lastH);
       }
       const now = performance.now();
-      const result = three.update(opts.frames, opts.live.current, now);
+      const result = three.update(opts.frames, opts.live.current, now, map.getZoom());
       projection.fromArray(options.defaultProjectionData.mainMatrix as unknown as number[]);
       three.camera.projectionMatrix.copy(projection).multiply(anchorMat);
       renderer.resetState();

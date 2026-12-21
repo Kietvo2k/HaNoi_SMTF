@@ -5,12 +5,23 @@ html, body, #root { height: 100%; margin: 0; font-family: system-ui, sans-serif;
 .app h1 { font-size: 18px; margin: 0; }
 .workspace { display: grid; grid-template-rows: 1fr auto; min-height: 0; }
 .workspace.has-present { grid-template-rows: auto 1fr auto; }
-.body { display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
+.body { display: grid; grid-template-columns: 1fr 320px; min-height: 0; }
 .map { width: 100%; height: 100%; }
 aside { padding: 12px 16px; border-left: 1px solid #ddd; overflow: auto; }
 dl { display: grid; grid-template-columns: auto auto; gap: 4px 12px; }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-@media (max-width: 720px) { .body { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } aside { border-left: 0; } }
+@media (max-width: 720px) {
+  .header-main { padding: 6px 10px; gap: 6px; flex-wrap: wrap; }
+  .app h1 { font-size: 15px; line-height: 1.2; }
+  .header-actions { gap: 4px; }
+  .header-actions button { padding: 3px 6px; font-size: 12px; }
+  .topbar-controls { padding: 4px 10px; gap: 4px 8px; font-size: 12px; }
+  .topbar-group { gap: 4px; }
+  .topbar-group button { padding: 2px 6px; }
+  .topbar-group input[type=number] { width: 4em; }
+  .body { grid-template-columns: 1fr; grid-template-rows: 52vh auto; }
+  aside { border-left: 0; }
+}
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid #1d4ed8;
   outline-offset: 2px;
@@ -30,6 +41,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .topbar-group button[aria-pressed=true] { font-weight: 700; background: #e0f2fe; border-color: #0284c7; }
 .topbar-group input[type=number] { width: 5em; }
 .topbar-label { color: #334155; }
+.topbar-hint { font-size: 11px; color: #475569; }
+.map-webgl-fallback { position: absolute; left: 8px; top: 8px; z-index: 40; padding: 4px 10px; border-radius: 6px; background: rgba(255,255,255,0.94); border: 1px solid #fca5a5; color: #991b1b; font-size: 12px; pointer-events: none; }
 .signal-layer { position: absolute; inset: 0; pointer-events: none; }
 .signal-ring { position: absolute; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); cursor: pointer; pointer-events: auto; border-radius: 50%; }
 .signal-ring.selected { outline: 2px solid #2563eb; outline-offset: 1px; }
@@ -48,8 +61,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .compare-panes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .compare-pane h2 { font-size: 14px; margin: 0 0 4px; }
 .compare-map { position: relative; height: 46vh; min-height: 240px; border: 1px solid #cbd5e1; }
-.compare-kpis table { border-collapse: collapse; font-size: 13px; min-width: 520px; }
-.compare-kpis th, .compare-kpis td { border-bottom: 1px solid #e2e8f0; padding: 3px 8px; text-align: left; }
+.compare-kpis { overflow-x: auto; }
+.compare-kpis table { border-collapse: collapse; font-size: 13px; min-width: 520px; width: 100%; }
+.compare-kpis th, .compare-kpis td { border-bottom: 1px solid #e2e8f0; padding: 3px 8px; text-align: left; white-space: nowrap; }
 .compare-kpis td:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
 .compare-kpis .hint { font-size: 12px; color: #475569; }
 @media (max-width: 900px) { .compare-panes { grid-template-columns: 1fr; } }
@@ -61,8 +75,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .tabbar button[aria-selected=true] { font-weight: 700; background: #e0f2fe; border-color: #0284c7; }
 .decision-list { padding-left: 1.4em; margin: 6px 0; font-size: 12px; line-height: 1.4; }
 .decision-list .time { color: #475569; font-variant-numeric: tabular-nums; }
+.violation-scroll { overflow-x: auto; max-width: 100%; margin-top: 4px; }
 .violation-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.violation-table th, .violation-table td { border-bottom: 1px solid #e2e8f0; padding: 2px 4px; text-align: left; }
+.violation-table th, .violation-table td { border-bottom: 1px solid #e2e8f0; padding: 2px 2px; text-align: left; white-space: nowrap; }
+.violation-table td:first-child { font-variant-numeric: tabular-nums; }
 .hint { font-size: 11px; color: #475569; margin: 4px 0; }
 .gating-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .gating-svg { position: absolute; inset: 0; width: 100%; height: 100%; }

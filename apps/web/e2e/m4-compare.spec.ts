@@ -17,6 +17,17 @@ test('So sánh: chia đôi bản đồ, hai Worker cùng seed, KPI cạnh nhau k
   await page.getByTestId('compare-toggle').click();
   await expect(page.getByTestId('compare-view')).toBeVisible();
   await expect(page.locator('[data-map-ready="true"]')).toHaveCount(2, { timeout: 30_000 });
+  // Trước khi nạp, cột "Chênh lệch %" ghi "đang đồng bộ…" không được cắt chữ.
+  const syncingCell = page.getByTestId('compare-kpi-active-diff');
+  await expect(syncingCell).toHaveText('đang đồng bộ…');
+  const syncingFit = await syncingCell.evaluate((td) => {
+    const r = td.getBoundingClientRect();
+    const table = td.closest('table')!.getBoundingClientRect();
+    return { scrollW: td.scrollWidth, clientW: td.clientWidth, right: r.right, tableRight: table.right, vw: innerWidth };
+  });
+  expect(syncingFit.scrollW).toBeLessThanOrEqual(syncingFit.clientW + 1);
+  expect(syncingFit.right).toBeLessThanOrEqual(syncingFit.tableRight + 0.5);
+  expect(syncingFit.right).toBeLessThanOrEqual(syncingFit.vw);
   const load = page.getByTestId('compare-load');
   await expect(load).toBeEnabled({ timeout: 15_000 });
   await page.getByTestId('compare-scenario').selectOption('sang-cao-diem');

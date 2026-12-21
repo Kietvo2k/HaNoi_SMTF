@@ -16,7 +16,7 @@ export function TopBar({ send }: { send: (cmd: SimCommand) => Promise<void> }) {
   const scenario = useSimStore((s) => s.scenario);
   const stats = useSimStore((s) => s.stats);
   const signals = useSimStore((s) => s.signals);
-  const [pick, setPick] = useState('sang-cao-diem');
+  const [pick, setPick] = useState('');
   const [seed, setSeed] = useState(1);
   useEffect(() => {
     if (!scenario) return;
@@ -28,11 +28,13 @@ export function TopBar({ send }: { send: (cmd: SimCommand) => Promise<void> }) {
   };
   const running = status === 'running';
   const speed = stats?.speed ?? 1;
+  const selectValue = pick || scenario?.id || '';
+  const canLoad = scenarios.length > 0 && scenario !== null && selectValue !== '';
   return (
     <div className="topbar-controls" data-testid="topbar-controls" role="group" aria-label="Điều khiển mô phỏng">
       <div className="topbar-group">
         <label>Kịch bản{' '}
-          <select data-testid="sim-scenario" value={pick} disabled={scenarios.length === 0} onChange={(e) => setPick(e.target.value)}>
+          <select data-testid="sim-scenario" value={selectValue} disabled={scenarios.length === 0 || !scenario} onChange={(e) => setPick(e.target.value)}>
             {scenarios.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </label>
@@ -42,7 +44,8 @@ export function TopBar({ send }: { send: (cmd: SimCommand) => Promise<void> }) {
             onChange={(e) => setSeed(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
           />
         </label>
-        <button type="button" data-testid="sim-load" disabled={scenarios.length === 0} onClick={() => fire({ type: 'setScenario', scenarioId: pick, seed })}>Nạp</button>
+        <button type="button" data-testid="sim-load" disabled={!canLoad} onClick={() => fire({ type: 'setScenario', scenarioId: selectValue, seed })}>Nạp</button>
+        {!scenario && <span className="topbar-hint" data-testid="sim-load-hint">Đang nạp kịch bản mặc định…</span>}
       </div>
       <div className="topbar-group">
         <button type="button" data-testid="sim-play" disabled={!scenario} onClick={() => fire(running ? { type: 'pause' } : { type: 'play' })}>

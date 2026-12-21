@@ -25,7 +25,7 @@ const TABS: ReadonlyArray<{ id: Tab; label: string; testId: string }> = [
   { id: 'layers', label: 'Lớp hiển thị', testId: 'tab-layers' },
 ];
 const KIND_LABEL: Record<string, string> = { red_light: 'Vượt đèn đỏ', wrong_way: 'Đi sai chiều', banned_left_turn: 'Rẽ trái cấm' };
-const CLASS_LABEL: Record<string, string> = { motorbike: 'xe máy', car: 'ô tô', bus: 'buýt' };
+const CLASS_LABEL: Record<string, string> = { motorbike: 'Xe máy', car: 'Ô tô', bus: 'Buýt' };
 
 function MfdChart({ mfd }: { mfd: MfdView }) {
   const pts = mfd.history;
@@ -145,20 +145,22 @@ export function InfoTabs({ network, mfd, decisions, violations, explainMeta, tab
         <div {...panelProps('violations', 'panel-violations')}>
           <h2>Vi phạm</h2>
           {recentViolations.length === 0 ? <p>Chưa có vi phạm.</p> : (
-            <table className="violation-table">
-              <thead><tr><th>Mã</th><th>Loại</th><th>Giờ</th><th>Biển</th><th>Xe</th></tr></thead>
-              <tbody>
-                {recentViolations.map((v) => (
-                  <tr key={v.id} data-testid="violation-item" data-kind={v.kind} data-id={v.id}>
-                    <td>{v.id}</td>
-                    <td>{KIND_LABEL[v.kind] ?? v.kind}</td>
-                    <td>{mmss(v.simTime)}</td>
-                    <td>{v.plate}</td>
-                    <td>{CLASS_LABEL[v.vehicleClass] ?? v.vehicleClass}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="violation-scroll" data-testid="violation-scroll">
+              <table className="violation-table">
+                <thead><tr><th>Mã</th><th>Loại</th><th>Giờ</th><th>Biển</th><th>Xe</th></tr></thead>
+                <tbody>
+                  {recentViolations.map((v) => (
+                    <tr key={v.id} data-testid="violation-item" data-kind={v.kind} data-id={v.id}>
+                      <td>{v.id}</td>
+                      <td>{KIND_LABEL[v.kind] ?? v.kind}</td>
+                      <td>{mmss(v.simTime)}</td>
+                      <td>{v.plate}</td>
+                      <td>{CLASS_LABEL[v.vehicleClass] ?? v.vehicleClass}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           <p className="hint">Chỉ xe liều sinh vi phạm; biển số là biển giả, không trùng mẫu biển thật.</p>
         </div>

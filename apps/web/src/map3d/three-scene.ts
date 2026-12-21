@@ -10,7 +10,7 @@ import { mercatorPerLocalMeter } from './mercator.ts';
 import { buildRoads, ROAD_Z_M, updateRoadHeat } from './ribbon.ts';
 import type { Live3DState } from './scene-types.ts';
 import { SIGNAL_STATE_RGB, signalStatesByNodeId } from './signals.ts';
-import { ROAD_SURFACE_Z_M, VEHICLE_DIMS_M, writeVehicleInstance } from './vehicle-matrix.ts';
+import { ROAD_SURFACE_Z_M, VEHICLE_DIMS_M, vehicleDisplayScale, writeVehicleInstance } from './vehicle-matrix.ts';
 import { buildWaterMesh } from './water.ts';
 
 // Dựng cảnh ba chiều từ chính đồ thị network.json + basemap.json (không dữ liệu mới, không mạng).
@@ -27,7 +27,7 @@ export interface SceneUpdateResult { vehicles: number; byClass: [number, number,
 export interface ThreeScene {
   scene: THREE.Scene;
   camera: THREE.Camera;
-  update(frames: FramePair, live: Live3DState, now: number): SceneUpdateResult;
+  update(frames: FramePair, live: Live3DState, now: number, zoom: number): SceneUpdateResult;
   dispose(): void;
 }
 
@@ -148,7 +148,7 @@ export function createThreeScene(network: NetworkData, basemap: Basemap, initial
   let lastHeatAt = -Infinity;
   let scratch = new Float32Array(0);
 
-  const update = (frames: FramePair, live: Live3DState, now: number): SceneUpdateResult => {
+  const update = (frames: FramePair, live: Live3DState, now: number, zoom: number): SceneUpdateResult => {
     if (live.signals !== lastSignals) {
       lastSignals = live.signals;
       applySignals(live.signals);
@@ -191,6 +191,7 @@ export function createThreeScene(network: NetworkData, basemap: Basemap, initial
       }
       for (let cls = 0; cls < 3; cls++) ensureCapacity(batches[cls]!, counts[cls]!);
       const cursors = [0, 0, 0];
+      const sizeScale = vehicleDisplayScale(zoom);
       for (let k = 0; k < n; k++) {
         const o = k * SNAPSHOT_STRIDE;
         const x = scratch[o + 1]!;
@@ -201,7 +202,7 @@ export function createThreeScene(network: NetworkData, basemap: Basemap, initial
         const idx = cursors[cls]!;
         cursors[cls] = idx + 1;
         const arr = batches[cls]!.mesh.instanceMatrix.array as Float32Array;
-        writeVehicleInstance(arr, idx, x, y, scratch[o + 3]!, cls, u, ROAD_SURFACE_Z_M);
+        writeVehicleInstance(arr, idx, x, y, scratch[o + 3]!, cls, u, ROAD_SURFACE_Z_M, sizeScale);
       }
       for (let cls = 0; cls < 3; cls++) {
         const mesh = batches[cls]!.mesh;

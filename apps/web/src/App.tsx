@@ -93,6 +93,17 @@ export function App() {
     void applyScene(SCENES[sceneIndex] ?? SCENES[0]!);
   }, [presenting, sceneIndex, applyScene]);
 
+  // Cảnh thuyết trình có tab trọng tâm: cuộn bảng bên để tab đó nằm trong khung nhìn.
+  useEffect(() => {
+    if (!presenting) return;
+    const tab = SCENES[sceneIndex]?.focusTab;
+    if (!tab) return;
+    const id = requestAnimationFrame(() => {
+      document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: 'start', inline: 'nearest' });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [presenting, sceneIndex]);
+
   const startPresentation = (): void => {
     setSceneReady(false);
     setCompare(false);
