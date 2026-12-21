@@ -6,8 +6,8 @@ import type { P } from './ribbon.ts';
 export const LANE_M = 3.2;
 export const CUTBACK_EXTRA_M = 1;
 export const CUTBACK_MAX_M = 12;
-/** Lùi thêm sau khoảng rút ở nút: bề rộng dải vạch dừng (0,4 m) + khe hở 0,05 m, để mũi xe đứng hẳn sau vạch. */
-export const STOP_SETBACK_M = 0.45;
+/** Lùi thêm sau khoảng rút ở nút: bề rộng dải vạch dừng (0,4 m) + khe hở 0,55 m, để cả xe dừng hẳn sau vạch. */
+export const STOP_SETBACK_M = 0.95;
 
 export interface MapNode { id: string; lon: number; lat: number; signal: boolean }
 export interface MapEdge { id: string; from: string; to: string; lanes: number; coords: ReadonlyArray<readonly [number, number]> }

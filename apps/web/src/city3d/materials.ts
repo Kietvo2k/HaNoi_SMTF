@@ -42,7 +42,7 @@ export function createMaterials(maxAnisotropy = 8): CityMaterials {
   const layers: Record<LayerId, MeshStandardMaterial> = {
     green: flat(C.green, -1),
     lake: water(W.lake, 0.36, 0.16, 0.7, 8),
-    river: water(W.river, 0.48, 0.16, 1.0, 14),
+    river: water(W.river, 0.48, 0.2, 0.5, 14),
     sidewalk: flat(C.sidewalk, -2),
     curb: flat(C.curb, -3),
     asphalt: flat(C.asphalt, -4),

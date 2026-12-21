@@ -61,7 +61,7 @@ export class LightRig {
     this.sky.apply(p);
     this.renderer.toneMappingExposure = p.exposure;
     shared.night.value = p.night;
-    shared.skyReflect.value.copy(this.skyRef.set(p.skyMid).lerp(new Color(p.skyTop), 0.35));
+    shared.skyReflect.value.copy(this.skyRef.set(p.skyMid).lerp(new Color(p.skyTop), 0.2));
     shared.sunDir.value.set(...p.sunDir).normalize();
     shared.sunTint.value.set(p.sunColor);
     shared.sunGlow.value = p.sunIntensity;

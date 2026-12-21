@@ -75,7 +75,7 @@ const MAP_FRAGMENT = `
 
 const EMISSIVE_FRAGMENT = `#include <emissivemap_fragment>
   // Mặt nạ ô kính: gần cắt sắc theo mip gốc; tường kính ở xa (ô đã trộn về trung bình) phủ kín ô để hết vân lưới.
-  float paneMask = wKind > 2.5 ? mix(smoothstep(0.4, 0.6, gPane), 0.85, gFar2) : smoothstep(0.4, 0.6, gPane);
+  float paneMask = wKind > 2.5 ? mix(smoothstep(0.4, 0.6, gPane), 0.6, gFar2) : smoothstep(0.4, 0.6, gPane);
   if (uNight > 0.01 && paneMask > 0.01) {
     float seed = fract(vWin);
     float fracLit = ${LIT_MIN} + (${LIT_MAX} - ${LIT_MIN}) * clamp((seed - 0.05) / 0.85, 0.0, 1.0);
@@ -202,7 +202,7 @@ const WATER_FRESNEL = `#include <opaque_fragment>
     vec3 nW = normalize(transpose(mat3(viewMatrix)) * normal);
     float fres = pow(1.0 - clamp(dot(vd, nW), 0.0, 1.0), 3.0);
     vec3 reflectC = uSkyReflect * 0.78;
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, reflectC, clamp(fres * 0.62, 0.0, 0.55) * (1.0 - uNight * 0.78));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, reflectC, clamp(fres * 0.32, 0.0, 0.14) * (1.0 - uNight * 0.78));
     float spec = pow(max(dot(reflect(-vd, nW), normalize(uSunDir)), 0.0), 90.0);
     gl_FragColor.rgb += uSunTint * spec * uSunGlow * 0.5 * (1.0 - uNight * 0.6);
   }`;
