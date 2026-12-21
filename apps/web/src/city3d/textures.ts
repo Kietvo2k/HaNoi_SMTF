@@ -103,18 +103,27 @@ export function groundTexture(): CanvasTexture {
   return t;
 }
 
-/** Bản đồ pháp tuyến sóng nhẹ cho nước (các sóng tuần hoàn → lặp kín không đường nối), lặp được. */
+/** Bản đồ pháp tuyến sóng cho nước: nhiễu mây nhiều tầng (tuần hoàn → lặp kín không đường nối), gợn tự nhiên. */
 export function waterNormalTexture(): CanvasTexture {
   const n = 128;
-  // [tần số x, tần số y (nguyên vòng), biên độ, pha] — tổng các sóng tuần hoàn trên lưới n×n.
-  const waves: ReadonlyArray<readonly [number, number, number, number]> = [
-    [3, 2, 0.45, 0.3], [5, -3, 0.3, 1.4], [-7, 4, 0.2, 2.6], [11, 7, 0.11, 0.7], [2, -9, 0.14, 4.1], [13, -5, 0.07, 3.3],
-  ];
+  const hash = (ix: number, iy: number, seed: number): number => rand01(((ix & 255) << 8) + (iy & 255), seed);
+  const vnoise = (u: number, v: number, cells: number, seed: number): number => {
+    const fx = u * cells, fy = v * cells;
+    const ix = Math.floor(fx), iy = Math.floor(fy);
+    const tx = fx - ix, ty = fy - iy;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    const wrap = (k: number): number => ((k % cells) + cells) % cells;
+    const x0 = wrap(ix), x1 = wrap(ix + 1), y0 = wrap(iy), y1 = wrap(iy + 1);
+    const top = hash(x0, y0, seed) * (1 - sx) + hash(x1, y0, seed) * sx;
+    const bot = hash(x0, y1, seed) * (1 - sx) + hash(x1, y1, seed) * sx;
+    return top * (1 - sy) + bot * sy;
+  };
+  const octaves: ReadonlyArray<readonly [number, number, number]> = [[5, 1, 11], [11, 0.5, 23], [23, 0.25, 37]];
   const h = new Float32Array(n * n);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       let v = 0;
-      for (const [fx, fy, amp, ph] of waves) v += amp * Math.sin(((2 * Math.PI) * (fx * x + fy * y)) / n + ph);
+      for (const [cells, amp, seed] of octaves) v += amp * vnoise(x / n, y / n, cells, seed);
       h[y * n + x] = v;
     }
   }
@@ -126,8 +135,8 @@ export function waterNormalTexture(): CanvasTexture {
       const dx = at(x + 1, y) - at(x - 1, y);
       const dy = at(x, y + 1) - at(x, y - 1);
       const o = (y * n + x) * 4;
-      img.data[o] = Math.max(0, Math.min(255, 128 - dx * 70));
-      img.data[o + 1] = Math.max(0, Math.min(255, 128 - dy * 70));
+      img.data[o] = Math.max(0, Math.min(255, 128 - dx * 150));
+      img.data[o + 1] = Math.max(0, Math.min(255, 128 - dy * 150));
       img.data[o + 2] = 255;
       img.data[o + 3] = 255;
     }
@@ -137,6 +146,9 @@ export function waterNormalTexture(): CanvasTexture {
   t.wrapS = t.wrapT = RepeatWrapping;
   t.colorSpace = NoColorSpace;
   t.repeat.set(1, 1);
-  t.anisotropy = 4;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
   return t;
 }

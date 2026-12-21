@@ -15,3 +15,9 @@ export const LAYER_COLORS = {
   redwood: '#a42d19',
   ground: '#d8c49a',
 } as const;
+
+// Mặt nước: hồ Gươm xanh ngọc; sông Hồng phù sa đỏ nâu sáng (không đen sẫm), ánh nắng và trời phản chiếu trong shader.
+export const WATER_COLORS = {
+  lake: '#2e7a58',
+  river: '#9a5f36',
+} as const;

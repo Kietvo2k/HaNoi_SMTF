@@ -13,11 +13,11 @@ import { buildRoadLayers } from './roads-mesh.ts';
 import { scatterLamps, scatterTrees } from './scatter.ts';
 import { PolyIndex, RoadMask } from './spatial.ts';
 import { addStopMarks, stopMarkSpecs, type NetLite } from './stoplines.ts';
+import { isRiverPoly } from './river.ts';
 
 // Dựng hình thành phố ngoài luồng chính: tải JSON, tam giác hoá đường/nước/nhà, rải cây và đèn.
 const CHUNK_M = 500;
 const ROAD_CHUNK_M = 1600;
-const RIVER_MIN_AREA_M2 = 1_500_000;
 const PIER_NEAR_RIVER_M = 200;
 const post = (m: WorkerOut, transfer: Transferable[] = []): void => (self as unknown as Worker).postMessage(m, transfer);
 const progress = (p: number, label: string): void => post({ t: 'progress', p, label });
@@ -35,13 +35,6 @@ function send(layer: LayerId, chunk: string, mb: MeshBuilder): void {
   else if (m.uv) tr.push(m.uv.buffer);
   post(m, tr);
 }
-
-const ringArea = (r: readonly number[]): number => {
-  let s = 0;
-  const n = r.length / 2;
-  for (let i = 0; i < n; i++) s += r[i * 2]! * r[((i + 1) % n) * 2 + 1]! - r[((i + 1) % n) * 2]! * r[i * 2 + 1]!;
-  return Math.abs(s) / 2;
-};
 
 async function json<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -68,9 +61,9 @@ async function run(msg: WorkerIn): Promise<void> {
   const grass = new MeshBuilder();
   const riverPolys: number[][][] = [];
   for (const w of water) {
-    const isRiver = w.k === 'river' || ringArea(w.p[0]!) > RIVER_MIN_AREA_M2;
+    const isRiver = isRiverPoly(w);
     if (isRiver) riverPolys.push(w.p);
-    addFlatPolygon(isRiver ? river : lake, w.p, 0.05, 24);
+    addFlatPolygon(isRiver ? river : lake, w.p, 0.05, 32);
   }
   for (const g of green) addFlatPolygon(grass, g.p, 0.02);
   send('lake', 'all', lake);

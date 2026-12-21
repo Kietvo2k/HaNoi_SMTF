@@ -1,5 +1,5 @@
 import { DoubleSide, MeshStandardMaterial, Vector4, type MeshStandardMaterialParameters, type Texture } from 'three';
-import { LAYER_COLORS as C } from './palette.ts';
+import { LAYER_COLORS as C, WATER_COLORS as W } from './palette.ts';
 import type { LayerId } from './protocol.ts';
 import { patchBuilding, patchEdgeFog, patchGround, patchWater, riverDistanceTexture, type GroundUniforms, type WaterUniforms } from './shaders.ts';
 import { groundTexture, waterNormalTexture, windowAtlas } from './textures.ts';
@@ -41,8 +41,8 @@ export function createMaterials(maxAnisotropy = 8): CityMaterials {
   patchGround(ground, groundUniforms);
   const layers: Record<LayerId, MeshStandardMaterial> = {
     green: flat(C.green, -1),
-    lake: water('#2e7a58', 0.36, 0.16, 0.7, 8),
-    river: water('#7d5c3e', 0.32, 0.24, 0.5, 32),
+    lake: water(W.lake, 0.36, 0.16, 0.7, 8),
+    river: water(W.river, 0.48, 0.16, 1.0, 14),
     sidewalk: flat(C.sidewalk, -2),
     curb: flat(C.curb, -3),
     asphalt: flat(C.asphalt, -4),

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CityRoad } from './city-types.ts';
 import { scatterLamps, scatterTrees, walkLine, type ScatterInput } from './scatter.ts';
 import { buildDistanceField, sampleDistanceField } from './distance-field.ts';
-import { PolyIndex, RoadMask } from './spatial.ts';
+import { inRing, PolyIndex, RoadMask } from './spatial.ts';
 
 const road: CityRoad = { i: 5, k: 'primary', w: 12, p: [0, 0, 400, 0], b: 0, l: 0 };
 const base = (): ScatterInput => {
@@ -66,5 +66,35 @@ describe('rải cây và đèn', () => {
     delete noBush.bush;
     const none = scatterTrees(noBush);
     expect(Array.from(none).filter((_, i) => i % 4 === 3 && none[i] === 3).length).toBe(0);
+  });
+  it('không cây nào có tâm trong polygon nước (mọi nguồn: OSM, ven đường, công viên, ven hồ, bụi bãi)', () => {
+    // Mặt nước hình vành khuyên có đảo giữa, chồng lên đường, công viên, cây OSM và bãi sông.
+    const outer = [120, -120, 220, -120, 220, 120, 120, 120];
+    const hole = [160, -20, 160, 20, 180, 20, 180, -20]; // đảo giữa (đất), không phải nước
+    const waterPolys = [{ i: 9, k: 'river', p: [outer, hole] }];
+    const water = new PolyIndex(waterPolys.map((w) => w.p));
+    const inp: ScatterInput = {
+      roads: [
+        { i: 8, k: 'primary', w: 10, p: [100, 0, 260, 0], b: 0, l: 0 }, // cắt ngang qua nước
+        ...base().roads,
+      ],
+      buildings: new PolyIndex([]), water, roadMask: base().roadMask,
+      green: [{ i: 7, k: 'park', p: [130, -100, 210, -100, 210, 100, 130, 100] }], // công viên trùm qua nước
+      waterPolys,
+      osmTrees: [170, 0, 170, 60, 170, -60, 140, 30, 250, 30], // có cây OSM trong nước, có cây trên đảo
+      osmLamps: [], density: 1,
+      bush: { df: buildDistanceField(water, { x0: 0, y0: -300, x1: 400, y1: 300, cell: 10, unit: 4 }), maxDist: 160 },
+    };
+    const pts = scatterTrees(inp);
+    expect(pts.length).toBeGreaterThan(0);
+    let onHole = 0;
+    for (let i = 0; i < pts.length; i += 4) {
+      const x = pts[i]!;
+      const north = -pts[i + 1]!;
+      expect(water.has(x, north), `cây (${x.toFixed(1)}, ${north.toFixed(1)}) trong nước`).toBe(false);
+      if (inRing(x, north, hole)) onHole++;
+    }
+    // Đảo giữa không phải nước: cây OSM trên đảo vẫn được giữ.
+    expect(onHole).toBeGreaterThan(0);
   });
 });

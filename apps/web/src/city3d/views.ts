@@ -26,7 +26,8 @@ export const VIEWS: Record<ViewName, ViewSpec> = {
   // Camera đứng phía sau hàng xe trên Phố Hàng Nón (hướng Tây) nhìn qua ngã tư: thấy đèn đỏ và xe dừng sau vạch.
   'pho-co-xe': { fallback: [146, 1016], dist: 62, polar: 55, azimuth: 79, shift: [6, 0] },
   // Cận cầu Long Biên: giàn thép, trụ giữa sông, đường sắt và mặt cầu nhìn từ phía đông nam.
-  'cau-long-bien': { fallback: [1010, 2060], dist: 360, polar: 62, azimuth: 22 },
+  // Điểm nhìn là giữa lòng chính sông Hồng (không phải lạch hẹp phía tây) nơi cầu cắt qua.
+  'cau-long-bien': { fallback: [1540, 2281], dist: 560, polar: 60, azimuth: 138 },
   'ho-guom': { landmark: 'ho-guom', fallback: [675, 556], dist: 900, polar: 62, azimuth: 25, shift: [0, -30] },
   'song-hong': { landmark: 'cau-long-bien', fallback: [1390, 2230], dist: 1700, polar: 64, azimuth: -60, shift: [-300, -150] },
 };
