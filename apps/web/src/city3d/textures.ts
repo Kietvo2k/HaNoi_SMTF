@@ -1,4 +1,4 @@
-import { CanvasTexture, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
 import { BAY_W_M, FLOOR_H_M } from './walls.ts';
 import { rand01 } from './rand.ts';
 
@@ -67,8 +67,10 @@ function drawCell(g: CanvasRenderingContext2D, col: number, mask: boolean): void
   g.restore();
 }
 
-/** Atlas 3 ô: màu cửa sổ (nhân với màu tường) và mặt nạ ô kính; ô = 3,0 m × 3,2 m. */
-export function windowAtlas(): { map: CanvasTexture; pane: CanvasTexture } {
+/** Atlas 3 ô: màu cửa sổ (nhân với màu tường) và mặt nạ ô kính; ô = 3,0 m × 3,2 m.
+ * Bật mipmap + lọc bất đẳng hướng cho cả hai bản đồ để toà kính không bị nhiễu hạt (moiré) ở xa. */
+export function windowAtlas(maxAnisotropy = 8): { map: CanvasTexture; pane: CanvasTexture } {
+  const aniso = Math.max(1, Math.min(16, Math.floor(maxAnisotropy)));
   const make = (mask: boolean): CanvasTexture => {
     const [c, g] = canvas(CELL * 3, CELL);
     for (let k = 0; k < 3; k++) drawCell(g, k, mask);
@@ -77,7 +79,9 @@ export function windowAtlas(): { map: CanvasTexture; pane: CanvasTexture } {
     t.repeat.set(1 / BAY_W_M, 1 / FLOOR_H_M);
     t.colorSpace = mask ? NoColorSpace : SRGBColorSpace;
     t.minFilter = LinearMipmapLinearFilter;
-    t.anisotropy = mask ? 1 : 8;
+    t.magFilter = LinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = aniso;
     return t;
   };
   return { map: make(false), pane: make(true) };

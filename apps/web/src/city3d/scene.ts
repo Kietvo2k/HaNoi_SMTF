@@ -75,7 +75,7 @@ export class CityScene {
     dom.dataset.testid = 'city3d-canvas';
     host.appendChild(dom);
 
-    this.mats = createMaterials();
+    this.mats = createMaterials(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
     this.rig = new LightRig(this.scene, this.renderer, q.shadow, (env: Texture) => {
       this.mats.layers.lake.envMap = env;
       this.mats.layers.river.envMap = env;

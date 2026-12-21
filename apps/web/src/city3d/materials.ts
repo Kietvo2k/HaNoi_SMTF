@@ -20,9 +20,9 @@ const std = (p: MeshStandardMaterialParameters): MeshStandardMaterial => {
 const flat = (color: string, offset: number, extra: MeshStandardMaterialParameters = {}): MeshStandardMaterial =>
   std({ color, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset, ...extra });
 
-export function createMaterials(): CityMaterials {
+export function createMaterials(maxAnisotropy = 8): CityMaterials {
   const waterNormal = waterNormalTexture();
-  const atlas = windowAtlas();
+  const atlas = windowAtlas(maxAnisotropy);
   const building = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, map: atlas.map });
   patchBuilding(building, atlas.pane);
   const waterUniforms: WaterUniforms = { bank: { value: riverDistanceTexture(null) }, box: { value: new Vector4(0, 0, 1, 1) } };

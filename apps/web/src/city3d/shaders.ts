@@ -2,6 +2,7 @@ import {
   ClampToEdgeWrapping, Color, DataTexture, LinearFilter, RedFormat, UnsignedByteType, Vector2, Vector4,
   type MeshStandardMaterial, type Texture, type WebGLProgramParametersWithUniforms,
 } from 'three';
+import { LIT_MAX, LIT_MIN, TONE_NEUTRAL_MAX, TONE_WARM_MAX, WINDOW_DIST } from './windows.ts';
 
 // Mảnh shader dùng chung: sương che mép dữ liệu, cửa sổ atlas + ánh sáng đêm, màu bãi sông cho mặt đất.
 export const shared = {
@@ -58,10 +59,24 @@ const MAP_FRAGMENT = `
 const EMISSIVE_FRAGMENT = `#include <emissivemap_fragment>
   if (uNight > 0.01 && gPane > 0.5) {
     float seed = fract(vWin);
-    float lit = step(hash21(gCell + seed * 91.7), 0.16 + seed * 0.5);
-    float h2 = hash21(gCell * 1.37 + 5.1);
-    vec3 warm = mix(vec3(1.0, 0.7, 0.36), vec3(0.72, 0.84, 1.0), step(0.88, h2));
-    totalEmissiveRadiance += warm * lit * uNight * (0.7 + 0.7 * h2);
+    float fracLit = ${LIT_MIN} + (${LIT_MAX} - ${LIT_MIN}) * clamp((seed - 0.05) / 0.85, 0.0, 1.0);
+    vec2 coarse = floor(gCell / 3.0);
+    float litNear = step(hash21(gCell + seed * 91.7), fracLit);
+    float litCoarse = step(hash21(coarse + seed * 37.3), fracLit);
+    float h2Near = hash21(gCell * 1.37 + 5.1);
+    float h2Coarse = hash21(coarse * 1.37 + 9.3);
+    float dist = length(cameraPosition - vGw);
+    float far1 = smoothstep(${WINDOW_DIST.coarseStart}.0, ${WINDOW_DIST.coarseEnd}.0, dist);
+    float far2 = smoothstep(${WINDOW_DIST.flatStart}.0, ${WINDOW_DIST.flatEnd}.0, dist);
+    // Gần: từng ô cửa; xa: ô thô 3×3 rồi trộn về tỉ lệ sáng trung bình của toà (giảm tần số, hết moiré).
+    float lit = mix(mix(litNear, litCoarse, far1), fracLit, far2);
+    float h2 = mix(mix(h2Near, h2Coarse, far1), 0.42, far2);
+    vec3 warm = vec3(1.0, 0.68, 0.34);
+    vec3 neutral = vec3(1.0, 0.86, 0.66);
+    vec3 cool = vec3(0.68, 0.82, 1.0);
+    vec3 tone = h2 < ${TONE_WARM_MAX} ? warm : (h2 < ${TONE_NEUTRAL_MAX} ? neutral : cool);
+    float bright = 0.55 + 0.55 * fract(h2 * 13.7);
+    totalEmissiveRadiance += tone * lit * uNight * bright;
   }`;
 
 /** Nhà: màu đỉnh × ô cửa sổ trong atlas (kiểu theo thuộc tính win), cửa sổ sáng đèn ban đêm. */
@@ -71,10 +86,10 @@ export function patchBuilding(m: MeshStandardMaterial, pane: Texture): void {
     shader.uniforms.paneMap = { value: pane };
     shader.uniforms.uNight = shared.night;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float win;\nvarying float vWin;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWin = win;');
+      .replace('#include <common>', '#include <common>\nattribute float win;\nvarying float vWin;\nvarying vec3 vGw;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWin = win;\nvGw = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vWin;\nuniform sampler2D paneMap;\nuniform float uNight;\n${HASH}`)
+      .replace('#include <common>', `#include <common>\nvarying float vWin;\nvarying vec3 vGw;\nuniform sampler2D paneMap;\nuniform float uNight;\n${HASH}`)
       .replace('#include <map_fragment>', MAP_FRAGMENT)
       .replace('#include <emissivemap_fragment>', EMISSIVE_FRAGMENT);
   };
