@@ -24,25 +24,25 @@ function paint(g: BufferGeometry, r: number, gr: number, b: number): BufferGeome
   return o;
 }
 
-const leaf = (r: number, gr: number, b: number): BufferGeometry => paint(new IcosahedronGeometry(1, 1), r, gr, b);
+const leaf = (r: number, gr: number, b: number): BufferGeometry => paint(new IcosahedronGeometry(1, 0), r, gr, b);
 
-function lobe(x: number, y: number, z: number, rx: number, ry: number, rz: number, detail: 0 | 1 = 1): BufferGeometry {
+function lobe(x: number, y: number, z: number, rx: number, ry: number, rz: number, detail: 0 | 1 = 0): BufferGeometry {
   const g = new IcosahedronGeometry(1, detail);
   g.scale(rx, ry, rz);
   g.translate(x, y, z);
   return g;
 }
 
-function branch(x: number, y: number, z: number, tilt: number, len: number, detail = 5): BufferGeometry {
-  const g = new CylinderGeometry(0.07, 0.13, len, detail);
+function branch(x: number, y: number, z: number, tilt: number, len: number, detail = 3): BufferGeometry {
+  const g = new CylinderGeometry(0.07, 0.13, len, detail, 1, true);
   g.translate(0, len / 2, 0);
   g.rotateZ(tilt);
   g.translate(x, y, z);
   return g;
 }
 
-function trunk(h: number, r0: number, r1: number, detail = 6): BufferGeometry {
-  const g = new CylinderGeometry(r0, r1, h, detail);
+function trunk(h: number, r0: number, r1: number, detail = 4): BufferGeometry {
+  const g = new CylinderGeometry(r0, r1, h, detail, 1, true);
   g.translate(0, h / 2, 0);
   return g;
 }
@@ -96,11 +96,10 @@ export function treeGeometries(): { near: BufferGeometry[]; far: BufferGeometry 
     lobe(-0.7, 0.5, -0.25, 0.7, 0.55, 0.7, 0),
   ].map((g) => paint(g, 1, 1, 1)))!;
   const far = mergeGeometries([
-    paint(trunk(3.4, 0.2, 0.3, 5), WOOD[0], WOOD[1], WOOD[2]),
-    paint(lobe(0, 5.5, 0, 2.3, 2.1, 2.3, 0), 1, 1, 1),
-    paint(lobe(1.0, 5.1, 0.3, 1.4, 1.3, 1.4, 0), 1, 1, 1),
-    paint(lobe(-1.0, 5.2, -0.3, 1.4, 1.3, 1.4, 0), 1, 1, 1),
-    paint(lobe(0, 6.6, 0, 1.3, 1.2, 1.3, 0), 1, 1, 1),
+    paint(trunk(3.4, 0.2, 0.3, 4), WOOD[0], WOOD[1], WOOD[2]),
+    paint(lobe(0, 5.5, 0, 2.4, 2.1, 2.4, 0), 1, 1, 1),
+    paint(lobe(1.1, 5.1, 0.2, 1.5, 1.4, 1.5, 0), 1, 1, 1),
+    paint(lobe(-1.0, 6.2, -0.2, 1.4, 1.3, 1.4, 0), 1, 1, 1),
   ])!;
   return { near: [v0, v1, v2, bush], far };
 }

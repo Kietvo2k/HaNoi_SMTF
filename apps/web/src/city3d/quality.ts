@@ -20,7 +20,7 @@ export interface QualitySpec {
 }
 
 export const QUALITY: Record<Quality, QualitySpec> = {
-  dep: { ratio: 2, shadow: 4096, aa: true, trees: 0.7, treeNear: 1600, detail: 2, vehicle: 2, fogNear: 2600, fogFar: 11000 },
+  dep: { ratio: 2, shadow: 4096, aa: true, trees: 0.7, treeNear: 900, detail: 2, vehicle: 2, fogNear: 2600, fogFar: 11000 },
   'can-bang': { ratio: 1.5, shadow: 2048, aa: true, trees: 0.6, treeNear: 1100, detail: 1, vehicle: 1, fogNear: 2200, fogFar: 9500 },
   nhe: { ratio: 1, shadow: 0, aa: false, trees: 0.3, treeNear: 500, detail: 0, vehicle: 0, fogNear: 1800, fogFar: 7000 },
 };
