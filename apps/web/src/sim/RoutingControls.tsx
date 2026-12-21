@@ -1,11 +1,8 @@
 import type { SimCommand } from '@smtf/shared';
 import { useEffect, useState } from 'react';
+import { fmtSo } from './format.ts';
 import { useRoutingStore } from './routing-store.ts';
 import { simStore } from './store.ts';
-
-const viInt = new Intl.NumberFormat('vi-VN');
-const vi1 = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const vi3 = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
 type Props = { send: (cmd: SimCommand) => Promise<void> };
 
@@ -48,34 +45,34 @@ export function RoutingControls({ send }: Props) {
               setAnti(v);
               fire({ type: 'setAntiHerding', enabled: v });
             }}
-          /> Chống bầy đàn
+          />{' '}Chống bầy đàn
         </label>
       </div>
       <dl>
         <dt>Xe đã né kẹt</dt>
-        <dd data-testid="stat-avoided" data-value={report?.avoided ?? 0}>{viInt.format(report?.avoided ?? 0)}</dd>
+        <dd data-testid="stat-avoided" data-value={report?.avoided ?? 0}>{fmtSo(report?.avoided ?? 0)} xe</dd>
         <dt>Xe có app đang chạy</dt>
-        <dd data-testid="routing-guided" data-value={report?.guidedActive ?? ''}>{report ? viInt.format(report.guidedActive) : '—'}</dd>
+        <dd data-testid="routing-guided" data-value={report?.guidedActive ?? ''}>{report ? `${fmtSo(report.guidedActive)} xe` : '—'}</dd>
         <dt>Chống bầy đàn</dt>
         <dd data-testid="routing-antiherding" data-value={String(report?.antiHerding ?? anti)}>
           {(report?.antiHerding ?? anti) ? 'Bật' : 'Tắt'}
         </dd>
         <dt>A* đã duyệt</dt>
-        <dd data-testid="routing-astar-count" data-value={d?.expandedEdgeIds.length ?? 0}>{d ? viInt.format(d.expandedEdgeIds.length) : '—'}</dd>
+        <dd data-testid="routing-astar-count" data-value={d?.expandedEdgeIds.length ?? 0}>{d ? fmtSo(d.expandedEdgeIds.length) : '—'}</dd>
       </dl>
       {d ? (
         <div className="routing-decision" data-testid="routing-decision">
           <p data-testid="routing-reason">{d.reason}</p>
-          <p>Cũ: {d.oldEdgeIds.length} đoạn → mới: {d.newEdgeIds.length} đoạn (lợi {vi1.format(d.gain * 100)}%)</p>
+          <p>Cũ: {fmtSo(d.oldEdgeIds.length)} đoạn → mới: {fmtSo(d.newEdgeIds.length)} đoạn (lợi {fmtSo(d.gain * 100, 1)}%)</p>
           <ol data-testid="routing-candidates">
             {d.candidates.map((c, i) => (
               <li key={i} data-testid={`routing-candidate-${i}`} data-picked={c.picked ? 'true' : 'false'}>
-                {c.picked ? '✓ ' : ''}{vi1.format(c.costS)} s · P {vi3.format(c.probability)} · {c.edgeIds.length} đoạn
+                {c.picked ? '✓ ' : ''}{fmtSo(c.costS, 1)} s · P {fmtSo(c.probability, 3)} · {fmtSo(c.edgeIds.length)} đoạn
               </li>
             ))}
           </ol>
         </div>
-      ) : <p>Chưa có quyết định đổi đường.</p>}
+      ) : <p className="empty-state">Chưa có quyết định đổi đường.</p>}
     </section>
   );
 }

@@ -53,11 +53,13 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
       map.addSource('nhiet', { type: 'geojson', data: heatData(network, twoWay, new Float32Array(index.edges.length)) });
     }
     if (!map.getLayer('nhiet')) {
+      const css = getComputedStyle(document.documentElement);
+      const col = (name: string): string => css.getPropertyValue(name).trim();
       map.addLayer({
         id: 'nhiet', type: 'line', source: 'nhiet',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': ['interpolate', ['linear'], ['get', 'vc'], 0, 'rgb(22,163,74)', 0.5, 'rgb(234,179,8)', 1, 'rgb(220,38,38)'],
+          'line-color': ['interpolate', ['linear'], ['get', 'vc'], 0, col('--heat-free'), 0.5, col('--heat-mid'), 1, col('--heat-busy')],
           'line-width': roadWidthExpression('widthM', 2.5),
           'line-offset': roadOffsetExpression('offsetM'),
           'line-opacity': 0.72,

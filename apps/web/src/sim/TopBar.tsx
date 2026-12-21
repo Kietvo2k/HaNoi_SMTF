@@ -48,7 +48,10 @@ export function TopBar({ send }: { send: (cmd: SimCommand) => Promise<void> }) {
         {!scenario && <span className="topbar-hint" data-testid="sim-load-hint">Đang nạp kịch bản mặc định…</span>}
       </div>
       <div className="topbar-group">
-        <button type="button" data-testid="sim-play" disabled={!scenario} onClick={() => fire(running ? { type: 'pause' } : { type: 'play' })}>
+        <button
+          type="button" className={running ? 'btn-pause' : 'btn-primary'} data-testid="sim-play"
+          disabled={!scenario} onClick={() => fire(running ? { type: 'pause' } : { type: 'play' })}
+        >
           {running ? 'Tạm dừng' : 'Chạy'}
         </button>
         <button type="button" data-testid="sim-step" disabled={!scenario} onClick={() => fire({ type: 'step', count: 1 })}>Bước</button>

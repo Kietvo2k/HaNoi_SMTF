@@ -33,7 +33,7 @@ export function LayersPanel() {
 
   return (
     <div className="layers-panel" data-testid="layers-panel">
-      <h2>Lớp hiển thị</h2>
+      <h3>Lớp hiển thị</h3>
       <p className="hint">Mặc định chỉ bật xe, nhiệt kẹt và vi phạm.</p>
       <ul className="layer-list">
         {rows.map((r) => (

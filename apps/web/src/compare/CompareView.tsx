@@ -109,13 +109,13 @@ export function CompareView({ network, basemap }: Props) {
               {MODE_OPTIONS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
             </select>
           </label>
-          <button type="button" data-testid="compare-load" disabled={!ready} onClick={loadAndPlay}>Nạp &amp; chạy</button>
+          <button type="button" className="btn-primary" data-testid="compare-load" disabled={!ready} onClick={loadAndPlay}>Nạp &amp; chạy</button>
           <button type="button" data-testid="compare-play" disabled={!leftInfo || !rightInfo} onClick={togglePlay}>
             {running ? 'Tạm dừng' : 'Chạy'}
           </button>
         </div>
         {(leftError || rightError) && (
-          <p role="alert" data-testid="compare-error">{leftError?.message ?? rightError?.message}</p>
+          <p role="alert" className="alert" data-testid="compare-error">{leftError?.message ?? rightError?.message}</p>
         )}
       </section>
       <div className="compare-panes">

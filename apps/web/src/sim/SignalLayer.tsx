@@ -1,11 +1,10 @@
-import { fmtVi } from '@smtf/sim';
 import type { SignalControllerView, SignalView } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useMemo, useState } from 'react';
+import { fmtSo } from './format.ts';
 
 // Lớp vòng pha trên bản đồ (spec mục 5.2): mỗi bộ điều khiển một vòng chia múi theo nhóm pha,
 // tô màu trạng thái đèn; hover hiện áp lực từng pha; bấm để chọn và đổi pha tay.
-const STATE_COLOR: Readonly<Record<number, string>> = { 0: '#dc2626', 1: '#eab308', 2: '#16a34a' };
 const STATE_LABEL: Readonly<Record<number, string>> = { 0: 'đỏ', 1: 'vàng', 2: 'xanh' };
 
 type NodePos = { id: string; lon: number; lat: number };
@@ -25,11 +24,11 @@ function Ring({ ctrl }: { ctrl: SignalControllerView }) {
   const seg = n === 1 ? circ : Math.max(0, circ / n - 3);
   return (
     <svg width={28} height={28} viewBox="0 0 28 28" aria-hidden="true">
-      <circle cx={14} cy={14} r={12} fill="rgba(255,255,255,0.85)" stroke="#334155" strokeWidth={1} />
+      <circle className="ring-bg" cx={14} cy={14} r={12} />
       {ctrl.groups.map((g, i) => (
         <circle
-          key={i} cx={14} cy={14} r={r} fill="none"
-          stroke={STATE_COLOR[g.state] ?? '#64748b'} strokeWidth={i === ctrl.activeGroup ? 5 : 4}
+          key={i} className={`ring-seg s${g.state}`} cx={14} cy={14} r={r}
+          strokeWidth={i === ctrl.activeGroup ? 5 : 4}
           strokeDasharray={`${seg} ${Math.max(0, circ - seg)}`} strokeDashoffset={-i * (circ / n)}
           transform="rotate(-90 14 14)"
         />
@@ -99,11 +98,11 @@ export function SignalLayer({ map, nodes, signals, selectedId, onSelect }: Props
           <strong>{hover.ctrl.id}</strong> · {hover.ctrl.nodes.join(', ')}
           {hover.ctrl.groups.map((g, gi) => (
             <div key={gi} data-testid={`signal-tooltip-group-${gi}`}>
-              {g.phaseIds.join(', ')}: {STATE_LABEL[g.state] ?? '?'} · áp lực {fmtVi(g.pressure, 1)} · chờ {fmtVi(g.waitS, 1)} s
+              {g.phaseIds.join(', ')}: {STATE_LABEL[g.state] ?? '?'} · áp lực {fmtSo(g.pressure, 1)} · chờ {fmtSo(g.waitS, 1)} s
             </div>
           ))}
           {hover.ctrl.manualRemainingS !== null && (
-            <div>Điều khiển tay còn {fmtVi(hover.ctrl.manualRemainingS, 1)} s</div>
+            <div>Điều khiển tay còn {fmtSo(hover.ctrl.manualRemainingS, 1)} s</div>
           )}
         </div>
       )}

@@ -36,11 +36,13 @@ export function MapOverlays({ map, network, highlightEdgeId }: Props) {
     if (!map.getSource('dong')) {
       map.addSource('dong', { type: 'geojson', data: edgeFC(network, () => false) });
     }
+    const css = getComputedStyle(document.documentElement);
+    const col = (name: string): string => css.getPropertyValue(name).trim();
     if (!map.getLayer('dong')) {
       map.addLayer({
         id: 'dong', type: 'line', source: 'dong',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#b91c1c', 'line-width': 5, 'line-opacity': 0.85, 'line-dasharray': [2, 2] },
+        paint: { 'line-color': col('--overlay-closed'), 'line-width': 5, 'line-opacity': 0.85, 'line-dasharray': [2, 2] },
       });
     }
     if (!map.getSource('chon')) {
@@ -50,7 +52,7 @@ export function MapOverlays({ map, network, highlightEdgeId }: Props) {
       map.addLayer({
         id: 'chon', type: 'line', source: 'chon',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#f59e0b', 'line-width': 7, 'line-opacity': 0.9 },
+        paint: { 'line-color': col('--overlay-selected'), 'line-width': 7, 'line-opacity': 0.9 },
       });
     }
     return () => {
