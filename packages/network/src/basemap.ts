@@ -4,7 +4,23 @@ import type { OsmIndex, Tags } from './osm.ts';
 const isWater = (t: Tags | undefined): boolean =>
   t?.natural === 'water' || t?.water !== undefined || t?.landuse === 'reservoir';
 
-// Nối các đoạn way thành vòng khép kín (multipolygon có nhiều way outer).
+type RingCoords = Array<[number, number]>;
+
+function pointInRing(pt: [number, number], ring: RingCoords): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i]![0];
+    const yi = ring[i]![1];
+    const xj = ring[j]![0];
+    const yj = ring[j]![1];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+// Nối các đoạn way thành vòng khép kín (multipolygon có nhiều way outer/inner).
 export function joinRings(parts: readonly number[][]): number[][] {
   const pool = parts.map((p) => [...p]);
   const rings: number[][] = [];
@@ -28,8 +44,8 @@ export function joinRings(parts: readonly number[][]): number[][] {
 
 export function buildBasemap(index: OsmIndex): Basemap {
   const wayById = new Map(index.ways.map((w) => [w.id, w]));
-  const toCoords = (ids: number[]): Array<[number, number]> | null => {
-    const out: Array<[number, number]> = [];
+  const toCoords = (ids: number[]): RingCoords | null => {
+    const out: RingCoords = [];
     for (const id of ids) {
       const n = index.nodes.get(id);
       if (!n) return null;
@@ -38,17 +54,35 @@ export function buildBasemap(index: OsmIndex): Basemap {
     return out;
   };
   const features: WaterFeature[] = [];
-  const add = (ring: number[], name: string): void => {
+  const add = (ring: number[], name: string, holes: RingCoords[] = []): void => {
     const coords = toCoords(ring);
-    if (coords) features.push({ type: 'Feature', properties: { kind: 'water', name }, geometry: { type: 'Polygon', coordinates: [coords] } });
+    if (coords) {
+      features.push({
+        type: 'Feature',
+        properties: { kind: 'water', name },
+        geometry: { type: 'Polygon', coordinates: [coords, ...holes] },
+      });
+    }
   };
   for (const w of index.ways) {
     if (isWater(w.tags) && w.nodes.length >= 4 && w.nodes[0] === w.nodes[w.nodes.length - 1]) add(w.nodes, w.tags?.name ?? '');
   }
   for (const r of index.relations) {
     if (!isWater(r.tags)) continue;
-    const outers = r.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => wayById.get(m.ref)?.nodes ?? []);
-    for (const ring of joinRings(outers.filter((p) => p.length > 1))) add(ring, r.tags?.name ?? '');
+    const partsByRole = (role: string): number[][] =>
+      r.members.filter((m) => m.type === 'way' && m.role === role).map((m) => wayById.get(m.ref)?.nodes ?? []).filter((p) => p.length > 1);
+    const outerRings = joinRings(partsByRole('outer'));
+    const innerCoords = joinRings(partsByRole('inner')).map(toCoords).filter((c): c is RingCoords => c !== null);
+    for (const outer of outerRings) {
+      const outerCoords = toCoords(outer);
+      if (!outerCoords) continue;
+      const matchedHoles = innerCoords.filter((hole) => hole[0] !== undefined && pointInRing(hole[0], outerCoords));
+      features.push({
+        type: 'Feature',
+        properties: { kind: 'water', name: r.tags?.name ?? '' },
+        geometry: { type: 'Polygon', coordinates: [outerCoords, ...matchedHoles] },
+      });
+    }
   }
   return { type: 'FeatureCollection', features };
 }

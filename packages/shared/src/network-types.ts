@@ -69,3 +69,30 @@ export interface Basemap {
   type: 'FeatureCollection';
   features: WaterFeature[];
 }
+
+export interface IslandLandmark {
+  id: string;
+  name: string;
+  kind: 'island';
+  towerName?: string;
+  center: [number, number];
+  ring: Array<[number, number]>;
+}
+
+export interface BridgeLandmark {
+  id: string;
+  name: string;
+  kind: 'footbridge' | 'ramp';
+  lanes: number;
+  startZ: number;
+  endZ: number;
+  archHeightM?: number;
+  coords: Array<[number, number]>;
+}
+
+export interface LandmarksData {
+  version: 1;
+  area: string;
+  islands: IslandLandmark[];
+  bridges: BridgeLandmark[];
+}

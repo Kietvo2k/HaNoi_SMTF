@@ -1,7 +1,7 @@
 export { PCU, toPcu, type VehicleClass } from './pcu.ts';
 export { bearingDeg, haversineM, turnOf, type LonLat, type Turn } from './geo.ts';
 export type {
-  BannedTurnRule, Basemap, Movement, NetEdge, NetNode, NetworkData, Phase, Rules, WaterFeature,
+  BannedTurnRule, Basemap, BridgeLandmark, IslandLandmark, LandmarksData, Movement, NetEdge, NetNode, NetworkData, Phase, Rules, WaterFeature,
 } from './network-types.ts';
 export { M_PER_DEG_LAT, localToLonLat, lonLatToLocal, type Origin } from './local-frame.ts';
 export {
