@@ -1,5 +1,5 @@
 // Góc nhìn có tên (dùng cho ảnh duyệt và nút chọn nhanh). Toạ độ cảnh: x Đông, z = −Bắc.
-export type ViewName = 'mac-dinh' | 'toan-canh' | 'ho-guom' | 'song-hong' | 'pho-co-xe';
+export type ViewName = 'mac-dinh' | 'toan-canh' | 'ho-guom' | 'song-hong' | 'pho-co-xe' | 'cau-long-bien';
 
 export interface ViewSpec {
   /** Điểm nhìn (m, [Đông, Bắc]); `landmark` ưu tiên nếu có trong dữ liệu. */
@@ -22,8 +22,11 @@ export const VIEWS: Record<ViewName, ViewSpec> = {
   // Góc mở mặc định: nghiêng 58° so với phương thẳng đứng (e2e M7 kiểm 55–60°).
   'mac-dinh': { landmark: 'ho-guom', fallback: [675, 556], dist: 2600, polar: 58, azimuth: -25, shift: [350, 300] },
   'toan-canh': { landmark: 'ho-guom', fallback: [675, 556], dist: 3600, polar: 71, azimuth: -25, shift: [350, 300] },
-  // Ngã tư Hàng Điếu – Hàng Nón (phố cổ, nút có đèn 4 hướng).
-  'pho-co-xe': { fallback: [146, 1016], dist: 190, polar: 61, azimuth: 28 },
+  // Ngã tư Hàng Điếu – Hàng Nón (phố cổ, nút có đèn 4 hướng, sát Chợ Đồng Xuân).
+  // Camera đứng phía sau hàng xe trên Phố Hàng Nón (hướng Tây) nhìn qua ngã tư: thấy đèn đỏ và xe dừng sau vạch.
+  'pho-co-xe': { fallback: [146, 1016], dist: 62, polar: 55, azimuth: 79, shift: [6, 0] },
+  // Cận cầu Long Biên: giàn thép, trụ giữa sông, đường sắt và mặt cầu nhìn từ phía đông nam.
+  'cau-long-bien': { fallback: [1010, 2060], dist: 360, polar: 62, azimuth: 22 },
   'ho-guom': { landmark: 'ho-guom', fallback: [675, 556], dist: 900, polar: 62, azimuth: 25, shift: [0, -30] },
   'song-hong': { landmark: 'cau-long-bien', fallback: [1390, 2230], dist: 1700, polar: 64, azimuth: -60, shift: [-300, -150] },
 };

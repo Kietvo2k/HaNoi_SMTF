@@ -18,7 +18,8 @@ const DEFAULT_PLAN = [
   ['toan-canh', 'm8-toan-canh.png', 'gio-vang', 'toan-canh'],
   ['ho-guom', 'm8-ho-guom.png', 'gio-vang', 'ho-guom'],
   ['song-hong', 'm8-song-hong.png', 'gio-vang', 'song-hong'],
-  ['pho-co-xe', 'm8-pho-co-xe.png', 'gio-vang', ['pho-co-xe', 436, 187, 90, 52, 35]],
+  ['cau-long-bien', 'm8-cau-long-bien.png', 'gio-vang', 'cau-long-bien'],
+  ['pho-co-xe', 'm8-pho-co-xe.png', 'gio-vang', 'pho-co-xe'],
   ['dem', 'm8-dem.png', 'dem', ['dem', 330, 560, 520, 60, 25]],
 ];
 const plan = process.env.PLAN ? JSON.parse(process.env.PLAN) : DEFAULT_PLAN;
@@ -31,10 +32,14 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(e.message));
 
 const t0 = Date.now();
-await page.goto(`${base}/?debug=1&full=1&quality=${quality}`);
+await page.goto(`${base}/?debug=1&full=1&quality=${quality}&city3d=1`);
 await page.locator('[data-map-ready="true"]').waitFor({ timeout: 60_000 });
 if (!process.env.NO_SIM) {
-  await page.waitForFunction(() => window.__smtfSim?.state().status === 'ready', null, { timeout: 30_000 });
+  // Trang tự nạp kịch bản mặc định ngay sau 'ready' nên trạng thái có thể đã là 'paused': chờ worker sẵn sàng.
+  await page.waitForFunction(() => {
+    const st = window.__smtfSim?.state();
+    return !!st && st.status !== 'starting' && st.status !== 'crashed';
+  }, null, { timeout: 30_000 });
   await page.evaluate(async () => {
     const sim = window.__smtfSim;
     await sim.send({ type: 'setScenario', scenarioId: 'sang-cao-diem', seed: 7 });
@@ -42,6 +47,9 @@ if (!process.env.NO_SIM) {
     await sim.send({ type: 'play' });
   });
   await page.waitForFunction((s) => (window.__smtfSim.state().stats?.simTimeS ?? 0) >= s, simSeconds, { timeout: 240_000 });
+  // Dừng sim ở mốc chụp để đèn/xe đứng yên, ảnh các góc cùng một trạng thái giao thông.
+  await page.evaluate(async () => { await window.__smtfSim?.send({ type: 'pause' }); });
+  await page.waitForTimeout(200);
 }
 await page.getByTestId('toggle-3d').click();
 await page.waitForFunction(() => window.__city3d?.ready === true, null, { timeout: 600_000 });
@@ -52,8 +60,6 @@ const report = { quality, loadMs, views: {} };
 for (const [name, file, time, view] of plan) {
   await page.evaluate((t) => window.__city3d.setTime(t), time);
   await page.evaluate((v) => (Array.isArray(v) ? window.__city3d.lookAt(...v.slice(1)) : window.__city3d.setView(v)), view);
-  const hint = page.getByRole('button', { name: 'Đóng' });
-  if (await hint.count()) await hint.first().click();
   const f0 = await page.evaluate(() => window.__city3d.frames());
   await page.waitForFunction((n) => window.__city3d.frames() >= n + 6, f0, { timeout: 180_000 });
   const t = Date.now();
@@ -61,6 +67,8 @@ for (const [name, file, time, view] of plan) {
   await page.waitForTimeout(3000);
   const f2 = await page.evaluate(() => window.__city3d.frames());
   const fps = ((f2 - f1) * 1000) / (Date.now() - t);
+  const hint = page.getByRole('button', { name: 'Đóng' });
+  if (await hint.count()) await hint.first().click();
   await page.screenshot({ path: join(out, file) });
   const stats = await page.evaluate(() => ({ ...window.__city3d.stats(), vehicles: window.__smtf3d.vehicles, signals: window.__city3d.signalStates() }));
   const sig = Object.values(stats.signals);
