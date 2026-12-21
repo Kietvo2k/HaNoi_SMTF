@@ -1,17 +1,22 @@
 /// <reference lib="webworker" />
 import { addBuilding } from './buildings-mesh.ts';
+import { makeBridgeElevation } from './bridges.ts';
 import type { CityBuilding, CityPoly, CityRoad } from './city-types.ts';
+import { makeBuildingKeep } from './building-filter.ts';
+import { buildDistanceField, sampleDistanceField } from './distance-field.ts';
 import { addFlatPolygon } from './flat-mesh.ts';
 import { MeshBuilder } from './mesh-builder.ts';
 import type { CityMetaLite, LayerId, WorkerIn, WorkerOut } from './protocol.ts';
 import { buildRoadLayers } from './roads-mesh.ts';
 import { scatterLamps, scatterTrees } from './scatter.ts';
 import { PolyIndex, RoadMask } from './spatial.ts';
-import { buildStopLines, type NetLite } from './stoplines.ts';
+import { addStopMarks, stopMarkSpecs, type NetLite } from './stoplines.ts';
 
 // Dựng hình thành phố ngoài luồng chính: tải JSON, tam giác hoá đường/nước/nhà, rải cây và đèn.
 const CHUNK_M = 500;
+const ROAD_CHUNK_M = 1600;
 const RIVER_MIN_AREA_M2 = 1_500_000;
+const PIER_NEAR_RIVER_M = 200;
 const post = (m: WorkerOut, transfer: Transferable[] = []): void => (self as unknown as Worker).postMessage(m, transfer);
 const progress = (p: number, label: string): void => post({ t: 'progress', p, label });
 
@@ -39,6 +44,8 @@ async function json<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+const chunkKey = (x: number, y: number, size: number): string => `${Math.floor(x / size)},${Math.floor(y / size)}`;
+
 async function run(msg: WorkerIn): Promise<void> {
   const t0 = performance.now();
   const u = msg.urls;
@@ -48,32 +55,61 @@ async function run(msg: WorkerIn): Promise<void> {
     json<number[]>(u.trees), json<number[]>(u.lamps), json<NetLite>(u.network), json<CityBuilding[]>(u.buildings),
   ]);
   post({ t: 'meta', meta });
-  progress(0.3, 'Dựng nước và công viên');
+  const [bx0, by0, bx1, by1] = meta.boundsM;
+  progress(0.25, 'Dựng nước và công viên');
 
   const lake = new MeshBuilder();
   const river = new MeshBuilder();
   const grass = new MeshBuilder();
-  for (const w of water) addFlatPolygon(w.k === 'river' || ringArea(w.p[0]!) > RIVER_MIN_AREA_M2 ? river : lake, w.p, 0.05);
+  const riverPolys: number[][][] = [];
+  for (const w of water) {
+    const isRiver = w.k === 'river' || ringArea(w.p[0]!) > RIVER_MIN_AREA_M2;
+    if (isRiver) riverPolys.push(w.p);
+    addFlatPolygon(isRiver ? river : lake, w.p, 0.05);
+  }
   for (const g of green) addFlatPolygon(grass, g.p, 0.02);
   send('lake', 'all', lake);
   send('river', 'all', river);
   send('green', 'all', grass);
 
-  progress(0.4, 'Dựng mặt đường và cầu');
-  const layers = buildRoadLayers(roads);
-  const stops = buildStopLines(net);
-  const marking = layers.get('marking') ?? new MeshBuilder();
-  const base = marking.vertexCount;
-  for (let i = 0; i < stops.vertexCount; i++) marking.vertex(stops.pos[i * 3]!, stops.pos[i * 3 + 1]!, stops.pos[i * 3 + 2]!, 0, 1, 0);
-  for (const i of stops.idx) marking.idx.push(base + i);
-  layers.set('marking', marking);
-  for (const [id, mb] of layers) send(id, 'all', mb);
+  const waterIdx = new PolyIndex(water.map((w) => w.p));
+  const df = buildDistanceField(new PolyIndex(riverPolys), { x0: bx0, y0: by0, x1: bx1, y1: by1, cell: 20, unit: 4 });
+  post({ t: 'df', nx: df.nx, ny: df.ny, data: df.data, box: [bx0, by0, bx1, by1] });
+  const pierOk = (x: number, n: number): boolean => waterIdx.has(x, n) || sampleDistanceField(df, x, n) <= PIER_NEAR_RIVER_M;
 
-  progress(0.55, 'Dựng nhà');
+  progress(0.35, 'Dựng mặt đường và cầu');
+  const elev = makeBridgeElevation(roads);
+  const byChunk = new Map<string, CityRoad[]>();
+  for (const r of roads) {
+    const m = (r.p.length >> 2) << 1;
+    const key = chunkKey(r.p[m]!, r.p[m + 1]!, ROAD_CHUNK_M);
+    const list = byChunk.get(key);
+    if (list) list.push(r);
+    else byChunk.set(key, [r]);
+  }
+  const marks = stopMarkSpecs(net);
+  const marksBy = new Map<string, typeof marks>();
+  for (const m of marks) {
+    const key = chunkKey(m.a[0], m.a[1], ROAD_CHUNK_M);
+    const list = marksBy.get(key);
+    if (list) list.push(m);
+    else marksBy.set(key, [m]);
+  }
+  for (const key of [...new Set([...byChunk.keys(), ...marksBy.keys()])].sort()) {
+    const layers = buildRoadLayers(byChunk.get(key) ?? [], { pierOk, detail: msg.detail, elev });
+    const mk = layers.get('marking') ?? new MeshBuilder();
+    addStopMarks(mk, marksBy.get(key) ?? []);
+    layers.set('marking', mk);
+    for (const [id, mb] of layers) send(id, `r:${key}`, mb);
+  }
+
+  progress(0.5, 'Dựng nhà');
   const chunks = new Map<string, CityBuilding[]>();
+  const keep = makeBuildingKeep(roads, waterIdx, { x0: bx0, y0: by0, x1: bx1, y1: by1 });
   for (const b of buildings) {
+    if (!keep(b)) continue;
     const o = b.p[0]!;
-    const key = `${Math.floor(o[0]! / CHUNK_M)},${Math.floor(o[1]! / CHUNK_M)}`;
+    const key = chunkKey(o[0]!, o[1]!, CHUNK_M);
     const list = chunks.get(key);
     if (list) list.push(b);
     else chunks.set(key, [b]);
@@ -82,18 +118,17 @@ async function run(msg: WorkerIn): Promise<void> {
   let done = 0;
   for (const key of keys) {
     const mb = new MeshBuilder(true);
-    for (const b of chunks.get(key)!) addBuilding(mb, b);
+    for (const b of chunks.get(key)!) addBuilding(mb, b, msg.detail);
     send('building', key, mb);
-    progress(0.55 + (0.35 * ++done) / keys.length, 'Dựng nhà');
+    progress(0.5 + (0.4 * ++done) / keys.length, 'Dựng nhà');
   }
 
   progress(0.92, 'Rải cây và cột đèn');
-  const [bx0, by0, bx1, by1] = meta.boundsM;
   const mask = new RoadMask(bx0, by0, bx1, by1);
   for (const r of roads) if (r.b === 0 && r.k !== 'rail' && r.k !== 'crossing') mask.stamp(r.p, Math.max(1, r.w / 2) + 0.2);
   const input = {
-    roads, buildings: new PolyIndex(buildings.map((b) => [b.p[0]!])), water: new PolyIndex(water.map((w) => w.p)), roadMask: mask,
-    green, waterPolys: water, osmTrees: trees, osmLamps: lamps, density: msg.treeDensity,
+    roads, buildings: new PolyIndex(buildings.map((b) => [b.p[0]!])), water: waterIdx, roadMask: mask,
+    green, waterPolys: water, osmTrees: trees, osmLamps: lamps, density: msg.treeDensity, bush: { df, maxDist: 420 },
   };
   const tp = scatterTrees(input);
   const lp = scatterLamps(input);

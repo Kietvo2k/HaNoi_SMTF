@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-// M8 giai đoạn A: cảnh thành phố 3D mới (bật bằng ?city3d=1). Kiểm: nạp xong, không lỗi console, có đủ nhà/đường/cây,
+// M8: cảnh thành phố 3D mới (mặc định của "Chế độ 3D"). Kiểm: nạp xong, có xe sim, đèn giao thông, nút thời điểm, không lỗi console, có đủ nhà/đường/cây,
 // nằm trong ngân sách hiển thị (draw call, tam giác) và không gọi ra ngoài origin.
 const ORIGIN = 'http://127.0.0.1:4173';
 const MAX_CALLS = 300;
@@ -16,7 +16,7 @@ test('M8 thành phố 3D: nạp xong ở nấc Nhẹ, đủ dữ liệu, trong n
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('request', (r) => requests.push(r.url()));
 
-  await page.goto('/?debug=1&city3d=1&quality=nhe');
+  await page.goto('/?debug=1&quality=nhe');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('toggle-3d').click();
   await expect(page.getByTestId('city3d')).toBeVisible();
@@ -35,6 +35,12 @@ test('M8 thành phố 3D: nạp xong ở nấc Nhẹ, đủ dữ liệu, trong n
   expect(info.landmarks).toBeGreaterThanOrEqual(5);
   expect(info.stats.calls).toBeLessThanOrEqual(MAX_CALLS);
   expect(info.stats.triangles).toBeLessThanOrEqual(MAX_TRIANGLES);
+  // Bộ nút thời điểm và chọn nấc chất lượng có mặt; đổi sang Đêm thì cảnh vẫn chạy.
+  await expect(page.getByTestId('city3d-time-ngay')).toBeVisible();
+  await expect(page.getByTestId('city3d-time-gio-vang')).toBeVisible();
+  await page.getByTestId('city3d-time-dem').click();
+  await expect(page.getByTestId('city3d')).toHaveAttribute('data-time', 'dem');
+  await expect(page.getByTestId('city3d-quality')).toHaveValue('nhe');
   expect(errors).toEqual([]);
   for (const url of requests) expect(url.startsWith(ORIGIN) || url.startsWith('data:') || url.startsWith('blob:'), `request ra ngoài origin: ${url}`).toBe(true);
 

@@ -36,8 +36,9 @@ import { SCENES, sceneCommands, type SceneDef } from './present/scenes.ts';
 const vi = new Intl.NumberFormat('vi-VN');
 const stats = networkStats(network);
 
-// M8 (giai đoạn A): cảnh thành phố 3D mới, bật bằng ?city3d=1; mặc định vẫn là cảnh M7 cho tới khi duyệt.
-const CITY3D = new URLSearchParams(window.location.search).has('city3d');
+// M8: nút "Chế độ 3D" mở cảnh thành phố 3D; ?map3d=old giữ cảnh bản đồ nghiêng M7 để đối chiếu.
+const OLD_3D = new URLSearchParams(window.location.search).get('map3d') === 'old';
+const NO_IDS: readonly number[] = [];
 const City3D = lazy(() => import('./city3d/City3D.tsx').then((m) => ({ default: m.City3D })));
 
 export function App() {
@@ -183,13 +184,18 @@ export function App() {
               map={map} frames={sim.frames} origin={origin} network={network} send={sim.send}
               onSelectEdge={onSelectEdge} onSelectVehicle={onSelectVehicle}
             />
-            {CITY3D ? (
-              <Suspense fallback={null}><City3D enabled={mode3d} /></Suspense>
-            ) : (
+            {OLD_3D ? (
               <Scene3D
                 enabled={mode3d} map={map} network={network} basemap={basemap} frames={sim.frames}
                 signals={signals} showVehicles={showVehicles} showHeat={showHeat}
               />
+            ) : (
+              <Suspense fallback={null}>
+                <City3D
+                  enabled={mode3d} network={network} frames={sim.frames} signals={signals}
+                  emergencyIds={emergency?.activeIds ?? NO_IDS} showVehicles={showVehicles}
+                />
+              </Suspense>
             )}
           </div>
           <aside>

@@ -1,7 +1,7 @@
 // Chỉ mục không gian đơn giản (lưới) cho điểm-trong-đa-giác và mặt nạ lòng đường.
 type Rings = readonly (readonly number[])[];
 
-function inRing(x: number, y: number, r: readonly number[]): boolean {
+export function inRing(x: number, y: number, r: readonly number[]): boolean {
   let inside = false;
   const n = r.length / 2;
   for (let i = 0, j = n - 1; i < n; j = i++) {

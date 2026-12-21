@@ -1,78 +1,83 @@
+import type { NetworkData, SignalView } from '@smtf/shared';
 import {
-  ACESFilmicToneMapping, AmbientLight, BufferAttribute, BufferGeometry, DirectionalLight, Fog, Group, HemisphereLight, Mesh,
-  PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3, WebGLRenderer,
+  BufferAttribute, BufferGeometry, Group, Mesh, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Vector4,
+  WebGLRenderer, type Texture,
 } from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
-import { createLamps, createTrees } from './instances.ts';
+import type { FramePair } from '../sim/frames.ts';
 import { Labels } from './labels.ts';
+import { LampLayer } from './lamps.ts';
+import { DEFAULT_TIME, type TimeOfDay } from './lighting.ts';
+import { LightRig } from './light-rig.ts';
 import { createMaterials, type CityMaterials } from './materials.ts';
 import type { CityMetaLite, MeshMsg } from './protocol.ts';
-import { createSkyEnvironment, createSkyMesh, SKY } from './sky.ts';
+import { QUALITY, type Quality, type QualitySpec } from './quality.ts';
+import { riverDistanceTexture, shared } from './shaders.ts';
+import { SignalHeads } from './signal-heads.ts';
+import { TreeLayer } from './trees.ts';
 import { cameraPlacement, VIEWS, type ViewName, type ViewSpec } from './views.ts';
+import { displayScale } from './vehicle-pose.ts';
+import { Vehicles3D, type VehicleUpdate } from './vehicles3d.ts';
 
-export type Quality = 'dep' | 'can-bang' | 'nhe';
-export const QUALITY: Record<Quality, { ratio: number; shadow: number; aa: boolean; trees: number }> = {
-  dep: { ratio: 2, shadow: 4096, aa: true, trees: 0.7 },
-  'can-bang': { ratio: 1.5, shadow: 2048, aa: true, trees: 0.6 },
-  nhe: { ratio: 1, shadow: 0, aa: false, trees: 0.3 },
-};
+export type { Quality } from './quality.ts';
+export { QUALITY } from './quality.ts';
 
 export interface SceneStats { fps: number; calls: number; triangles: number; geometries: number; textures: number }
+/** Trạng thái sống từ sim; React ghi, cảnh đọc mỗi khung. */
+export interface LiveState { frames: FramePair; signals: SignalView | null; ambulances: ReadonlySet<number>; showVehicles: boolean }
+export interface SceneOpts { quality: Quality; time: TimeOfDay; network: NetworkData; live: { current: LiveState } }
 
-const SUN_DIR: [number, number, number] = [-0.55, 0.5, 0.67];
+const CASTERS = new Set(['building', 'deck', 'truss', 'pier', 'railing', 'redwood']);
 
 export class CityScene {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(45, 1, 5, 40000);
   readonly controls: MapControls;
+  readonly spec: QualitySpec;
+  vehicleStats: VehicleUpdate = { vehicles: 0, byClass: [0, 0, 0] };
+  firstVehiclesFrameAt: number | null = null;
   private readonly mats: CityMaterials;
-  private readonly sun = new DirectionalLight('#ffd7a0', 3.3);
-  private readonly sky;
+  private readonly rig: LightRig;
   private readonly world = new Group();
+  private readonly vehicles: Vehicles3D;
+  private readonly heads: SignalHeads;
+  private trees: TreeLayer | null = null;
+  private lamps: LampLayer | null = null;
   private labels: Labels | null = null;
   private bounds: [number, number, number, number] = [-900, -1700, 3900, 2700];
   private landmarks = new Map<string, [number, number]>();
+  private heightAt: (x: number, north: number) => number = () => 0;
   private raf = 0;
   private last = performance.now();
   private fpsEma = 0;
   private frames = 0;
-  private readonly ro: ResizeObserver;
   private disposed = false;
-  private readonly shadowRes: number;
-
+  private resetAt = 0;
+  private readonly ro: ResizeObserver;
   private readonly host: HTMLElement;
-  readonly quality: Quality;
+  private readonly opts: SceneOpts;
+  private readonly tmp = new Vector3();
 
-  constructor(host: HTMLElement, quality: Quality) {
+  constructor(host: HTMLElement, opts: SceneOpts) {
     this.host = host;
-    this.quality = quality;
-    const q = QUALITY[quality];
+    this.opts = opts;
+    const q = (this.spec = QUALITY[opts.quality]);
     this.renderer = new WebGLRenderer({ antialias: q.aa, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
-    this.shadowRes = q.shadow;
-    if (q.shadow > 0) {
-      this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = PCFSoftShadowMap;
-    }
     const dom = this.renderer.domElement;
     dom.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
     dom.dataset.testid = 'city3d-canvas';
     host.appendChild(dom);
 
     this.mats = createMaterials();
-    const env = createSkyEnvironment(this.renderer, SUN_DIR);
-    this.scene.environment = env;
-    this.scene.environmentIntensity = 0.45;
-    this.mats.layers.lake.envMap = env;
-    this.mats.layers.river.envMap = env;
-    this.scene.fog = new Fog(SKY.horizon, 2200, 9500);
-    this.sky = createSkyMesh(SUN_DIR);
-    this.scene.add(this.sky, this.world);
-    this.scene.add(new HemisphereLight('#bcd2ee', '#85755a', 0.75), new AmbientLight('#ffffff', 0.05));
+    this.rig = new LightRig(this.scene, this.renderer, q.shadow, (env: Texture) => {
+      this.mats.layers.lake.envMap = env;
+      this.mats.layers.river.envMap = env;
+    }, opts.time, [q.fogNear, q.fogFar]);
+    this.scene.add(this.world);
 
     const ground = new Mesh(new PlaneGeometry(60000, 60000), this.mats.ground);
     ground.rotation.x = -Math.PI / 2;
@@ -80,13 +85,9 @@ export class CityScene {
     ground.receiveShadow = true;
     this.world.add(ground);
 
-    this.sun.castShadow = q.shadow > 0;
-    if (q.shadow > 0) {
-      this.sun.shadow.mapSize.set(q.shadow, q.shadow);
-      this.sun.shadow.bias = -0.0004;
-      this.sun.shadow.normalBias = 0.6;
-    }
-    this.scene.add(this.sun, this.sun.target);
+    this.vehicles = new Vehicles3D(q.vehicle);
+    this.heads = new SignalHeads(opts.network);
+    this.world.add(this.vehicles.group, this.heads.group);
 
     this.controls = new MapControls(this.camera, dom);
     this.controls.enableDamping = true;
@@ -101,7 +102,7 @@ export class CityScene {
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
     this.resize();
-    this.setView('toan-canh');
+    this.setView('mac-dinh');
     const loop = (t: number): void => {
       if (this.disposed) return;
       this.raf = requestAnimationFrame(loop);
@@ -120,10 +121,11 @@ export class CityScene {
 
   setMeta(meta: CityMetaLite): void {
     this.bounds = meta.boundsM;
+    shared.edge.value = new Vector4(meta.boundsM[0], -meta.boundsM[3], meta.boundsM[2], -meta.boundsM[1]);
     this.landmarks = new Map(meta.landmarks.map((l) => [l.id, [l.x, l.y]]));
     this.labels?.dispose();
     this.labels = new Labels(this.host, meta.landmarks.map((l) => ({ id: l.id, name: l.name, x: l.x, z: -l.y, y: 28 })));
-    this.setView('toan-canh');
+    this.setView('mac-dinh');
   }
 
   addMesh(m: MeshMsg): void {
@@ -136,19 +138,38 @@ export class CityScene {
     g.setIndex(new BufferAttribute(m.idx, 1));
     g.computeBoundingSphere();
     const mesh = new Mesh(g, this.mats.layers[m.layer]);
-    const casts = m.layer === 'building' || m.layer === 'deck';
-    mesh.castShadow = casts;
-    mesh.receiveShadow = true;
+    mesh.castShadow = CASTERS.has(m.layer) && this.spec.shadow > 0;
+    mesh.receiveShadow = this.spec.shadow > 0;
     mesh.name = `${m.layer}:${m.chunk}`;
+    mesh.matrixAutoUpdate = false;
     this.world.add(mesh);
   }
 
   setTrees(pts: Float32Array): void {
-    this.world.add(createTrees(pts, this.shadowRes > 0));
+    this.trees?.dispose();
+    this.trees = new TreeLayer(pts, { shadow: this.spec.shadow > 0, nearMax: this.spec.treeNear, chunk: 800 });
+    this.world.add(this.trees.group);
   }
 
   setLamps(pts: Float32Array): void {
-    if (pts.length > 0) this.world.add(createLamps(pts, false));
+    this.lamps?.dispose();
+    this.lamps = new LampLayer(pts);
+    this.lamps.setNight(this.rig.night);
+    this.world.add(this.lamps.group);
+  }
+
+  setRiverField(nx: number, ny: number, data: Uint8Array, box: [number, number, number, number]): void {
+    this.mats.groundUniforms.river.value = riverDistanceTexture(data, nx, ny);
+    this.mats.groundUniforms.box.value.set(box[0], box[1], box[2], box[3]);
+  }
+
+  setHeightAt(fn: (x: number, north: number) => number): void {
+    this.heightAt = fn;
+  }
+
+  setTime(time: TimeOfDay): void {
+    this.rig.apply(time);
+    this.lamps?.setNight(this.rig.night);
   }
 
   /** Đặt camera theo góc nhìn có tên; điểm nhìn lấy từ địa danh OSM nếu có. */
@@ -156,10 +177,15 @@ export class CityScene {
     const v = typeof name === 'string' ? VIEWS[name] : name;
     const at = (v.landmark ? this.landmarks.get(v.landmark) : undefined) ?? v.fallback;
     const t: [number, number, number] = [at[0] + (v.shift?.[0] ?? 0), 0, -(at[1] + (v.shift?.[1] ?? 0))];
-    const p = cameraPlacement(t, v);
     this.controls.target.set(...t);
-    this.camera.position.set(...p);
+    this.camera.position.set(...cameraPlacement(t, v));
     this.controls.update();
+  }
+
+  /** Góc lệch khỏi phương thẳng đứng (độ) của camera so với điểm nhìn. */
+  pitchDeg(): number {
+    const d = this.tmp.copy(this.camera.position).sub(this.controls.target);
+    return (Math.acos(Math.min(1, Math.max(-1, d.y / (d.length() || 1)))) * 180) / Math.PI;
   }
 
   stats(): SceneStats {
@@ -167,8 +193,22 @@ export class CityScene {
     return { fps: this.fpsEma, calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures };
   }
 
+  /** Đặt lại bộ đo FPS (cho e2e). */
+  resetFps(): void {
+    this.fpsEma = 0;
+    this.resetAt = this.frames;
+  }
+
   get frameCount(): number {
     return this.frames;
+  }
+
+  get framesSinceReset(): number {
+    return this.frames - this.resetAt;
+  }
+
+  signalStates(): ReadonlyMap<string, number> {
+    return this.heads.states();
   }
 
   private frame(t: number): void {
@@ -182,25 +222,21 @@ export class CityScene {
     c.update();
     const dist = this.camera.position.distanceTo(c.target);
     this.camera.near = Math.min(250, Math.max(2, dist * 0.02));
-    this.camera.far = 40000;
+    this.camera.far = this.spec.fogFar * 1.15;
     this.camera.updateProjectionMatrix();
-    this.sky.position.copy(this.camera.position);
+    this.rig.setSkyCenter(this.camera.position, this.camera.far * 0.92);
+    this.rig.follow(c.target, dist);
     this.mats.waterNormal.offset.x += dt * 0.00002;
     this.mats.waterNormal.offset.y += dt * 0.000012;
-    if (this.shadowRes > 0) {
-      const ext = Math.min(2600, Math.max(260, dist * 0.8));
-      const s = this.sun.shadow.camera;
-      s.left = -ext; s.right = ext; s.top = ext; s.bottom = -ext;
-      s.near = 10; s.far = ext * 6;
-      s.updateProjectionMatrix();
-      const dir = new Vector3(...SUN_DIR).normalize();
-      this.sun.target.position.copy(c.target);
-      this.sun.position.copy(c.target).addScaledVector(dir, ext * 3);
-    } else {
-      this.sun.position.copy(c.target).addScaledVector(new Vector3(...SUN_DIR).normalize(), 1000);
-      this.sun.target.position.copy(c.target);
-    }
+    this.trees?.update(this.camera.position);
+
+    const live = this.opts.live.current;
+    this.heads.update(live.signals);
+    this.vehicleStats = this.vehicles.update(live.frames, {
+      ambulances: live.ambulances, scale: displayScale(dist), heightAt: this.heightAt, show: live.showVehicles, now: performance.now(),
+    });
     this.renderer.render(this.scene, this.camera);
+    if (this.firstVehiclesFrameAt === null && this.vehicleStats.vehicles > 0) this.firstVehiclesFrameAt = performance.now();
     this.labels?.update(this.camera, this.host.clientWidth, this.host.clientHeight);
     this.frames++;
   }
@@ -211,6 +247,11 @@ export class CityScene {
     this.ro.disconnect();
     this.labels?.dispose();
     this.controls.dispose();
+    this.trees?.dispose();
+    this.lamps?.dispose();
+    this.vehicles.dispose();
+    this.heads.dispose();
+    this.rig.dispose();
     this.world.traverse((o) => {
       if (o instanceof Mesh) o.geometry.dispose();
     });
@@ -218,3 +259,5 @@ export class CityScene {
     this.renderer.domElement.remove();
   }
 }
+
+export { DEFAULT_TIME };
