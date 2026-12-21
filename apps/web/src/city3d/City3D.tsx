@@ -1,6 +1,7 @@
 import type { NetworkData, SignalView } from '@smtf/shared';
 import { useEffect, useRef, useState } from 'react';
 import type { FramePair } from '../sim/frames.ts';
+import './city3d.css';
 import { DEFAULT_TIME, parseTime, TIME_ORDER, TIMES, type TimeOfDay } from './lighting.ts';
 import type { CityMetaLite, CityUrls, WorkerOut } from './protocol.ts';
 import { FpsGovernor, lowerQuality, QUALITY, QUALITY_LABEL, type Quality } from './quality.ts';
@@ -58,7 +59,6 @@ function initialQuality(): { q: Quality; chosen: boolean } {
   return { q: 'can-bang', chosen: false };
 }
 
-const PANEL = { padding: '6px 10px', borderRadius: 8, background: 'rgba(30,26,22,0.74)', color: '#fff4dc', font: '12px system-ui,sans-serif' } as const;
 
 interface Props {
   enabled: boolean;
@@ -206,46 +206,48 @@ export function City3D({ enabled, network, frames, signals, emergencyIds, showVe
   return (
     <div
       ref={host} data-testid="city3d" data-ready={ready ? 'true' : 'false'} data-quality={quality} data-time={time}
-      style={{ position: full ? 'fixed' : 'absolute', inset: 0, zIndex: full ? 80 : 40, background: TIMES[time].fog, overflow: 'hidden' }}
+      className={`city3d${full ? ' city3d--full' : ''}`}
     >
       {!ready && !error && (
-        <div role="status" data-testid="city3d-loading" style={{ ...PANEL, position: 'absolute', left: 12, bottom: 12, zIndex: 3, width: 240 }}>
-          <div style={{ marginBottom: 6 }}>Đang dựng Hà Nội 3D: {progress.label}</div>
-          <div style={{ height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.2)' }}>
-            <div style={{ height: 5, borderRadius: 3, background: '#f2b45a', width: `${Math.round(progress.p * 100)}%` }} />
+        <div role="status" data-testid="city3d-loading" className="city3d-loading">
+          <div className="city3d-loading-text">Đang dựng Hà Nội 3D: {progress.label}</div>
+          <div className="city3d-progress">
+            <div className="city3d-progress-bar" style={{ width: `${Math.round(progress.p * 100)}%` }} />
           </div>
         </div>
       )}
       {error && (
-        <div role="alert" data-testid="city3d-error" style={{ position: 'absolute', left: 12, top: 12, zIndex: 3, padding: '8px 12px', borderRadius: 8, background: '#fff', color: '#b91c1c', font: '13px system-ui,sans-serif' }}>
+        <div role="alert" data-testid="city3d-error" className="city3d-error">
           Không dựng được cảnh 3D: {error}
         </div>
       )}
       {hint && (
-        <div role="status" data-testid="city3d-hint" style={{ ...PANEL, position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', zIndex: 3 }}>
-          {hint}{' '}
-          <button type="button" onClick={() => setHint('')}>Đóng</button>
+        <div role="status" data-testid="city3d-hint" className="city3d-hint">
+          <span>{hint}</span>
+          <button type="button" className="city3d-btn" onClick={() => setHint('')}>Đóng</button>
         </div>
       )}
-      <div style={{ ...PANEL, position: 'absolute', right: 12, top: 12, zIndex: 3, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span role="group" aria-label="Thời điểm trong ngày" style={{ display: 'inline-flex', gap: 4 }}>
+      <div className="city3d-toolbar" data-testid="city3d-toolbar" role="toolbar" aria-label="Điều khiển cảnh 3D">
+        <span role="group" aria-label="Thời điểm trong ngày" className="city3d-seg">
           {TIME_ORDER.map((t) => (
             <button
-              key={t} type="button" data-testid={`city3d-time-${t}`} aria-pressed={time === t} onClick={() => setTime(t)}
-              style={{ fontWeight: time === t ? 700 : 400 }}
+              key={t} type="button" className="city3d-seg-btn"
+              data-testid={`city3d-time-${t}`} aria-pressed={time === t} onClick={() => setTime(t)}
             >{TIMES[t].label}</button>
           ))}
         </span>
-        <label>
-          Chất lượng{' '}
+        <label className="city3d-field">
+          <span className="city3d-field-label">Chất lượng</span>
           <select
-            data-testid="city3d-quality" value={quality}
+            className="city3d-select" data-testid="city3d-quality" aria-label="Chất lượng" value={quality}
             onChange={(e) => { chosen.current = true; setQuality(e.target.value as Quality); }}
           >
             {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => <option key={q} value={q}>{QUALITY_LABEL[q]}</option>)}
           </select>
         </label>
-        <button type="button" data-testid="city3d-full" onClick={() => setFull(!full)}>{full ? 'Thu nhỏ' : 'Toàn màn hình'}</button>
+        <button
+          type="button" className="city3d-btn" data-testid="city3d-full" aria-pressed={full} onClick={() => setFull(!full)}
+        >{full ? 'Thu nhỏ' : 'Toàn màn hình'}</button>
       </div>
     </div>
   );

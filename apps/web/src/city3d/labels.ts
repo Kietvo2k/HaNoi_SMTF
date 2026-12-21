@@ -15,9 +15,7 @@ export class Labels {
       const el = document.createElement('div');
       el.textContent = spec.name;
       el.dataset.landmark = spec.id;
-      el.style.cssText = 'position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap;'
-        + 'font:600 12px/1.2 system-ui,"Segoe UI",sans-serif;color:#fff8e8;background:rgba(40,32,24,0.62);padding:3px 9px;border-radius:11px;'
-        + 'border:1px solid rgba(255,235,190,0.45);text-shadow:0 1px 2px rgba(0,0,0,0.5);display:none;';
+      el.className = 'city3d-label';
       this.host.appendChild(el);
       this.els.push({ spec, el });
     }

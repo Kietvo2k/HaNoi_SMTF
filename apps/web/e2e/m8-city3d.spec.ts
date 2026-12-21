@@ -38,6 +38,52 @@ test('M8 thành phố 3D: nạp xong ở nấc Nhẹ, đủ dữ liệu, trong n
   // Bộ nút thời điểm và chọn nấc chất lượng có mặt; đổi sang Đêm thì cảnh vẫn chạy.
   await expect(page.getByTestId('city3d-time-ngay')).toBeVisible();
   await expect(page.getByTestId('city3d-time-gio-vang')).toBeVisible();
+  await expect(page.getByTestId('city3d-time-dem')).toBeVisible();
+  await expect(page.getByTestId('city3d-toolbar')).toBeVisible();
+  // Trạng thái aria-pressed rõ bằng màu: nút đang chọn khác hẳn nút kia; nhãn và thanh dùng font/tông theme.
+  const ui = await page.evaluate(() => {
+    const on = getComputedStyle(document.querySelector('[data-testid="city3d-time-gio-vang"]')!);
+    const off = getComputedStyle(document.querySelector('[data-testid="city3d-time-ngay"]')!);
+    const tb = document.querySelector('[data-testid="city3d-toolbar"]')!;
+    const label = document.querySelector('[data-landmark]');
+    const full = document.querySelector('[data-testid="city3d-full"]');
+    return {
+      onBg: on.backgroundColor, offBg: off.backgroundColor,
+      onWeight: Number(on.fontWeight), offWeight: Number(off.fontWeight),
+      font: getComputedStyle(tb).fontFamily,
+      labelFont: label ? getComputedStyle(label).fontFamily : '',
+      labelBg: label ? getComputedStyle(label).backgroundColor : '',
+      pressed: document.querySelector('[data-testid="city3d-time-gio-vang"]')!.getAttribute('aria-pressed'),
+      fullColor: full ? getComputedStyle(full).color : '', fullBg: full ? getComputedStyle(full).backgroundColor : '',
+    };
+  });
+  expect(ui.pressed).toBe('true');
+  expect(ui.onBg).not.toBe(ui.offBg);
+  expect(ui.onWeight).toBeGreaterThan(ui.offWeight);
+  expect(ui.font).toContain('Be Vietnam Pro');
+  expect(ui.labelFont === '' || ui.labelFont.includes('Be Vietnam Pro')).toBe(true);
+  expect(ui.labelBg).not.toBe('');
+  // Nút Toàn màn hình có chữ hiển thị rõ trên nền nút (chữ khác màu nền).
+  expect(ui.fullColor).not.toBe(ui.fullBg);
+  // Bàn phím: :focus-visible có viền rõ màu --focus của theme.
+  await page.getByTestId('city3d-time-ngay').focus();
+  await page.keyboard.press('Tab');
+  const focus = await page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el) return { id: '', outline: '', width: '' };
+    const s = getComputedStyle(el);
+    return { id: el.dataset.testid ?? '', outline: s.outlineStyle, width: s.outlineWidth };
+  });
+  expect(focus.id).toBe('city3d-time-gio-vang');
+  expect(focus.outline).toBe('solid');
+  expect(focus.width).toBe('2px');
+  // Ở 360 px thanh công cụ nằm gọn trong màn hình, không tràn ngang.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect.poll(async () => page.evaluate(() => {
+    const r = document.querySelector('[data-testid="city3d-toolbar"]')!.getBoundingClientRect();
+    return r.left >= 0 && r.right <= innerWidth + 0.5 && document.documentElement.scrollWidth <= innerWidth + 1;
+  }), { timeout: 5_000 }).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByTestId('city3d-time-dem').click();
   await expect(page.getByTestId('city3d')).toHaveAttribute('data-time', 'dem');
   await expect(page.getByTestId('city3d-quality')).toHaveValue('nhe');
