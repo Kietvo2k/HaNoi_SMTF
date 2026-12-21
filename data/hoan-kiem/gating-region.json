@@ -173,5 +173,79 @@
         "399604729:0:f"
       ]
     }
+  ],
+  "meters": [
+    {
+      "nodeId": "n12450568023",
+      "inboundEdgeIds": [
+        "28912784:0:f"
+      ]
+    },
+    {
+      "nodeId": "n12450568024",
+      "inboundEdgeIds": [
+        "1223392608:0:f"
+      ]
+    },
+    {
+      "nodeId": "n14172792058",
+      "inboundEdgeIds": [
+        "27933445:0:f"
+      ]
+    },
+    {
+      "nodeId": "n14172841600",
+      "inboundEdgeIds": [
+        "1559267207:0:f"
+      ]
+    },
+    {
+      "nodeId": "n14178985790",
+      "inboundEdgeIds": [
+        "28187501:0:b"
+      ]
+    },
+    {
+      "nodeId": "n14188630005",
+      "inboundEdgeIds": [
+        "702862900:0:b"
+      ]
+    },
+    {
+      "nodeId": "n14233136894",
+      "inboundEdgeIds": [
+        "708601342:0:f"
+      ]
+    },
+    {
+      "nodeId": "n14322352250",
+      "inboundEdgeIds": [
+        "703214348:0:f"
+      ]
+    },
+    {
+      "nodeId": "n14322352277",
+      "inboundEdgeIds": [
+        "11550119:0:f"
+      ]
+    },
+    {
+      "nodeId": "n309597635",
+      "inboundEdgeIds": [
+        "28187498:0:f"
+      ]
+    },
+    {
+      "nodeId": "n322505330",
+      "inboundEdgeIds": [
+        "29313240:0:f"
+      ]
+    },
+    {
+      "nodeId": "n4023283637",
+      "inboundEdgeIds": [
+        "29313238:0:f"
+      ]
+    }
   ]
 }
