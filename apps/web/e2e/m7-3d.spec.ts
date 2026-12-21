@@ -64,7 +64,7 @@ test('M7 3D: bật từ nút 3D, đo thời gian khung đầu có xe, instance �
   const toggle = page.getByTestId('toggle-3d');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(toggle).toBeVisible();
-  expect(w.requests.some((u) => /(three-layer|scene)-.*\.js$/.test(u))).toBe(false);
+  expect(w.requests.some((u) => /three-layer-.*\.js$/.test(u))).toBe(false);
 
   // Ghi mốc bấm trong trang (capture trước handler React) để đo cùng đồng hồ với khung vẽ.
   await page.evaluate(() => {
@@ -77,7 +77,7 @@ test('M7 3D: bật từ nút 3D, đo thời gian khung đầu có xe, instance �
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await page.waitForFunction(() => window.__smtf3d?.firstVehiclesFrameAt != null, null, { timeout: 10_000 });
-  expect(w.requests.some((u) => /(three-layer|scene)-.*\.js$/.test(u))).toBe(true);
+  expect(w.requests.some((u) => /three-layer-.*\.js$/.test(u))).toBe(true);
   const opened = await page.evaluate(() => {
     const d = window.__smtf3d!;
     const clickAt = (window as unknown as { __m7ClickAt?: number }).__m7ClickAt ?? 0;

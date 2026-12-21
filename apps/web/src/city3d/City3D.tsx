@@ -191,7 +191,12 @@ export function City3D({ enabled, network, frames, signals, emergencyIds, showVe
       scene?.dispose();
       scene = null;
       if (window.__city3d === debug) delete window.__city3d;
-      if (window.__smtf3d === (hook as unknown)) delete window.__smtf3d;
+      if (window.__smtf3d === (hook as unknown)) {
+        // Tắt 3D: giữ móc gỡ lỗi M7 ở trạng thái nghỉ (lớp 3D không hoạt động, camera 2D phẳng).
+        window.__smtf3d = {
+          layerActive: false, firstVehiclesFrameAt: null, frames: 0, fps: 0, vehicles: 0, byClass: [0, 0, 0], pitch: () => 0, resetFps: () => {},
+        } as unknown as NonNullable<Window['__smtf3d']>;
+      }
     };
   }, [enabled, quality, network, live]);
 
