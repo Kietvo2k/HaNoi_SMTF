@@ -83,6 +83,7 @@ export function CompareView({ network, basemap }: Props) {
     }
   };
   const options = leftScenarios.length > 0 ? leftScenarios : FALLBACK_SCENARIOS;
+  const scenarioName = leftInfo ? options.find((s) => s.id === leftInfo.id)?.name ?? leftInfo.id : 'chưa nạp';
   const trim = (v: number | null): string => (v === null ? '' : String(Math.round(v * 100) / 100));
   const synced = isSynced(leftStats?.simTimeS, rightStats?.simTimeS);
 
@@ -135,7 +136,7 @@ export function CompareView({ network, basemap }: Props) {
         </section>
       </div>
       <section className="compare-kpis" aria-label="KPI so sánh">
-        <h2>KPI cạnh nhau ({leftInfo?.id ?? 'chưa nạp'}, seed {leftInfo?.seed ?? seed})</h2>
+        <h2>KPI cạnh nhau ({scenarioName}, seed {leftInfo?.seed ?? seed})</h2>
         <p className="hint">
           Thời gian mô phỏng: trái <span data-testid="compare-time-left" data-value={leftStats?.simTimeS ?? ''}>{leftStats ? vi1.format(leftStats.simTimeS) : '—'}</span> s
           {' · '}phải <span data-testid="compare-time-right" data-value={rightStats?.simTimeS ?? ''}>{rightStats ? vi1.format(rightStats.simTimeS) : '—'}</span> s

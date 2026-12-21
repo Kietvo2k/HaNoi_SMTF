@@ -129,7 +129,7 @@ export function App() {
         <div className="header-main">
           <div className="brand">
             <span className="brand-mark" aria-hidden="true" />
-            <h1>SMTF Hà Nội — Trung tâm mô phỏng</h1>
+            <h1>SMTF Hà Nội<span className="brand-long"> — Trung tâm mô phỏng</span></h1>
           </div>
           <div className="header-actions" role="group" aria-label="Chế độ xem">
             <button

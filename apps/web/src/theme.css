@@ -34,6 +34,20 @@
   --input-bg: rgba(4, 17, 20, 0.72);
   --map-pill: rgba(5, 22, 26, 0.86);
   --hover-bg: rgba(210, 232, 226, 0.1);
+  --btn-bg: rgba(210, 232, 226, 0.08);
+  --surface-soft: rgba(210, 232, 226, 0.05);
+  --toggle-bg: rgba(210, 232, 226, 0.16);
+  --track-bg: rgba(210, 232, 226, 0.12);
+  --skeleton-bg: rgba(210, 232, 226, 0.14);
+  --panel-head-bg: rgba(5, 20, 24, 0.45);
+  --present-bar-bg: rgba(7, 30, 34, 0.92);
+  --inset-bg: rgba(4, 17, 20, 0.35);
+  --inset-bg-mid: rgba(4, 17, 20, 0.4);
+  --inset-bg-strong: rgba(4, 17, 20, 0.5);
+  --accent-border: rgba(79, 214, 197, 0.4);
+  --warn-border: rgba(240, 179, 90, 0.4);
+  --danger-border: rgba(255, 155, 145, 0.4);
+  --gating-fill: rgba(79, 214, 197, 0.08);
 
   /* Khoảng cách 4/8 */
   --s1: 4px;
@@ -71,9 +85,9 @@
   --heat-free: rgb(22, 163, 74);
   --heat-mid: rgb(234, 179, 8);
   --heat-busy: rgb(220, 38, 38);
-  --vehicle-motorbike: #2563eb;
-  --vehicle-car: #dc2626;
-  --vehicle-bus: #d97706;
+  --vehicle-motorbike: #60a5fa;
+  --vehicle-car: #f87171;
+  --vehicle-bus: #fbbf24;
   --route-candidate-1: #2563eb;
   --route-candidate-2: #9333ea;
   --route-candidate-3: #0d9488;
@@ -90,4 +104,24 @@
   --ring-bg: rgba(255, 255, 255, 0.92);
   --ring-stroke: #334155;
   --marker-stroke: #ffffff;
+
+  /* Bản đồ 2D tối: đồng bộ với hằng MAP_THEME trong map/map-theme.ts (có test kiểm). */
+  --map-bg: #0c242a;
+  --map-water: #12424c;
+  --map-water-outline: #2f8792;
+  --map-park: #1c3a2b;
+  --map-park-outline: #3f6e4f;
+  --map-road-primary: #c96d5d;
+  --map-road-secondary: #c69155;
+  --map-road-tertiary: #b4a868;
+  --map-road-default: #8fa3a3;
+  --map-bridge-casing: #07191d;
+  --map-bridge-foot: #de7d70;
+  --map-bridge-other: #a9b9b8;
+  --map-pedestrian: #b59cf5;
+  --map-signal-dot: #38c172;
+  --map-signal-dot-stroke: #eef6f3;
+
+  /* Chiều cao dòng thời gian trên mobile: đệm đáy để nội dung cuộn hết không bị che. */
+  --timeline-h: 80px;
 }
