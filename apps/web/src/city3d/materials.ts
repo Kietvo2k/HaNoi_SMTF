@@ -41,8 +41,8 @@ export function createMaterials(maxAnisotropy = 8): CityMaterials {
   patchGround(ground, groundUniforms);
   const layers: Record<LayerId, MeshStandardMaterial> = {
     green: flat(C.green, -1),
-    lake: water('#2f7f6b', 0.34, 0.12, 1.2, 14),
-    river: water('#8b6747', 0.3, 0.17, 1.5, 32),
+    lake: water('#2e7a58', 0.36, 0.16, 0.7, 8),
+    river: water('#7d5c3e', 0.32, 0.24, 0.5, 32),
     sidewalk: flat(C.sidewalk, -2),
     curb: flat(C.curb, -3),
     asphalt: flat(C.asphalt, -4),

@@ -168,7 +168,7 @@ const WATER_MAP = `#include <map_fragment>
     vec3 base = diffuseColor.rgb;
     vec3 warm = base * vec3(1.14, 1.0, 0.84);
     vec3 cool = base * vec3(0.84, 0.95, 0.96);
-    diffuseColor.rgb = mix(cool, warm, smoothstep(0.28, 0.76, n)) * (0.74 + 0.5 * n);
+    diffuseColor.rgb = mix(cool, warm, smoothstep(0.26, 0.78, n)) * (0.72 + 0.58 * n);
     vec2 q = vec2((vGw.x - uBankBox.x) / (uBankBox.z - uBankBox.x), (-vGw.z - uBankBox.y) / (uBankBox.w - uBankBox.y));
     float bd = texture2D(uBank, clamp(q, 0.0, 1.0)).r * 255.0;
     float edge = 1.0 - smoothstep(0.0, uBankWidth, bd);
@@ -180,7 +180,7 @@ const WATER_FRESNEL = `#include <opaque_fragment>
   {
     vec3 vd = normalize(cameraPosition - vGw);
     float fres = pow(1.0 - clamp(vd.y, 0.0, 1.0), 4.0);
-    gl_FragColor.rgb += uSkyReflect * fres * 0.24 * (1.0 - uNight * 0.75);
+    gl_FragColor.rgb += uSkyReflect * fres * 0.12 * (1.0 - uNight * 0.75);
   }`;
 
 export interface WaterUniforms { bank: { value: Texture }; box: { value: Vector4 } }
