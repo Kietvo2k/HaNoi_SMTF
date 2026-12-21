@@ -4,10 +4,10 @@ export const ROAD_SURFACE_Z_M = 0.08;
 
 // Phóng đại hiển thị (như cột đèn) để xe đọc được ở tầm nhìn toàn mạng (~0,65 px/mét):
 // cùng một hệ số cho mọi loại xe nên giữ nguyên tỷ lệ tương đối xe máy < ô tô < buýt.
-export const VEHICLE_SCALE_MAX = 5;
-export const VEHICLE_SCALE_FULL_ZOOM = 18;
+export const VEHICLE_SCALE_MAX = 1.8;
+export const VEHICLE_SCALE_FULL_ZOOM = 17.5;
 
-/** Hệ số phóng đại hiển thị theo mức zoom: tối đa 5× ở tầm xa, giảm dần về 1× từ zoom 18 trở lên. */
+/** Hệ số phóng đại hiển thị theo mức zoom: tối đa 1,8× ở tầm xa, giảm dần về 1× từ zoom 17,5 trở lên. */
 export function vehicleDisplayScale(zoom: number): number {
   if (!Number.isFinite(zoom)) return 1;
   const raw = 2 ** (VEHICLE_SCALE_FULL_ZOOM - zoom);

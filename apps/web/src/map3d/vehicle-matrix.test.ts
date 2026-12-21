@@ -83,19 +83,19 @@ describe('vị trí/hướng xe → ma trận instance', () => {
     expect(run(0, 0, 0, 99)).toEqual(run(0, 0, 0, 1));
   });
 
-  it('hệ số phóng đại hiển thị theo zoom: lớn ở tầm toàn mạng, về 1 khi đủ gần, kẹp trong [1, 5]', () => {
-    expect(vehicleDisplayScale(15.5)).toBeCloseTo(5, 6);
-    expect(vehicleDisplayScale(16.5)).toBeCloseTo(2 ** 1.5, 5);
-    expect(vehicleDisplayScale(18)).toBe(1);
+  it('hệ số phóng đại hiển thị theo zoom: vừa mắt ở tầm xa, về 1 khi zoom gần, kẹp trong [1, 1.8]', () => {
+    expect(vehicleDisplayScale(14.5)).toBeCloseTo(1.8, 6);
+    expect(vehicleDisplayScale(17)).toBeCloseTo(2 ** 0.5, 5);
+    expect(vehicleDisplayScale(17.5)).toBe(1);
     expect(vehicleDisplayScale(22)).toBe(1);
     for (let z = 10; z <= 22; z += 0.5) {
       const s = vehicleDisplayScale(z);
       expect(Number.isFinite(s)).toBe(true);
       expect(s).toBeGreaterThanOrEqual(1);
-      expect(s).toBeLessThanOrEqual(5);
+      expect(s).toBeLessThanOrEqual(1.8);
     }
-    expect(vehicleDisplayScale(15)).toBeGreaterThanOrEqual(vehicleDisplayScale(16));
-    expect(vehicleDisplayScale(16)).toBeGreaterThan(vehicleDisplayScale(17));
+    expect(vehicleDisplayScale(15)).toBeGreaterThanOrEqual(vehicleDisplayScale(16.8));
+    expect(vehicleDisplayScale(16.8)).toBeGreaterThan(vehicleDisplayScale(17.4));
     expect(vehicleDisplayScale(Number.NaN)).toBe(1);
   });
 

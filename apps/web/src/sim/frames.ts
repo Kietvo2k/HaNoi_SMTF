@@ -47,9 +47,13 @@ export function interpolate(p: FramePair, now: number, out: Float32Array): numbe
     for (let f = 0; f < SNAPSHOT_STRIDE; f++) out[o + f] = c.buf[o + f]!;
     if (prev && j !== undefined) {
       const q = j * SNAPSHOT_STRIDE;
-      out[o + 1] = prev.buf[q + 1]! + (c.buf[o + 1]! - prev.buf[q + 1]!) * t;
-      out[o + 2] = prev.buf[q + 2]! + (c.buf[o + 2]! - prev.buf[q + 2]!) * t;
-      out[o + 3] = lerpAngle(prev.buf[q + 3]!, c.buf[o + 3]!, t);
+      const dx = c.buf[o + 1]! - prev.buf[q + 1]!;
+      const dy = c.buf[o + 2]! - prev.buf[q + 2]!;
+      if (Math.hypot(dx, dy) <= 80) {
+        out[o + 1] = prev.buf[q + 1]! + dx * t;
+        out[o + 2] = prev.buf[q + 2]! + dy * t;
+        out[o + 3] = lerpAngle(prev.buf[q + 3]!, c.buf[o + 3]!, t);
+      }
     }
   }
   return c.count;

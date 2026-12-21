@@ -51,6 +51,7 @@ export function App() {
   const [sceneReady, setSceneReady] = useState(false);
   const sim = useSim();
   const origin = useSimStore((s) => s.scenario?.origin ?? null);
+  const scenarioId = useSimStore((s) => s.scenario?.id ?? '');
   const hasScenario = useSimStore((s) => s.scenario !== null);
   const scenarioKey = useSimStore((s) => (s.scenario ? `${s.scenario.id}:${s.scenario.seed}` : ''));
   const edgeClosed = useClosedEdges((s) => (edge ? s.closed[edge.id] === true : false));
@@ -147,7 +148,7 @@ export function App() {
             </button>
           </div>
         </div>
-        <TopBar send={sim.send} />
+        {!compare && <TopBar send={sim.send} />}
       </header>
       {compare ? (
         <div className="compare-wrap">
@@ -167,7 +168,7 @@ export function App() {
         )}
         <div className="body">
           <div className="map-wrap">
-            <NetworkMap network={network} basemap={basemap} onSelectEdge={onSelectEdge} onMapReady={setMap} />
+            <NetworkMap network={network} basemap={basemap} scenarioId={scenarioId} hidePedestrianLegend={mode3d} onSelectEdge={onSelectEdge} onMapReady={setMap} />
             {!mode3d && <HeatLayer map={map} frames={sim.frames} origin={origin} network={network} visible={showHeat} />}
             <RoutingLayer map={map} origin={origin} network={network} />
             {showVehicles && !mode3d && <VehicleLayer map={map} frames={sim.frames} origin={origin} />}
