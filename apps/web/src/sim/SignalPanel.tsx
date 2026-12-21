@@ -8,6 +8,9 @@ import { simStore } from './store.ts';
 const STATE_LABEL: Readonly<Record<number, string>> = { 0: 'Đỏ', 1: 'Vàng', 2: 'Xanh' };
 const STATE_COLOR: Readonly<Record<number, string>> = { 0: '#dc2626', 1: '#b45309', 2: '#15803d' };
 
+// Giữ thời hạn ép pha người dùng đã nhập qua lần dựng lại panel (đổi chế độ xem, nạp kịch bản).
+let savedDurationS = 15;
+
 type Props = {
   send: (cmd: SimCommand) => Promise<void>;
   signals: SignalView | null;
@@ -17,7 +20,11 @@ type Props = {
 };
 
 export function SignalPanel({ send, signals, selectedId, onSelect, simTimeS }: Props) {
-  const [duration, setDuration] = useState(15);
+  const [duration, setDurationState] = useState(savedDurationS);
+  const setDuration = (next: number): void => {
+    savedDurationS = next;
+    setDurationState(next);
+  };
   const showGreenWave = useLayers((s) => s.greenWave);
   const fire = (cmd: SimCommand): void => {
     send(cmd).catch((e: unknown) => simStore.getState().fail(e));

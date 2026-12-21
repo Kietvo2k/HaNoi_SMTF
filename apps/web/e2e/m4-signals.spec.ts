@@ -65,3 +65,38 @@ test('đèn thông minh: vòng pha, hover áp lực, đổi chế độ, ép pha
   }
   expect(w.errors).toEqual([]);
 });
+
+test('M4: ô Thời hạn ép pha giữ giá trị đã nhập sau khi hết thời hạn ép và khi đổi chế độ xem', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/');
+  await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+  await page.getByTestId('sim-scenario').selectOption('sang-cao-diem');
+  await page.getByTestId('sim-seed').fill('7');
+  await page.getByTestId('sim-load').click();
+  await expect(page.getByTestId('signal-group-0')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('sim-speed-10').click();
+  const duration = page.getByTestId('signal-duration');
+  await duration.fill('20');
+  await expect(duration).toHaveValue('20');
+
+  await page.getByTestId('sim-play').click();
+  await page.getByTestId('signal-force-0').click();
+  const remaining = page.getByTestId('signal-manual-remaining');
+  await expect(remaining).toBeVisible({ timeout: 10_000 });
+  // 10×: 20 s mô phỏng trôi qua sau ~2 s thực; hết hạn thì đồng hồ tay biến mất.
+  await expect(remaining).toBeHidden({ timeout: 15_000 });
+  await expect(duration).toHaveValue('20');
+
+  // Đổi chế độ xem (dựng lại panel) vẫn giữ giá trị người dùng đã nhập.
+  await page.getByTestId('compare-toggle').click();
+  await expect(page.getByTestId('compare-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('compare-toggle').click();
+  await expect(page.getByTestId('compare-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('signal-duration')).toHaveValue('20');
+
+  for (const url of w.requests) {
+    expect(url.startsWith(ORIGIN) || url.startsWith('data:') || url.startsWith('blob:'), `request ra ngoài origin: ${url}`).toBe(true);
+  }
+  expect(w.errors).toEqual([]);
+});

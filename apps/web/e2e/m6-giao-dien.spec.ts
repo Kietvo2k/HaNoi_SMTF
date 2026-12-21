@@ -125,3 +125,27 @@ test('M6 mobile 390×844: bản đồ cao ít nhất 50% màn hình, không cu�
   expect(m.scrollW).toBeLessThanOrEqual(m.clientW);
   expect(errors).toEqual([]);
 });
+
+test('M6 mobile 390×844: cuộn chuột trên dải Dòng thời gian cuộn nội dung', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+  page.on('pageerror', (err) => errors.push(err.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+  const timeline = page.getByTestId('timeline');
+  await expect(timeline).toBeVisible();
+  const box = await timeline.boundingBox();
+  expect(box).not.toBeNull();
+  const scrolled = () => page.evaluate(() => {
+    const ws = document.querySelector('.workspace');
+    const se = document.scrollingElement;
+    return Math.max(ws ? ws.scrollTop : 0, se ? se.scrollTop : 0);
+  });
+  expect(await scrolled()).toBe(0);
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.wheel(0, 1200);
+  await expect.poll(scrolled, { timeout: 5_000 }).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
