@@ -79,7 +79,7 @@ describe('rải cây và đèn', () => {
         ...base().roads,
       ],
       buildings: new PolyIndex([]), water, roadMask: base().roadMask,
-      green: [{ i: 7, k: 'park', p: [130, -100, 210, -100, 210, 100, 130, 100] }], // công viên trùm qua nước
+      green: [{ i: 7, k: 'park', p: [[130, -100, 210, -100, 210, 100, 130, 100]] }], // công viên trùm qua nước
       waterPolys,
       osmTrees: [170, 0, 170, 60, 170, -60, 140, 30, 250, 30], // có cây OSM trong nước, có cây trên đảo
       osmLamps: [], density: 1,
