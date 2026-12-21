@@ -54,14 +54,15 @@ describe('vạch dừng và vạch đi bộ tại nút có đèn (đặt sau kho
     expect(ys[0]).toBeCloseTo(-3.2, 1);
     expect(ys[1]).toBeCloseTo(3.2, 1);
   });
-  it('vạch đi bộ: các vạch song song hướng xe, nằm trước vạch dừng, trong bề rộng đường', () => {
+  it('vạch đi bộ: song song hướng xe, nằm giữa vạch dừng và tâm nút (không bị xe dừng đè), trong bề rộng đường', () => {
     const marks = stopMarkSpecs(net(true, true, 2));
     const b = local(...at(100, 0));
     // Chỉ lấy vạch của hướng vào từ phía Tây (các hướng còn lại có vạch riêng ở phía Bắc/Nam).
-    const stripes = marks.filter((m) => m.kind === 'zebra' && m.a[1] <= b[1] + 0.01 && m.b[1] <= b[1] + 0.01 && Math.max(m.a[0], m.b[0]) < b[0] - 1);
+    const stripes = marks.filter((m) => m.kind === 'zebra' && m.a[1] <= b[1] + 0.01 && m.b[1] <= b[1] + 0.01 && Math.max(m.a[0], m.b[0]) < b[0] - 0.4);
     expect(stripes.length).toBeGreaterThanOrEqual(6);
     for (const z of stripes) {
-      expect(Math.max(z.a[0], z.b[0])).toBeLessThan(b[0] - CUT - 0.8);
+      expect(Math.max(z.a[0], z.b[0])).toBeLessThan(b[0] - 0.5);
+      expect(Math.min(z.a[0], z.b[0])).toBeGreaterThan(b[0] - CUT);
       expect(Math.abs(z.a[1] - z.b[1])).toBeLessThan(0.05);
       expect(Math.min(z.a[1], z.b[1]) - b[1]).toBeGreaterThanOrEqual(-6.5);
     }

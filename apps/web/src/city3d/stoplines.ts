@@ -10,8 +10,8 @@ export interface NetLite { bbox: number[]; nodes: NetNode[]; edges: NetEdge[] }
 export interface StopMark { kind: 'line' | 'zebra'; a: P; b: P; halfW: number }
 
 const LINE_BAND_M = 0.4;      // vạch dừng: dải rộng 0,4 m, bắt đầu ngay sau chỗ đầu xe dừng
-const ZEBRA_NEAR_M = 1.0;     // vạch đi bộ: cách vạch dừng 1,0 m về phía xe
-const ZEBRA_FAR_M = 4.0;
+const ZEBRA_AHEAD_M = 0.5;    // vạch đi bộ: phía trước vạch dừng (về phía nút), sau vạch dừng 0,5 m
+const ZEBRA_LEN_M = 3.2;
 
 /**
  * Vạch dừng và vạch đi bộ cho mỗi cạnh đi vào nút có đèn. Xe dừng ở cuối cạnh được lớp hiển thị ánh xạ lùi về
@@ -30,7 +30,7 @@ export function stopMarkSpecs(net: NetLite): StopMark[] {
     if (!ce || ce.length < 6) continue;
     const cut = ce.s1;
     const back = cut + LINE_BAND_M / 2;
-    if (ce.length < back + ZEBRA_NEAR_M) continue;
+    if (ce.length < back) continue;
     const base = edgeAt(ce, ce.length - back);
     const rx = base.hy;
     const ry = -base.hx;
@@ -39,9 +39,12 @@ export function stopMarkSpecs(net: NetLite): StopMark[] {
     const l1 = two ? e.lanes * LANE_M : (e.lanes * LANE_M) / 2;
     const at = (sAlong: number, lat: number): P => [base.x + base.hx * sAlong + rx * lat, base.y + base.hy * sAlong + ry * lat];
     out.push({ kind: 'line', a: at(0, l0), b: at(0, l1), halfW: LINE_BAND_M / 2 });
-    if (ce.length < cut + ZEBRA_FAR_M + 1) continue;
-    const near = edgeAt(ce, ce.length - cut - ZEBRA_NEAR_M);
-    const far = edgeAt(ce, ce.length - cut - ZEBRA_FAR_M);
+    // Vạch đi bộ nằm giữa vạch dừng và tâm nút (xe dừng ở vạch không đè lên vạch đi bộ).
+    const zFar = Math.max(0.7, cut - ZEBRA_AHEAD_M);
+    const zNear = Math.max(0.7, cut - ZEBRA_AHEAD_M - ZEBRA_LEN_M);
+    if (zFar - zNear < 1.2) continue;
+    const near = edgeAt(ce, ce.length - zNear);
+    const far = edgeAt(ce, ce.length - zFar);
     for (let lat = l0 + 0.45; lat < l1 - 0.25; lat += 1.0) {
       const a: P = [near.x + near.hy * lat, near.y - near.hx * lat];
       const b: P = [far.x + far.hy * lat, far.y - far.hx * lat];
