@@ -10,3 +10,4 @@ export * from './validate.ts';
 export * from './basemap.ts';
 export * from './build.ts';
 export * from './load.ts';
+export type * from './city/types.ts';
