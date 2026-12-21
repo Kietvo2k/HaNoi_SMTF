@@ -99,14 +99,19 @@ export function groundTexture(): CanvasTexture {
   return t;
 }
 
-/** Bản đồ pháp tuyến sóng nhẹ cho nước (hàm sin + nhiễu → Sobel), lặp được. */
+/** Bản đồ pháp tuyến sóng nhẹ cho nước (các sóng tuần hoàn → lặp kín không đường nối), lặp được. */
 export function waterNormalTexture(): CanvasTexture {
   const n = 128;
+  // [tần số x, tần số y (nguyên vòng), biên độ, pha] — tổng các sóng tuần hoàn trên lưới n×n.
+  const waves: ReadonlyArray<readonly [number, number, number, number]> = [
+    [3, 2, 0.45, 0.3], [5, -3, 0.3, 1.4], [-7, 4, 0.2, 2.6], [11, 7, 0.11, 0.7], [2, -9, 0.14, 4.1], [13, -5, 0.07, 3.3],
+  ];
   const h = new Float32Array(n * n);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      h[y * n + x] = Math.sin((x / n) * Math.PI * 6) * Math.cos((y / n) * Math.PI * 4) * 0.5
-        + Math.sin(((x + y * 1.7) / n) * Math.PI * 14) * 0.25 + (rand01(x, y) - 0.5) * 0.15;
+      let v = 0;
+      for (const [fx, fy, amp, ph] of waves) v += amp * Math.sin(((2 * Math.PI) * (fx * x + fy * y)) / n + ph);
+      h[y * n + x] = v;
     }
   }
   const [c, g] = canvas(n, n);
@@ -117,8 +122,8 @@ export function waterNormalTexture(): CanvasTexture {
       const dx = at(x + 1, y) - at(x - 1, y);
       const dy = at(x, y + 1) - at(x, y - 1);
       const o = (y * n + x) * 4;
-      img.data[o] = Math.max(0, Math.min(255, 128 - dx * 120));
-      img.data[o + 1] = Math.max(0, Math.min(255, 128 - dy * 120));
+      img.data[o] = Math.max(0, Math.min(255, 128 - dx * 70));
+      img.data[o + 1] = Math.max(0, Math.min(255, 128 - dy * 70));
       img.data[o + 2] = 255;
       img.data[o + 3] = 255;
     }
@@ -127,6 +132,7 @@ export function waterNormalTexture(): CanvasTexture {
   const t = new CanvasTexture(c);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.colorSpace = NoColorSpace;
-  t.repeat.set(220, 220);
+  t.repeat.set(1, 1);
+  t.anisotropy = 4;
   return t;
 }

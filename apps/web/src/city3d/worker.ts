@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { buildBankField } from './bank-field.ts';
 import { addBuilding } from './buildings-mesh.ts';
 import { makeBridgeElevation } from './bridges.ts';
 import type { CityBuilding, CityPoly, CityRoad } from './city-types.ts';
@@ -25,10 +26,13 @@ function send(layer: LayerId, chunk: string, mb: MeshBuilder): void {
   if (mb.triangles === 0) return;
   const m: WorkerOut = {
     t: 'mesh', layer, chunk, pos: Float32Array.from(mb.pos), nrm: Float32Array.from(mb.nrm), idx: Uint32Array.from(mb.idx),
-    ...(mb.withBuildingAttrs ? { col: Float32Array.from(mb.col), uv: Float32Array.from(mb.uv), win: Float32Array.from(mb.win) } : {}),
+    ...(mb.withBuildingAttrs
+      ? { col: Float32Array.from(mb.col), uv: Float32Array.from(mb.uv), win: Float32Array.from(mb.win) }
+      : mb.withUv ? { uv: Float32Array.from(mb.uv) } : {}),
   };
   const tr: Transferable[] = [m.pos.buffer, m.nrm.buffer, m.idx.buffer];
   if (m.col) tr.push(m.col.buffer, m.uv!.buffer, m.win!.buffer);
+  else if (m.uv) tr.push(m.uv.buffer);
   post(m, tr);
 }
 
@@ -59,14 +63,14 @@ async function run(msg: WorkerIn): Promise<void> {
   const [bx0, by0, bx1, by1] = meta.boundsM;
   progress(0.25, 'Dựng nước và công viên');
 
-  const lake = new MeshBuilder();
-  const river = new MeshBuilder();
+  const lake = new MeshBuilder(false, true);
+  const river = new MeshBuilder(false, true);
   const grass = new MeshBuilder();
   const riverPolys: number[][][] = [];
   for (const w of water) {
     const isRiver = w.k === 'river' || ringArea(w.p[0]!) > RIVER_MIN_AREA_M2;
     if (isRiver) riverPolys.push(w.p);
-    addFlatPolygon(isRiver ? river : lake, w.p, 0.05);
+    addFlatPolygon(isRiver ? river : lake, w.p, 0.05, 24);
   }
   for (const g of green) addFlatPolygon(grass, g.p, 0.02);
   send('lake', 'all', lake);
@@ -76,6 +80,8 @@ async function run(msg: WorkerIn): Promise<void> {
   const waterIdx = new PolyIndex(water.map((w) => w.p));
   const df = buildDistanceField(new PolyIndex(riverPolys), { x0: bx0, y0: by0, x1: bx1, y1: by1, cell: 20, unit: 4 });
   post({ t: 'df', nx: df.nx, ny: df.ny, data: df.data, box: [bx0, by0, bx1, by1] });
+  const bank = buildBankField(water, { x0: bx0, y0: by0, x1: bx1, y1: by1 }, 8);
+  post({ t: 'bank', nx: bank.nx, ny: bank.ny, data: bank.data, box: [bx0, by0, bx1, by1] }, [bank.data.buffer as ArrayBuffer]);
   const pierOk = (x: number, n: number): boolean => waterIdx.has(x, n) || sampleDistanceField(df, x, n) <= PIER_NEAR_RIVER_M;
 
   progress(0.35, 'Dựng mặt đường và cầu');

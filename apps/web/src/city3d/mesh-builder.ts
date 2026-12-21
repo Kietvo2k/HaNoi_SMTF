@@ -7,9 +7,11 @@ export class MeshBuilder {
   win: number[] = [];
   idx: number[] = [];
   readonly withBuildingAttrs: boolean;
+  readonly withUv: boolean;
 
-  constructor(withBuildingAttrs = false) {
+  constructor(withBuildingAttrs = false, withUv = false) {
     this.withBuildingAttrs = withBuildingAttrs;
+    this.withUv = withUv;
   }
 
   get vertexCount(): number {
@@ -25,6 +27,8 @@ export class MeshBuilder {
       this.col.push(r, g, b);
       this.uv.push(u, v);
       this.win.push(w);
+    } else if (this.withUv) {
+      this.uv.push(u, v);
     }
     return i;
   }

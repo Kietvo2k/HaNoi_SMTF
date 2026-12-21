@@ -17,6 +17,7 @@ export class LightRig {
   private readonly envs = new Map<TimeOfDay, Texture>();
   private preset: LightingPreset;
   private readonly dir = new Vector3();
+  private readonly skyRef = new Color();
   private readonly scene: Scene;
   private readonly renderer: WebGLRenderer;
   private readonly shadowRes: number;
@@ -60,6 +61,7 @@ export class LightRig {
     this.sky.apply(p);
     this.renderer.toneMappingExposure = p.exposure;
     shared.night.value = p.night;
+    shared.skyReflect.value.copy(this.skyRef.set(p.skyMid).lerp(new Color(p.skyHorizon), 0.45));
     let env = this.envs.get(time);
     if (!env) {
       env = createSkyEnvironment(this.renderer, p);

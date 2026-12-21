@@ -156,6 +156,7 @@ export function City3D({ enabled, network, frames, signals, emergencyIds, showVe
           else if (m.t === 'lamps') s.setLamps(m.pts);
           else if (m.t === 'df') s.setRiverField(m.nx, m.ny, m.data, m.box);
           else if (m.t === 'deck') s.setDeck(m);
+          else if (m.t === 'bank') s.setBank(m.nx, m.ny, m.data, m.box);
           else if (m.t === 'error') setError(m.message);
           else if (m.t === 'done') {
             debug.loadMs = performance.now() - t0;

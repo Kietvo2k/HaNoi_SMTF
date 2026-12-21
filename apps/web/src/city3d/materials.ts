@@ -1,12 +1,13 @@
 import { DoubleSide, MeshStandardMaterial, Vector4, type MeshStandardMaterialParameters, type Texture } from 'three';
 import type { LayerId } from './protocol.ts';
-import { patchBuilding, patchEdgeFog, patchGround, patchWater, riverDistanceTexture, type GroundUniforms } from './shaders.ts';
+import { patchBuilding, patchEdgeFog, patchGround, patchWater, riverDistanceTexture, type GroundUniforms, type WaterUniforms } from './shaders.ts';
 import { groundTexture, waterNormalTexture, windowAtlas } from './textures.ts';
 
 export interface CityMaterials {
   layers: Record<LayerId, MeshStandardMaterial>;
   ground: MeshStandardMaterial;
   groundUniforms: GroundUniforms;
+  waterUniforms: WaterUniforms;
   waterNormal: Texture;
 }
 
@@ -23,13 +24,14 @@ export function createMaterials(): CityMaterials {
   const atlas = windowAtlas();
   const building = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, map: atlas.map });
   patchBuilding(building, atlas.pane);
-  const water = (color: string, wave: number, rough: number, env: number): MeshStandardMaterial => {
+  const waterUniforms: WaterUniforms = { bank: { value: riverDistanceTexture(null) }, box: { value: new Vector4(0, 0, 1, 1) } };
+  const water = (color: string, wave: number, rough: number, env: number, bankWidth: number): MeshStandardMaterial => {
     const m = std({
-      color, roughness: rough, metalness: 0, normalMap: waterNormal, envMapIntensity: env,
+      color, roughness: rough, metalness: 0.02, normalMap: waterNormal, envMapIntensity: env,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     m.normalScale.set(wave, wave);
-    patchWater(m);
+    patchWater(m, waterUniforms, bankWidth);
     return m;
   };
   const ground = new MeshStandardMaterial({ color: '#a09d94', roughness: 1, map: groundTexture() });
@@ -38,8 +40,8 @@ export function createMaterials(): CityMaterials {
   patchGround(ground, groundUniforms);
   const layers: Record<LayerId, MeshStandardMaterial> = {
     green: flat('#6d8d49', -1),
-    lake: water('#3b6f5f', 0.3, 0.12, 0.55),
-    river: water('#9a754f', 0.2, 0.35, 0.1),
+    lake: water('#2f7f6b', 0.34, 0.12, 1.2, 14),
+    river: water('#8b6747', 0.3, 0.17, 1.5, 32),
     sidewalk: flat('#bbb6a8', -2),
     curb: flat('#d3cfc3', -3),
     asphalt: flat('#4b4b4d', -4),
@@ -53,5 +55,5 @@ export function createMaterials(): CityMaterials {
     redwood: flat('#a42d19', 0, { roughness: 0.7, side: DoubleSide, polygonOffset: false }),
     building,
   };
-  return { ground, groundUniforms, waterNormal, layers };
+  return { ground, groundUniforms, waterUniforms, waterNormal, layers };
 }

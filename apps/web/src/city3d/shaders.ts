@@ -1,5 +1,5 @@
 import {
-  ClampToEdgeWrapping, DataTexture, LinearFilter, RedFormat, UnsignedByteType, Vector2, Vector4,
+  ClampToEdgeWrapping, Color, DataTexture, LinearFilter, RedFormat, UnsignedByteType, Vector2, Vector4,
   type MeshStandardMaterial, type Texture, type WebGLProgramParametersWithUniforms,
 } from 'three';
 
@@ -11,6 +11,10 @@ export const shared = {
   edge: { value: new Vector4(-1e6, -1e6, 1e6, 1e6) },
   /** (vào trong, ra ngoài) m: sương bắt đầu từ `vào trong` m bên trong hộp, đặc hẳn sau `ra ngoài` m bên ngoài. */
   edgeSoft: { value: new Vector2(1300, 1400) },
+  /** Thời gian (giây) cho dòng phù sa/nước chảy. */
+  time: { value: 0 },
+  /** Màu bầu trời phản chiếu ở góc nghiêng (cập nhật theo giờ trong ngày). */
+  skyReflect: { value: new Color('#9ec3e8') },
 };
 
 const FOG_EDGE = `
@@ -141,20 +145,50 @@ export function patchVehicle(m: MeshStandardMaterial): void {
 
 const WATER_MAP = `#include <map_fragment>
   {
-    float n = vnoise(vGw.xz * 0.0035) * 0.55 + vnoise(vGw.xz * 0.012) * 0.3 + vnoise(vGw.xz * 0.05) * 0.15;
-    float streak = vnoise(vec2(vGw.x * 0.02 + vGw.z * 0.006, vGw.z * 0.002) * 3.0);
-    diffuseColor.rgb *= 0.68 + 0.75 * n + 0.12 * streak;
+    vec2 w = vGw.xz;
+    float n1 = vnoise(w * 0.0045);
+    float n2 = vnoise(vec2(w.x * 0.021 + w.y * 0.007, w.y * 0.006 - w.x * 0.004) * 1.7);
+    float streak = vnoise(vec2(w.x * 0.014 + w.y * 0.0045, w.y * 0.004 - uTime * 0.035));
+    float n = n1 * 0.5 + n2 * 0.3 + streak * 0.2;
+    vec3 base = diffuseColor.rgb;
+    vec3 warm = base * vec3(1.14, 1.0, 0.84);
+    vec3 cool = base * vec3(0.84, 0.95, 0.96);
+    diffuseColor.rgb = mix(cool, warm, smoothstep(0.28, 0.76, n)) * (0.74 + 0.5 * n);
+    vec2 q = vec2((vGw.x - uBankBox.x) / (uBankBox.z - uBankBox.x), (-vGw.z - uBankBox.y) / (uBankBox.w - uBankBox.y));
+    float bd = texture2D(uBank, clamp(q, 0.0, 1.0)).r * 255.0;
+    float edge = 1.0 - smoothstep(0.0, uBankWidth, bd);
+    vec3 sand = vec3(0.58, 0.44, 0.24) * (0.84 + 0.32 * vnoise(w * 0.09 + 3.1));
+    diffuseColor.rgb = mix(diffuseColor.rgb, sand, edge * 0.82);
   }`;
 
-/** Nước: biến thiên sắc độ theo vùng (sâu/nông, vệt phù sa) để mặt nước không phẳng một màu. */
-export function patchWater(m: MeshStandardMaterial): void {
+const WATER_FRESNEL = `#include <opaque_fragment>
+  {
+    vec3 vd = normalize(cameraPosition - vGw);
+    float fres = pow(1.0 - clamp(vd.y, 0.0, 1.0), 4.0);
+    gl_FragColor.rgb += uSkyReflect * fres * 0.24 * (1.0 - uNight * 0.75);
+  }`;
+
+export interface WaterUniforms { bank: { value: Texture }; box: { value: Vector4 } }
+
+/**
+ * Nước: biến thiên phù sa/sâu-nông theo vị trí (nhiễu rẻ, dòng chảy trôi nhẹ), mép bờ chuyển màu cát theo trường
+ * khoảng cách tới bờ, phản chiếu bầu trời ở góc nghiêng; gợn sóng và specular dùng normal map động + đèn mặt trời.
+ */
+export function patchWater(m: MeshStandardMaterial, u: WaterUniforms, bankWidth: number): void {
   m.onBeforeCompile = (shader) => {
     patchEdgeFog(shader);
+    shader.uniforms.uBank = u.bank;
+    shader.uniforms.uBankBox = u.box;
+    shader.uniforms.uBankWidth = { value: bankWidth };
+    shader.uniforms.uTime = shared.time;
+    shader.uniforms.uSkyReflect = shared.skyReflect;
+    shader.uniforms.uNight = shared.night;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vGw;\n${HASH}\nfloat vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);\n  return mix(mix(hash21(i), hash21(i+vec2(1.0,0.0)), f.x), mix(hash21(i+vec2(0.0,1.0)), hash21(i+vec2(1.0,1.0)), f.x), f.y); }`)
-      .replace('#include <map_fragment>', WATER_MAP);
+      .replace('#include <common>', `#include <common>\nvarying vec3 vGw;\nuniform sampler2D uBank;\nuniform vec4 uBankBox;\nuniform float uBankWidth;\nuniform float uTime;\nuniform vec3 uSkyReflect;\nuniform float uNight;\n${HASH}\nfloat vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);\n  return mix(mix(hash21(i), hash21(i+vec2(1.0,0.0)), f.x), mix(hash21(i+vec2(0.0,1.0)), hash21(i+vec2(1.0,1.0)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', WATER_MAP)
+      .replace('#include <opaque_fragment>', WATER_FRESNEL);
   };
 }

@@ -167,6 +167,11 @@ export class CityScene {
     this.mats.groundUniforms.box.value.set(box[0], box[1], box[2], box[3]);
   }
 
+  setBank(nx: number, ny: number, data: Uint8Array, box: [number, number, number, number]): void {
+    this.mats.waterUniforms.bank.value = riverDistanceTexture(data, nx, ny);
+    this.mats.waterUniforms.box.value.set(box[0], box[1], box[2], box[3]);
+  }
+
   /** Nối lưới cao độ bản mặt cầu vào chỗ đặt xe: xe trên cầu bám đúng mặt cầu và dốc dẫn. */
   setDeck(m: { x0: number; y0: number; cell: number; nx: number; ny: number; data: Float32Array }): void {
     const g: DeckGrid = { x0: m.x0, y0: m.y0, cell: m.cell, nx: m.nx, ny: m.ny, data: m.data };
@@ -236,8 +241,9 @@ export class CityScene {
     this.camera.updateProjectionMatrix();
     this.rig.setSkyCenter(this.camera.position, this.camera.far * 0.92);
     this.rig.follow(c.target, dist);
-    this.mats.waterNormal.offset.x += dt * 0.00002;
-    this.mats.waterNormal.offset.y += dt * 0.000012;
+    this.mats.waterNormal.offset.x += dt * 0.000012;
+    this.mats.waterNormal.offset.y += dt * 0.000008;
+    shared.time.value += dt * 0.001;
     this.trees?.update(this.camera.position);
 
     const live = this.opts.live.current;
