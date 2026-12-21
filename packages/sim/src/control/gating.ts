@@ -6,12 +6,15 @@ import type { SignalSystem } from '../signals/system.ts';
 import { DT, SAT_FLOW_PCU_PER_LANE_H } from '../engine/params.ts';
 import type { DecisionInput } from '../explain/log.ts';
 import { createGatingState, gatingStep, type GatingConfig, type GatingState } from './pi.ts';
+import { logGatingDecision } from './gating-log.ts';
+import { MeterSet, type MeterData } from './metering.ts';
 
 // Vùng điều tiết + bộ điều khiển gating bám vào sim: đo k/q mỗi bước, chốt PI mỗi chu kỳ 60 s,
 // dựng kế hoạch xanh mới cho các bộ điều khiển cửa ngõ (áp ở ranh giới chu kỳ đèn ở runtime).
 export interface GatingGatewayData { nodeId: string; inboundEdgeIds: string[] }
 export interface GatingRegionData {
   regionEdgeIds: string[]; gateways: GatingGatewayData[];
+  meters?: MeterData[]; // M8: lối vào không đèn điều tiết bằng đèn lắp thêm
   method?: string; centerLonLat?: [number, number]; radiusM?: number;
 }
 export interface MfdCalibration {
@@ -23,6 +26,7 @@ export interface MfdView {
   k: number; q: number; kc: number; active: boolean; enabled: boolean;
   u: number; uMin: number; uMax: number; areaKm: number; method: string;
   gatewayNodeIds: string[]; greenByNode: Record<string, number> | null;
+  meterNodeIds: string[]; meterGreenS: Record<string, number> | null; meterOpen: Record<string, boolean> | null;
   history: MfdHistoryPoint[];
 }
 
@@ -41,6 +45,7 @@ interface GatewayBinding {
 export class GatingController {
   readonly config: GatingConfig;
   readonly gatewayNodeIds: string[];
+  readonly meters: MeterSet;
   readonly areaKm: number;
   readonly calibration: MfdCalibration;
   private readonly signals: SignalSystem;
@@ -66,6 +71,7 @@ export class GatingController {
   private plansRevision = 0;
   private sink: ((d: DecisionInput) => void) | null = null;
   private lastLoggedU: number | null = null;
+  private lastTime = 0;
 
   constructor(sn: SimNetwork, signals: SignalSystem, region: GatingRegionData, cal: MfdCalibration, enabled: boolean,
     closed: Uint8Array) {
@@ -122,11 +128,12 @@ export class GatingController {
       const cycleS = signals.plans[ci]!.cycleS;
       this.gateways.push({ nodeId: gw.nodeId, inboundEdges: inbound, controllerId, groupIndex, lanes, cycleS });
     }
+    this.meters = new MeterSet(sn, this.regionMask, region.meters ?? [], this.inboundOwner);
     const gws = this.gateways.map((g) => {
       const nGroups = signals.controllers.find((c) => c.id === g.controllerId)!.groups.length;
       const gCapRaw = g.cycleS - G_MIN * (nGroups - 1) - nGroups * LOSS_PER_GROUP;
       return { nodeId: g.nodeId, cycleS: g.cycleS, lanes: g.lanes, gMin: G_MIN, gCap: Math.max(G_MIN, gCapRaw) };
-    });
+    }).concat(this.meters.geometries);
     const uMin = gws.reduce((s, g) => s + (SAT * g.lanes * g.gMin * TC_S) / g.cycleS, 0);
     const uMax = gws.reduce((s, g) => s + (SAT * g.lanes * g.gCap * TC_S) / g.cycleS, 0);
     this.config = {
@@ -137,6 +144,7 @@ export class GatingController {
     this.enabled = enabled;
   }
 
+  get meterNodeIds(): string[] { return this.meters.nodeIds; }
   get active(): boolean { return this.state.active; }
   get enabledFlag(): boolean { return this.enabled; }
   get greenByNode(): ReadonlyMap<string, number> | null { return this.green; }
@@ -154,6 +162,7 @@ export class GatingController {
       this.plans = new Map();
       this.plansRevision++;
       this.lastLoggedU = null;
+      this.meters.setGreens(null, this.lastTime);
     }
   }
 
@@ -177,6 +186,7 @@ export class GatingController {
   /** Đo mật độ/lưu lượng sau mỗi bước; chốt PI và dựng kế hoạch xanh mỗi 120 bước (60 s). */
   afterStep(sn: SimNetwork, st: SimState): void {
     const s = st.store;
+    this.lastTime = st.time;
     const pcu = new Map<string, number>();
     const flowNum = new Map<string, number>();
     for (let i = 0; i < s.cap; i++) {
@@ -217,32 +227,15 @@ export class GatingController {
       this.green = null;
       this.plans = new Map();
       this.inflow.clear();
+      this.meters.setGreens(null, st.time);
       return;
     }
-    const prevActive = this.state.active;
     const res = gatingStep(this.config, this.state, { k: kAvg, inflowByNode: this.inflow, simTime: st.time });
-    const sink = this.sink;
-    if (sink) {
-      if (!prevActive && res.state.active) {
-        sink({ kind: 'gating', code: 'gating.on', simTime: st.time, choice: 'on', factors: { k: kAvg, threshold: this.config.on * this.config.kc } });
-        this.lastLoggedU = res.state.u;
-      } else if (prevActive && !res.state.active) {
-        sink({ kind: 'gating', code: 'gating.off', simTime: st.time, choice: 'off', factors: { k: kAvg, threshold: this.config.off * this.config.kc } });
-        this.lastLoggedU = null;
-      } else if (res.state.active) {
-        if (this.lastLoggedU === null || Math.abs(res.state.u - this.lastLoggedU) > 0.1 * Math.max(1, Math.abs(this.lastLoggedU))) {
-          sink({ kind: 'gating', code: 'gating.update', simTime: st.time, choice: 'update', factors: { u: res.state.u, k: kAvg, kc: this.config.kc } });
-          this.lastLoggedU = res.state.u;
-        }
-      }
-      if (res.state.active) {
-        for (const ce of res.clampEvents) {
-          sink({ kind: 'gating', code: ce.bound === 'min' ? 'gating.clamp' : 'gating.clamp.max', simTime: st.time, nodeId: ce.nodeId, choice: 'clamp', factors: { applied: ce.applied, raw: ce.raw } });
-        }
-      }
-    }
+    if (this.sink) this.lastLoggedU = logGatingDecision(this.sink, this.config, this.state, res, kAvg, st.time, this.lastLoggedU);
     this.state = res.state;
-    this.green = res.greenByNode ? new Map(res.greenByNode) : null;
+    const all = res.greenByNode;
+    this.green = all ? new Map(Array.from(all).filter(([id]) => !this.meters.nodeIds.includes(id))) : null;
+    this.meters.setGreens(all, st.time);
     this.inflow.clear();
     this.decisionCount++;
     this.pushHistory(st.time, kAvg, qAvg);
@@ -279,10 +272,12 @@ export class GatingController {
   view(): MfdView {
     const greenRecord: Record<string, number> | null = this.green
       ? Object.fromEntries(this.green.entries()) : null;
+    const mv = this.meters.view(this.lastTime);
     return {
       k: this.curK, q: this.curQ, kc: this.config.kc, active: this.state.active, enabled: this.enabled,
       u: this.state.u, uMin: this.config.uMin, uMax: this.config.uMax, areaKm: this.areaKm,
       method: this.calibration.method, gatewayNodeIds: [...this.gatewayNodeIds], greenByNode: greenRecord,
+      meterNodeIds: [...this.meters.nodeIds], meterGreenS: mv.greenS, meterOpen: mv.open,
       history: this.history.map((p) => ({ ...p })),
     };
   }

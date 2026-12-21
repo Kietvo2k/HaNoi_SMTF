@@ -135,6 +135,7 @@ export function createSim(o: SimOptions): Sim {
       moveState = Uint8Array.from(moveState);
       for (let m = 0; m < net.moveTo.length; m++) if (routing.closed[net.moveTo[m]!]) moveState[m] = LIGHT_CLOSED;
     }
+    if (gating) moveState = gating.meters.overlay(moveState, state.time, moveState !== signals.moveState); // M8: đèn điều tiết lối không đèn
     stepSim(net, state, demand.routes, moveState, observer);
     if (gating) {
       gating.afterStep(net, state);
