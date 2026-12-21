@@ -1,4 +1,5 @@
 import { DoubleSide, MeshStandardMaterial, Vector4, type MeshStandardMaterialParameters, type Texture } from 'three';
+import { LAYER_COLORS as C } from './palette.ts';
 import type { LayerId } from './protocol.ts';
 import { patchBuilding, patchEdgeFog, patchGround, patchWater, riverDistanceTexture, type GroundUniforms, type WaterUniforms } from './shaders.ts';
 import { groundTexture, waterNormalTexture, windowAtlas } from './textures.ts';
@@ -34,25 +35,25 @@ export function createMaterials(): CityMaterials {
     patchWater(m, waterUniforms, bankWidth);
     return m;
   };
-  const ground = new MeshStandardMaterial({ color: '#a09d94', roughness: 1, map: groundTexture() });
+  const ground = new MeshStandardMaterial({ color: C.ground, roughness: 1, map: groundTexture() });
   ground.map!.repeat.set(280, 280);
   const groundUniforms: GroundUniforms = { river: { value: riverDistanceTexture(null) }, box: { value: new Vector4(0, 0, 1, 1) } };
   patchGround(ground, groundUniforms);
   const layers: Record<LayerId, MeshStandardMaterial> = {
-    green: flat('#6d8d49', -1),
+    green: flat(C.green, -1),
     lake: water('#2f7f6b', 0.34, 0.12, 1.2, 14),
     river: water('#8b6747', 0.3, 0.17, 1.5, 32),
-    sidewalk: flat('#bbb6a8', -2),
-    curb: flat('#d3cfc3', -3),
-    asphalt: flat('#4b4b4d', -4),
-    marking: flat('#f0ede0', -6),
-    path: flat('#c9c0aa', -2),
-    rail: flat('#5d5851', -3),
-    deck: flat('#a9a598', 0, { side: DoubleSide, polygonOffset: false }),
-    truss: flat('#6a4a3a', 0, { roughness: 0.55, metalness: 0.3, polygonOffset: false }),
-    pier: flat('#a39d90', 0, { polygonOffset: false }),
-    railing: flat('#8c9196', 0, { roughness: 0.6, metalness: 0.2, polygonOffset: false }),
-    redwood: flat('#a42d19', 0, { roughness: 0.7, side: DoubleSide, polygonOffset: false }),
+    sidewalk: flat(C.sidewalk, -2),
+    curb: flat(C.curb, -3),
+    asphalt: flat(C.asphalt, -4),
+    marking: flat(C.marking, -6),
+    path: flat(C.path, -2),
+    rail: flat(C.rail, -3),
+    deck: flat(C.deck, 0, { side: DoubleSide, polygonOffset: false }),
+    truss: flat(C.truss, 0, { roughness: 0.55, metalness: 0.3, polygonOffset: false }),
+    pier: flat(C.pier, 0, { polygonOffset: false }),
+    railing: flat(C.railing, 0, { roughness: 0.6, metalness: 0.2, polygonOffset: false }),
+    redwood: flat(C.redwood, 0, { roughness: 0.7, side: DoubleSide, polygonOffset: false }),
     building,
   };
   return { ground, groundUniforms, waterUniforms, waterNormal, layers };
