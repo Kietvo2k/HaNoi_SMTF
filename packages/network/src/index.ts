@@ -9,5 +9,6 @@ export * from './phases.ts';
 export * from './validate.ts';
 export * from './basemap.ts';
 export * from './build.ts';
+export * from './landmarks.ts';
 export * from './load.ts';
 export type * from './city/types.ts';

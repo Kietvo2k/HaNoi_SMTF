@@ -1,26 +1,27 @@
 import {
-  lonLatToLocal, SNAPSHOT_STRIDE, type Basemap, type NetworkData, type Origin, type SignalView,
+  SNAPSHOT_STRIDE, type Basemap, type LandmarksData, type NetworkData, type Origin, type SignalView,
 } from '@smtf/shared';
 import * as THREE from 'three';
+import { landmarks as defaultLandmarks } from '../data/hoan-kiem.ts';
 import { interpolate, type FramePair } from '../sim/frames.ts';
 import {
   buildHeatIndex, HEAT_TAU_S, sampleHeat, type HeatIndex, type HeatSmoothState,
 } from '../sim/heat.ts';
+import { buildLandmarksGroup } from './landmarks3d.ts';
 import { mercatorPerLocalMeter } from './mercator.ts';
-import { buildRoads, ROAD_Z_M, updateRoadHeat } from './ribbon.ts';
+import { buildJunctions, buildRoads, ROAD_Z_M, updateRoadHeat, type StaticMeshData } from './ribbon.ts';
+import { buildRoadMarkings } from './road-markings.ts';
 import type { Live3DState } from './scene-types.ts';
-import { SIGNAL_STATE_RGB, signalStatesByNodeId } from './signals.ts';
-import { ROAD_SURFACE_Z_M, VEHICLE_DIMS_M, vehicleDisplayScale, writeVehicleInstance } from './vehicle-matrix.ts';
+import { SIGNAL_STATE_RGB, signalPolePositions, signalStatesByNodeId } from './signals.ts';
+import { ROAD_SURFACE_Z_M, vehicleDisplayScale, writeVehicleInstance } from './vehicle-matrix.ts';
+import { buildVehicleGeometry, vehicleColorRgb } from './vehicle-models.ts';
 import { buildWaterMesh } from './water.ts';
 
-// Dựng cảnh ba chiều từ chính đồ thị network.json + basemap.json (không dữ liệu mới, không mạng).
-const VEHICLE_COLORS = ['#2563eb', '#dc2626', '#d97706'] as const;
 const HEAT_REFRESH_MS = 400;
-// Kích thước phóng đại vừa đủ để thấy cột và màu đèn ở tầm nhìn toàn mạng (~0,65 px/mét).
-const POLE_HEIGHT_M = 10;
-const LAMP_HEIGHT_M = 10.6;
-const POLE_SIZE_M = 0.8;
-const LAMP_RADIUS_M = 2.2;
+const POLE_HEIGHT_M = 8.4;
+const ARM_LEN_M = 2.8;
+const POLE_SIZE_M = 0.48;
+const LAMP_RADIUS_M = 1.45;
 
 export interface SceneUpdateResult { vehicles: number; byClass: [number, number, number] }
 
@@ -31,24 +32,37 @@ export interface ThreeScene {
   dispose(): void;
 }
 
-interface Batch { mesh: THREE.InstancedMesh; material: THREE.MeshLambertMaterial }
+interface Batch { mesh: THREE.InstancedMesh; geometry: THREE.BufferGeometry; material: THREE.MeshLambertMaterial }
 
 function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
-export function createThreeScene(network: NetworkData, basemap: Basemap, initialVehicles = 0): ThreeScene {
-  // Gốc khung cục bộ của ảnh chụp = góc tây-nam bbox (packages/sim/src/engine/network.ts), cùng gốc dựng hình.
+function staticColorMesh(data: StaticMeshData): THREE.Mesh {
+  const lin = new Float32Array(data.colors.length);
+  for (let i = 0; i < data.colors.length; i++) lin[i] = srgbToLinear(data.colors[i]!);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(lin, 3));
+  g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+export function createThreeScene(
+  network: NetworkData, basemap: Basemap, initialVehicles = 0, landmarks: LandmarksData = defaultLandmarks,
+): ThreeScene {
   const origin: Origin = [network.bbox[0], network.bbox[1]];
   const u = mercatorPerLocalMeter(origin[1]);
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.8));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.85));
+  const sun = new THREE.DirectionalLight(0xfffbeb, 1.35);
   sun.position.set(-1, -1, 2.5);
   scene.add(sun);
 
-  const water = buildWaterMesh(basemap, origin, u);
-  scene.add(water);
+  scene.add(buildWaterMesh(basemap, origin, u));
+  scene.add(staticColorMesh(buildJunctions(network, origin, u)));
 
   const roads = buildRoads(network, origin, u);
   const roadColors = new THREE.BufferAttribute(new Float32Array(roads.colors.length), 3);
@@ -62,72 +76,89 @@ export function createThreeScene(network: NetworkData, basemap: Basemap, initial
   roadGeometry.setAttribute('position', new THREE.BufferAttribute(roads.positions, 3));
   roadGeometry.setAttribute('color', roadColors);
   roadGeometry.computeBoundingSphere();
-  const roadMesh = new THREE.Mesh(roadGeometry, new THREE.MeshBasicMaterial({
-    vertexColors: true, side: THREE.DoubleSide,
-  }));
+  const roadMesh = new THREE.Mesh(roadGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   roadMesh.frustumCulled = false;
   scene.add(roadMesh);
+
+  scene.add(staticColorMesh(buildRoadMarkings(network, origin, u)));
+  scene.add(buildLandmarksGroup(landmarks, origin, u));
 
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const tmpMat = new THREE.Matrix4();
   const tmpPos = new THREE.Vector3();
   const tmpQuat = new THREE.Quaternion();
+  const tmpAxis = new THREE.Vector3(0, 0, 1);
   const tmpScale = new THREE.Vector3();
   const tmpColor = new THREE.Color();
 
-  // Cột đèn tại nút có đèn; bóng đèn đổi màu theo trạng thái pha hiện tại.
+  // Cột đèn đặt ngoài mép vỉa hè + cần vươn hướng vào ngã tư.
   const signalNodes = network.nodes.filter((n) => n.signal);
   const signalCount = signalNodes.length;
-  const poleMesh = new THREE.InstancedMesh(unitBox, new THREE.MeshLambertMaterial({ color: '#64748b' }), Math.max(1, signalCount));
+  const polesMap = signalPolePositions(network, origin);
+  const poleMat = new THREE.MeshLambertMaterial({ color: '#475569' });
+  const poleMesh = new THREE.InstancedMesh(unitBox, poleMat, Math.max(1, signalCount));
+  const armMesh = new THREE.InstancedMesh(unitBox, poleMat, Math.max(1, signalCount));
   const lampMesh = new THREE.InstancedMesh(
     new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }), Math.max(1, signalCount),
   );
-  poleMesh.frustumCulled = false;
-  lampMesh.frustumCulled = false;
-  poleMesh.count = signalCount;
-  lampMesh.count = signalCount;
+  poleMesh.frustumCulled = armMesh.frustumCulled = lampMesh.frustumCulled = false;
+  poleMesh.count = armMesh.count = lampMesh.count = signalCount;
   for (let i = 0; i < signalCount; i++) {
     const node = signalNodes[i]!;
-    const [east, north] = lonLatToLocal(origin, node.lon, node.lat);
-    const x = east * u;
-    const y = -north * u;
+    const p = polesMap.get(node.id);
+    const pe = p ? p.poleEast : 0;
+    const pn = p ? p.poleNorth : 0;
+    const armAng = p ? p.armAngle : 0;
     tmpMat.compose(
-      tmpPos.set(x, y, (ROAD_Z_M + POLE_HEIGHT_M / 2) * u), tmpQuat.identity(),
+      tmpPos.set(pe * u, -pn * u, (ROAD_Z_M + POLE_HEIGHT_M / 2) * u),
+      tmpQuat.identity(),
       tmpScale.set(POLE_SIZE_M * u, POLE_SIZE_M * u, POLE_HEIGHT_M * u),
     );
     poleMesh.setMatrixAt(i, tmpMat);
+    const armMidE = pe + Math.cos(armAng) * (ARM_LEN_M / 2);
+    const armMidN = pn + Math.sin(armAng) * (ARM_LEN_M / 2);
     tmpMat.compose(
-      tmpPos.set(x, y, (ROAD_SURFACE_Z_M + LAMP_HEIGHT_M) * u), tmpQuat.identity(),
+      tmpPos.set(armMidE * u, -armMidN * u, (ROAD_Z_M + POLE_HEIGHT_M - 0.3) * u),
+      tmpQuat.setFromAxisAngle(tmpAxis, -armAng),
+      tmpScale.set(ARM_LEN_M * u, 0.3 * u, 0.3 * u),
+    );
+    armMesh.setMatrixAt(i, tmpMat);
+    const tipE = pe + Math.cos(armAng) * ARM_LEN_M;
+    const tipN = pn + Math.sin(armAng) * ARM_LEN_M;
+    tmpMat.compose(
+      tmpPos.set(tipE * u, -tipN * u, (ROAD_Z_M + POLE_HEIGHT_M - 0.4) * u),
+      tmpQuat.identity(),
       tmpScale.set(LAMP_RADIUS_M * u, LAMP_RADIUS_M * u, LAMP_RADIUS_M * u),
     );
     lampMesh.setMatrixAt(i, tmpMat);
     lampMesh.setColorAt(i, tmpColor.setRGB(SIGNAL_STATE_RGB[0]![0], SIGNAL_STATE_RGB[0]![1], SIGNAL_STATE_RGB[0]![2], THREE.SRGBColorSpace));
   }
-  poleMesh.instanceMatrix.needsUpdate = true;
-  lampMesh.instanceMatrix.needsUpdate = true;
+  poleMesh.instanceMatrix.needsUpdate = armMesh.instanceMatrix.needsUpdate = lampMesh.instanceMatrix.needsUpdate = true;
   if (lampMesh.instanceColor) lampMesh.instanceColor.needsUpdate = true;
-  scene.add(poleMesh, lampMesh);
+  scene.add(poleMesh, armMesh, lampMesh);
 
-  // Một InstancedMesh mỗi loại xe (xe máy/ô tô/buýt) = một draw call / loại.
+  // Một InstancedMesh mỗi loại xe (đa khối + bảng màu từng xe).
   const batches: Batch[] = [];
   const initialCap = Math.max(256, initialVehicles + 16);
-  for (let cls = 0; cls < VEHICLE_DIMS_M.length; cls++) {
-    const material = new THREE.MeshLambertMaterial({ color: VEHICLE_COLORS[cls]! });
-    const mesh = new THREE.InstancedMesh(unitBox, material, initialCap);
+  for (let cls = 0; cls < 3; cls++) {
+    const geometry = buildVehicleGeometry(cls);
+    const material = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
+    const mesh = new THREE.InstancedMesh(geometry, material, initialCap);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.count = 0;
     scene.add(mesh);
-    batches.push({ mesh, material });
+    batches.push({ mesh, geometry, material });
   }
   const ensureCapacity = (batch: Batch, needed: number): void => {
     const capacity = batch.mesh.instanceMatrix.count;
     if (needed <= capacity) return;
-    const next = new THREE.InstancedMesh(unitBox, batch.material, Math.max(needed, capacity * 2));
+    const next = new THREE.InstancedMesh(batch.geometry, batch.material, Math.max(needed, capacity * 2));
     next.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     next.frustumCulled = false;
     next.count = 0;
     scene.remove(batch.mesh);
+    batch.mesh.dispose();
     scene.add(next);
     batch.mesh = next;
   };
@@ -201,14 +232,18 @@ export function createThreeScene(network: NetworkData, basemap: Basemap, initial
         const cls = raw === 0 || raw === 2 ? raw : 1;
         const idx = cursors[cls]!;
         cursors[cls] = idx + 1;
-        const arr = batches[cls]!.mesh.instanceMatrix.array as Float32Array;
+        const mesh = batches[cls]!.mesh;
+        const arr = mesh.instanceMatrix.array as Float32Array;
         writeVehicleInstance(arr, idx, x, y, scratch[o + 3]!, cls, u, ROAD_SURFACE_Z_M, sizeScale);
+        const rgb = vehicleColorRgb(scratch[o]!, cls);
+        mesh.setColorAt(idx, tmpColor.setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace));
       }
       for (let cls = 0; cls < 3; cls++) {
         const mesh = batches[cls]!.mesh;
         mesh.count = counts[cls]!;
         mesh.visible = counts[cls]! > 0;
         mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
     } else {
       for (const batch of batches) {

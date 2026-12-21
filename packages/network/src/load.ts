@@ -1,4 +1,4 @@
-import type { Basemap, NetworkData } from '@smtf/shared';
+import type { Basemap, LandmarksData, NetworkData } from '@smtf/shared';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
@@ -15,4 +15,10 @@ export function loadBasemap(json: unknown): Basemap {
     throw new Error('basemap.json sai định dạng (cần FeatureCollection)');
   }
   return json as unknown as Basemap;
+}
+
+export function loadLandmarks(json: unknown): LandmarksData {
+  const ok = isObject(json) && json.version === 1 && Array.isArray(json.islands) && Array.isArray(json.bridges);
+  if (!ok) throw new Error('landmarks.json sai định dạng (cần version 1, islands và bridges)');
+  return json as unknown as LandmarksData;
 }
