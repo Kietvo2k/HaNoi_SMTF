@@ -1,4 +1,4 @@
-import { layersStore, useLayers } from './layers-store.ts';
+import { LAYER_DEFS, layersStore, useLayers, type LayerKey } from './layers-store.ts';
 import { routingStore, useRoutingStore } from './routing-store.ts';
 
 // Tab "Lớp hiển thị" (spec mục 6): một chỗ bật/tắt đủ 7 lớp.
@@ -20,14 +20,15 @@ export function LayersPanel() {
   const astar = useRoutingStore((s) => s.showAstar);
   const candidates = useRoutingStore((s) => s.showCandidates);
 
+  const layerLabel = (key: LayerKey): string => LAYER_DEFS.find((d) => d.key === key)?.label ?? key;
   const rows: Row[] = [
-    { testId: 'layer-vehicles', label: 'Xe', checked: vehicles, onChange: (v) => layersStore.getState().setLayer('vehicles', v) },
-    { testId: 'layer-heat', label: 'Nhiệt kẹt', checked: heat, onChange: (v) => layersStore.getState().setLayer('heat', v) },
+    { testId: 'layer-vehicles', label: layerLabel('vehicles'), checked: vehicles, onChange: (v) => layersStore.getState().setLayer('vehicles', v) },
+    { testId: 'layer-heat', label: layerLabel('heat'), checked: heat, onChange: (v) => layersStore.getState().setLayer('heat', v) },
     { testId: 'layer-astar', label: 'A* đã duyệt', checked: astar, onChange: (v) => routingStore.getState().setLayer('showAstar', v) },
     { testId: 'layer-candidates', label: 'Đường ứng viên, cũ/mới', checked: candidates, onChange: (v) => routingStore.getState().setLayer('showCandidates', v) },
-    { testId: 'layer-gating', label: 'Gating', checked: gating, onChange: (v) => layersStore.getState().setLayer('gating', v) },
-    { testId: 'layer-green-wave', label: 'Làn sóng xanh', checked: greenWave, onChange: (v) => layersStore.getState().setLayer('greenWave', v) },
-    { testId: 'layer-violations', label: 'Vi phạm', checked: violations, onChange: (v) => layersStore.getState().setLayer('violations', v) },
+    { testId: 'layer-gating', label: layerLabel('gating'), checked: gating, onChange: (v) => layersStore.getState().setLayer('gating', v) },
+    { testId: 'layer-green-wave', label: layerLabel('greenWave'), checked: greenWave, onChange: (v) => layersStore.getState().setLayer('greenWave', v) },
+    { testId: 'layer-violations', label: layerLabel('violations'), checked: violations, onChange: (v) => layersStore.getState().setLayer('violations', v) },
   ];
 
   return (

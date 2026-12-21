@@ -14,6 +14,10 @@ describe('lớp hiển thị M6', () => {
     expect(LAYER_DEFS.map((d) => d.key)).toEqual(['vehicles', 'heat', 'gating', 'greenWave', 'violations']);
   });
 
+  it('nhãn lớp Gating thống nhất trong LAYER_DEFS', () => {
+    expect(LAYER_DEFS.find((d) => d.key === 'gating')?.label).toBe('Gating (vùng điều tiết)');
+  });
+
   it('bật/tắt từng lớp và reset về mặc định', () => {
     layersStore.getState().setLayer('gating', true);
     layersStore.getState().setLayer('vehicles', false);

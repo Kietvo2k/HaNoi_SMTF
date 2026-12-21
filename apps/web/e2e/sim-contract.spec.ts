@@ -43,8 +43,10 @@ test('mọi lệnh của hợp đồng có ack hoặc error có mã qua Worker t
     { type: 'pause' },
     { type: 'step', count: 3 },
   ]);
+  // App tự nạp kịch bản mặc định khi mở trang nên lệnh play đầu tiên được chấp nhận;
+  // nhánh chưa có kịch bản (NO_SCENARIO) được kiểm ở test host của packages/sim.
   expect(result).toEqual([
-    'NO_SCENARIO', 'UNKNOWN_SCENARIO', 'ack',
+    'ack', 'UNKNOWN_SCENARIO', 'ack',
     'ack', 'BAD_ARGUMENT', 'BAD_ARGUMENT', 'BAD_ARGUMENT', 'BAD_ARGUMENT',
     'ack', 'ack', 'ack',
     'ack', 'ack', 'ack', 'ack',

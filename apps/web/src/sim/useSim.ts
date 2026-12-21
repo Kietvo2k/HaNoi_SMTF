@@ -40,6 +40,15 @@ export function useSim(): SimHandle {
           routingStore.getState().reset();
           closedEdgesStore.getState().reset();
         }
+        if (ev.type === 'ready' && !lastLoad.current && generation === 0) {
+          // Mở trang là tự nạp sẵn kịch bản mặc định (seed 1) để bấm Chạy được ngay.
+          const def = ev.scenarios.find((s) => s.id === 'sang-cao-diem') ?? ev.scenarios[0];
+          if (def) {
+            lastLoad.current = { scenarioId: def.id, seed: 1 };
+            client.current?.send({ type: 'setScenario', scenarioId: def.id, seed: 1 })
+              .catch((e: unknown) => simStore.getState().fail(e));
+          }
+        }
         simStore.getState().apply(ev);
       },
       onCrash: (message) => simStore.getState().crash(message),

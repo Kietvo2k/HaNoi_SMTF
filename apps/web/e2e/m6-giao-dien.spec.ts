@@ -39,6 +39,8 @@ test('M6 giao diện: lớp hiển thị mặc định, nhiệt kẹt, chuột p
   await expect(page.getByTestId('layer-candidates')).not.toBeChecked();
   await expect(page.getByTestId('layer-gating')).not.toBeChecked();
   await expect(page.getByTestId('layer-green-wave')).not.toBeChecked();
+  // Nhãn Gating thống nhất với layers-store.
+  await expect(page.getByLabel('Gating (vùng điều tiết)')).toBeVisible();
 
   await page.getByTestId('sim-scenario').selectOption('sang-cao-diem');
   await page.getByTestId('sim-seed').fill('7');
@@ -66,10 +68,19 @@ test('M6 giao diện: lớp hiển thị mặc định, nhiệt kẹt, chuột p
   await page.getByTestId('edge-toggle').click();
   await expect(page.getByTestId('selected-edge-state')).toHaveText('Đang chặn');
   await expect(page.getByTestId('edge-toggle-panel')).toHaveText('Mở đường');
+  // Hook gỡ lỗi phản ánh đúng cạnh vừa chặn qua chuột phải (cặp cạnh hai chiều chồng nhau nên lấy id thật từ DOM/store).
+  let closedViaClick: string[] = [];
+  await expect.poll(async () => {
+    closedViaClick = await page.evaluate(() => window.__smtfSim?.closedEdges() ?? []);
+    return closedViaClick;
+  }).toHaveLength(1);
+  expect(closedViaClick[0]).toMatch(/^9965723:0:[fb]$/);
   await page.mouse.click(box!.x + pt!.x, box!.y + pt!.y, { button: 'right' });
   await expect(page.getByTestId('edge-toggle')).toHaveText('Mở đường');
   await page.getByTestId('edge-toggle').click();
   await expect(page.getByTestId('selected-edge-state')).toHaveText('Đang mở');
+  await expect.poll(async () => page.evaluate(() => window.__smtfSim?.closedEdges() ?? [])).not.toContain(closedViaClick[0]);
+  await expect.poll(async () => page.evaluate(() => window.__smtfSim?.closedEdges() ?? [])).toEqual([]);
 
   // Bấm xe: chọn xe gần nhất, hiện loại, tốc độ, đoạn đường.
   const veh = await page.evaluate(() => window.__smtfMap!.firstVehicle());
@@ -91,4 +102,26 @@ test('M6 giao diện: lớp hiển thị mặc định, nhiệt kẹt, chuột p
     expect(url.startsWith(ORIGIN) || url.startsWith('data:') || url.startsWith('blob:'), `request ra ngoài origin: ${url}`).toBe(true);
   }
   expect(w.errors).toEqual([]);
+});
+
+test('M6 mobile 390×844: bản đồ cao ít nhất 50% màn hình, không cuộn ngang', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+  page.on('pageerror', (err) => errors.push(err.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+  const m = await page.evaluate(() => {
+    const wrap = document.querySelector('.map-wrap')!.getBoundingClientRect();
+    return {
+      mapH: wrap.height,
+      viewportH: innerHeight,
+      scrollW: document.documentElement.scrollWidth,
+      clientW: document.documentElement.clientWidth,
+    };
+  });
+  expect(m.mapH).toBeGreaterThanOrEqual(m.viewportH * 0.5);
+  expect(m.scrollW).toBeLessThanOrEqual(m.clientW);
+  expect(errors).toEqual([]);
 });

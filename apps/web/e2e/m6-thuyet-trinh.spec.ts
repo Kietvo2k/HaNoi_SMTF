@@ -47,6 +47,13 @@ async function waitSceneReady(page: Page, i: number): Promise<void> {
   // Cảnh gating tua trước 3.600 bước trong Worker nên cần thêm thời gian so với cảnh thường.
   await expect(ws).toHaveAttribute('data-scene-ready', 'true', { timeout: scene.id === 'gating' ? 45_000 : 20_000 });
   await expect(page.getByTestId(`tab-${scene.focusTab}`)).toHaveAttribute('aria-selected', 'true');
+  // Tab trọng tâm của cảnh phải nằm trọn trong khung nhìn 1280×720 (không bị đẩy xuống dưới đáy sidebar).
+  const tabBox = await page.getByTestId(`tab-${scene.focusTab}`).boundingBox();
+  expect(tabBox, `tab ${scene.focusTab} phải hiển thị`).not.toBeNull();
+  const viewportHeight = page.viewportSize()?.height ?? 0;
+  expect(viewportHeight).toBe(720);
+  expect(tabBox!.y, `tab ${scene.focusTab} bị khuất phía trên`).toBeGreaterThanOrEqual(0);
+  expect(tabBox!.y + tabBox!.height, `tab ${scene.focusTab} bị khuất phía dưới`).toBeLessThanOrEqual(viewportHeight);
   await expect.poll(async () => {
     const st = await readState(page);
     return Boolean(

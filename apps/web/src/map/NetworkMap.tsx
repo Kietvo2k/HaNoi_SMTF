@@ -13,9 +13,17 @@ type Props = {
 export function NetworkMap({ network, basemap, onSelectEdge, onMapReady }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
+  const [webglLost, setWebglLost] = useState(false);
 
   useEffect(() => {
     if (!container.current) return;
+    const onWindowError = (event: ErrorEvent): void => {
+      if (!/Could not compile (fragment|vertex) shader/i.test(event.message ?? '')) return;
+      // SwiftShader legacy (--use-gl=swiftshader) có thể ném lỗi biên dịch shader nội bộ MapLibre
+      // ngay trước khi mất ngữ cảnh WebGL. Chặn lỗi chưa bắt; MapLibre sẽ tự khôi phục khi context trở lại.
+      event.preventDefault();
+    };
+    window.addEventListener('error', onWindowError);
     const [w, s, e, n] = network.bbox;
     const map = new maplibregl.Map({
       container: container.current,
@@ -24,6 +32,8 @@ export function NetworkMap({ network, basemap, onSelectEdge, onMapReady }: Props
       fitBoundsOptions: { padding: 24 },
       attributionControl: { compact: false, customAttribution: '© OpenStreetMap contributors (ODbL)' },
     });
+    map.on('webglcontextlost', () => setWebglLost(true));
+    map.on('webglcontextrestored', () => setWebglLost(false));
     map.on('load', () => {
       map.addSource('nuoc', { type: 'geojson', data: basemap });
       map.addLayer({ id: 'nuoc', type: 'fill', source: 'nuoc', paint: { 'fill-color': '#a9cfe8' } });
@@ -55,10 +65,20 @@ export function NetworkMap({ network, basemap, onSelectEdge, onMapReady }: Props
       onMapReady?.(map);
     });
     return () => {
+      window.removeEventListener('error', onWindowError);
       onMapReady?.(null);
       map.remove();
     };
   }, [network, basemap, onSelectEdge, onMapReady]);
 
-  return <div ref={container} className="map" data-map-ready={ready ? 'true' : 'false'} role="region" aria-label="Bản đồ mạng đường khu Hồ Gươm" />;
+  return (
+    <>
+      <div ref={container} className="map" data-map-ready={ready ? 'true' : 'false'} role="region" aria-label="Bản đồ mạng đường khu Hồ Gươm" />
+      {webglLost && (
+        <div className="map-webgl-fallback" role="status" data-testid="map-webgl-fallback">
+          WebGL tạm gián đoạn — đang khôi phục bản đồ…
+        </div>
+      )}
+    </>
+  );
 }

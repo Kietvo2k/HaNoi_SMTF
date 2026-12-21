@@ -66,6 +66,20 @@ test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, c�
   expect(vkinds.every((k) => ['red_light', 'wrong_way', 'banned_left_turn'].includes(k))).toBe(true);
   await expect(page.getByTestId('panel-violations')).toContainText('biển giả');
 
+  // Bảng Vi phạm không ngắt mã/loại xe thành nhiều dòng; cuộn ngang trong bảng nếu hẹp.
+  const vlayout = await vrows.first().evaluate((row) => {
+    const tds = [...row.querySelectorAll('td')];
+    const scroll = row.closest('.violation-scroll');
+    return {
+      heights: tds.map((td) => td.getBoundingClientRect().height),
+      cells: tds.map((td) => td.textContent?.trim() ?? ''),
+      overflowX: scroll ? getComputedStyle(scroll).overflowX : '',
+    };
+  });
+  expect(vlayout.overflowX).toBe('auto');
+  expect(vlayout.cells[4]).toMatch(/^(Xe máy|Ô tô|Buýt)$/);
+  for (const h of vlayout.heights) expect(h, `ô bị ngắt dòng: ${vlayout.cells.join(' | ')}`).toBeLessThanOrEqual(22);
+
   // Nút bước: đang tạm dừng thì step đúng 0,5 s
   const tBefore = await num(page, 'stat-sim-time');
   await page.getByTestId('sim-step').click();

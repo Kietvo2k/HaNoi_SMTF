@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { mercatorPerLocalMeter } from './mercator.ts';
-import { ROAD_SURFACE_Z_M, VEHICLE_DIMS_M, writeVehicleInstance } from './vehicle-matrix.ts';
+import { ROAD_SURFACE_Z_M, VEHICLE_DIMS_M, vehicleDisplayScale, writeVehicleInstance } from './vehicle-matrix.ts';
 
 const U = mercatorPerLocalMeter(21.03);
 const OUT = new Float32Array(16 * 2);
 
-function run(eastM: number, northM: number, heading: number, cls: number, index = 0): number[] {
+function run(eastM: number, northM: number, heading: number, cls: number, index = 0, sizeScale = 1): number[] {
   OUT.fill(0);
   OUT[15] = 1;
-  writeVehicleInstance(OUT, index, eastM, northM, heading, cls, U);
+  writeVehicleInstance(OUT, index, eastM, northM, heading, cls, U, ROAD_SURFACE_Z_M, sizeScale);
   return Array.from(OUT.slice(index * 16, index * 16 + 16));
 }
 
@@ -81,5 +81,42 @@ describe('vị trí/hướng xe → ma trận instance', () => {
     expect(norm(8)).toBeCloseTo(VEHICLE_DIMS_M[0]![2], 4);
     expect(OUT.slice(0, 16).every((v) => v === 0 || v === 1)).toBe(true);
     expect(run(0, 0, 0, 99)).toEqual(run(0, 0, 0, 1));
+  });
+
+  it('hệ số phóng đại hiển thị theo zoom: lớn ở tầm toàn mạng, về 1 khi đủ gần, kẹp trong [1, 5]', () => {
+    expect(vehicleDisplayScale(15.5)).toBeCloseTo(5, 6);
+    expect(vehicleDisplayScale(16.5)).toBeCloseTo(2 ** 1.5, 5);
+    expect(vehicleDisplayScale(18)).toBe(1);
+    expect(vehicleDisplayScale(22)).toBe(1);
+    for (let z = 10; z <= 22; z += 0.5) {
+      const s = vehicleDisplayScale(z);
+      expect(Number.isFinite(s)).toBe(true);
+      expect(s).toBeGreaterThanOrEqual(1);
+      expect(s).toBeLessThanOrEqual(5);
+    }
+    expect(vehicleDisplayScale(15)).toBeGreaterThanOrEqual(vehicleDisplayScale(16));
+    expect(vehicleDisplayScale(16)).toBeGreaterThan(vehicleDisplayScale(17));
+    expect(vehicleDisplayScale(Number.NaN)).toBe(1);
+  });
+
+  it('phóng đại quanh đầu xe và mặt đường, giữ tỷ lệ giữa các loại xe', () => {
+    const scale = 3;
+    for (let cls = 0; cls < 3; cls++) {
+      const [len, wid, h] = VEHICLE_DIMS_M[cls]!;
+      const m = run(100, 50, 0, cls, 0, scale);
+      expect(mOf(m[0]!)).toBeCloseTo(len * scale, 4);
+      expect(mOf(m[5]!)).toBeCloseTo(wid * scale, 4);
+      expect(mOf(m[10]!)).toBeCloseTo(h * scale, 4);
+      expect(mOf(m[12]!)).toBeCloseTo(100 - (len * scale) / 2, 4);
+      expect(mOf(m[14]!)).toBeCloseTo(ROAD_SURFACE_Z_M + (h * scale) / 2, 4);
+      const front = transformM(m, 0.5, 0, 0);
+      expect(front[0]).toBeCloseTo(100, 4);
+      expect(front[1]).toBeCloseTo(50, 4);
+      const bottom = transformM(m, 0, 0, -0.5);
+      expect(bottom[2]).toBeCloseTo(ROAD_SURFACE_Z_M, 4);
+    }
+    const car = run(0, 0, 0, 1, 0, scale);
+    const bus = run(0, 0, 0, 2, 0, scale);
+    expect(mOf(bus[0]!) / mOf(car[0]!)).toBeCloseTo(VEHICLE_DIMS_M[2]![0] / VEHICLE_DIMS_M[1]![0], 6);
   });
 });
