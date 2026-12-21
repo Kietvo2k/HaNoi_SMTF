@@ -27,7 +27,7 @@ function heatData(network: NetworkData, twoWay: Set<string>, values: Float32Arra
         properties: {
           id: e.id,
           lanes: e.lanes,
-          widthM: lanes * LANE_WIDTH_M,
+          widthM: lanes * LANE_WIDTH_M + 0.6,
           offsetM: twoWay.has(e.id) ? (lanes * LANE_WIDTH_M) / 2 : 0,
           vc: Math.min(1, Math.max(0, values[i] ?? 0)),
         },

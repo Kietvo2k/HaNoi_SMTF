@@ -29,7 +29,7 @@ export function edgesWithWidthToGeoJson(net: NetworkData) {
         lanes: e.lanes,
         speedKmh: e.speedKmh,
         lengthM: e.lengthM,
-        widthM: Math.max(1, e.lanes) * LANE_WIDTH_M * (tw ? 2 : 1),
+        widthM: Math.max(1, e.lanes) * LANE_WIDTH_M * (tw ? 2 : 1) + 1.2,
         twoWay: tw ? 1 : 0,
       };
       return {
