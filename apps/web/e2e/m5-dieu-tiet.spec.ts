@@ -44,6 +44,9 @@ test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, c�
   await expect(page.getByTestId('gating-layer')).toBeVisible();
   await expect(page.getByTestId('gating-region')).toBeVisible();
   expect(await page.locator('.gating-badge').count()).toBe(3);
+  // M8: 12 điểm meter (lối vào không đèn) khác lớp với 3 badge cửa ngõ có đèn
+  expect(await page.locator('.gating-meter').count()).toBe(12);
+  await expect(page.getByTestId('mfd-meters')).toHaveAttribute('data-value', '12');
 
   // Tab Vì sao: quyết định đèn max-pressure có lý do bằng số
   await page.getByTestId('tab-explain').click();

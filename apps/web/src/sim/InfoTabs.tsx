@@ -110,6 +110,7 @@ export function InfoTabs({ network, mfd, decisions, violations, explainMeta, tab
                 <dt>Điều tiết</dt><dd data-testid="mfd-active" data-value={String(mfd.active)}>{mfd.enabled ? (mfd.active ? 'Đang bật (PI)' : 'Chờ ngưỡng 70% k_c') : 'Đã tắt'}</dd>
                 <dt>u cho phép</dt><dd data-testid="mfd-u" data-value={mfd.u}>{fmtVi(mfd.u, 1)} PCU/chu kỳ ({fmtVi(mfd.uMin, 1)}–{fmtVi(mfd.uMax, 1)})</dd>
                 <dt>Dung tích vùng</dt><dd>{fmtVi(mfd.areaKm, 2)} km·làn</dd>
+                <dt>Lối vào không đèn</dt><dd data-testid="mfd-meters" data-value={mfd.meterNodeIds.length}>{fmtVi(mfd.meterNodeIds.length, 0)} nút có đèn điều tiết (chu kỳ 30 s)</dd>
               </dl>
               <MfdChart mfd={mfd} />
               <p className="hint">Phương pháp k_c: {mfd.method}</p>
@@ -117,6 +118,13 @@ export function InfoTabs({ network, mfd, decisions, violations, explainMeta, tab
                 <ul className="gating-greens">
                   {Object.entries(mfd.greenByNode).map(([node, green]) => (
                     <li key={node}>Cửa ngõ {node}: xanh vào {fmtVi(green, 1)} s</li>
+                  ))}
+                </ul>
+              )}
+              {mfd.active && mfd.meterGreenS && (
+                <ul className="gating-greens" data-testid="meter-greens">
+                  {Object.entries(mfd.meterGreenS).map(([node, green]) => (
+                    <li key={node}>Lối không đèn {node}: xanh {fmtVi(green, 1)} s/30 s</li>
                   ))}
                 </ul>
               )}

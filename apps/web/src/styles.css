@@ -87,6 +87,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .gating-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gating-badge { position: absolute; transform: translate(-50%, -50%); width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; background: rgba(255,255,255,0.85); border: 1px solid #64748b; color: #334155; }
 .gating-badge.active { background: #16a34a; color: #fff; border-color: #166534; box-shadow: 0 0 0 3px rgba(22,163,74,0.25); }
+.gating-meter { position: absolute; transform: translate(-50%, -50%); width: 12px; height: 12px; border-radius: 2px; background: rgba(255,255,255,0.85); border: 1px solid #64748b; }
+.gating-meter.green { background: #16a34a; border-color: #166534; }
+.gating-meter.red { background: #dc2626; border-color: #7f1d1d; }
 .emergency-panel .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .emergency-panel select { max-width: 100%; }
 .emergency-latest { margin-top: 6px; }
