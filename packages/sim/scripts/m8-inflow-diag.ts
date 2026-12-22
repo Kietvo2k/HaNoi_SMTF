@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
+import type { NetworkData } from '@smtf/shared';
 import { loadNetwork } from '@smtf/network';
 import { parseScenario } from '../src/demand/scenario.ts';
 import { createSim } from '../src/engine/sim.ts';
 import { PCU_BY_CLASS } from '../src/metrics/kpi.ts';
+import type { GatingRegionData, MfdCalibration } from '../src/control/gating.ts';
 import { computeMeters } from './m8-meter-data.ts';
 
 // Chẩn đoán M8: PCU đi vào vùng gating trong 600 s cuối của lượt cao-diem-tang-dan có gating, theo đường vào.
@@ -15,14 +17,14 @@ const seconds = Number(arg('seconds', '3600'));
 const scenarioId = arg('scenario', 'cao-diem-tang-dan');
 const fromArg = arg('from', ''); // mặc định: 600 s cuối; --from=1800 đo cửa sổ [1800, 2400] (--seconds=2400)
 const dir = new URL('../../../data/hoan-kiem/', import.meta.url);
-const read = (n: string): any => JSON.parse(readFileSync(new URL(n, dir), 'utf8'));
-const networkJson = read('network.json');
+const read = <T>(n: string): T => JSON.parse(readFileSync(new URL(n, dir), 'utf8')) as T;
+const networkJson = read<NetworkData>('network.json');
 const hk = loadNetwork(networkJson);
-const region = read('gating-region.json');
-const cal = read('mfd.json');
+const region = read<GatingRegionData>('gating-region.json');
+const cal = read<MfdCalibration>('mfd.json');
 const scenario = parseScenario(read(`scenarios/${scenarioId}.json`));
 const meterEdges = new Set<string>(computeMeters(networkJson, region).flatMap((m) => m.inboundEdgeIds));
-const gatewayEdges = new Set<string>(region.gateways.flatMap((g: any) => g.inboundEdgeIds));
+const gatewayEdges = new Set<string>(region.gateways.flatMap((g) => g.inboundEdgeIds));
 const regionSet = new Set<string>(region.regionEdgeIds);
 
 for (const seed of seeds) {
@@ -42,7 +44,7 @@ for (const seed of seeds) {
   const prev = new Map<number, number>();
   const acc = { gateway: 0, meter: 0, other: 0, spawnedInside: 0 };
   const otherEdges = new Map<string, number>();
-  let stopSum = 0, stopN = 0, regionPcuSum = 0, exitPcuSum = 0, exitStopSum = 0, samples = 0, pendingInRegion = 0;
+  let stopSum = 0, stopN = 0, regionPcuSum = 0, exitPcuSum = 0, exitStopSum = 0, pendingInRegion = 0;
   const tailFrom = fromArg === '' ? seconds - 600 : Number(fromArg);
   for (let step = 0; step < seconds / 0.5; step++) {
     sim.step(1);
@@ -70,7 +72,6 @@ for (const seed of seeds) {
     prev.clear();
     for (const [k, v] of cur) prev.set(k, v);
     if (t > tailFrom && step % 20 === 0) {
-      samples++;
       let rp = 0, stopped = 0, ep = 0, es = 0;
       for (let i = 0; i < s.cap; i++) {
         if (!s.alive[i]) continue;
