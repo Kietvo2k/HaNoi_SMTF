@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { buildBankField } from './bank-field.ts';
 import { addBuilding } from './buildings-mesh.ts';
+import { GroundRoads } from './bridge-crossings.ts';
 import { makeBridgeElevation } from './bridges.ts';
 import type { CityBuilding, CityPoly, CityRoad } from './city-types.ts';
 import { makeBuildingKeep } from './building-filter.ts';
@@ -85,7 +86,9 @@ async function run(msg: WorkerIn): Promise<void> {
   const pierOk = (x: number, n: number): boolean => waterIdx.has(x, n) || sampleDistanceField(df, x, n) <= PIER_NEAR_RIVER_M;
 
   progress(0.35, 'Dựng mặt đường và cầu');
-  const elev = makeBridgeElevation(roads);
+  const groundRoads = new GroundRoads(roads);
+  const elev = makeBridgeElevation(roads, groundRoads);
+  const under = (x: number, n: number, pad: number): boolean => groundRoads.covers(x, n, pad);
   const ngocSon = meta.landmarks.find((l) => l.id === 'den-ngoc-son');
   const island = ngocSon ? findIsland(water, [ngocSon.x, ngocSon.y]) : null;
   post({ t: 'anchors', anchors: labelAnchors({ landmarks: meta.landmarks, buildings, roads, island, elev }) });
@@ -106,14 +109,16 @@ async function run(msg: WorkerIn): Promise<void> {
     else marksBy.set(key, [m]);
   }
   for (const key of [...new Set([...byChunk.keys(), ...marksBy.keys()])].sort()) {
-    const layers = buildRoadLayers(byChunk.get(key) ?? [], { pierOk, detail: msg.detail, elev });
+    const layers = buildRoadLayers(byChunk.get(key) ?? [], { pierOk, under, detail: msg.detail, elev });
     const mk = layers.get('marking') ?? new MeshBuilder();
     addStopMarks(mk, marksBy.get(key) ?? []);
     layers.set('marking', mk);
     for (const [id, mb] of layers) send(id, `r:${key}`, mb);
   }
 
-  const deck = buildDeckGrid(roads, elev, { x0: bx0, y0: by0, x1: bx1, y1: by1 }, 4);
+  // Chỉ cầu có xe mô phỏng chạy mới nâng xe; xe chui dưới cầu khác phải ở lại mặt đường.
+  const simWays = new Set(net.edges.map((e) => Number(e.id.split(':')[0])));
+  const deck = buildDeckGrid(roads.filter((r) => simWays.has(r.i)), elev, { x0: bx0, y0: by0, x1: bx1, y1: by1 }, 4);
   post({ t: 'deck', x0: deck.x0, y0: deck.y0, cell: deck.cell, nx: deck.nx, ny: deck.ny, data: deck.data }, [deck.data.buffer as ArrayBuffer]);
 
   progress(0.5, 'Dựng nhà');

@@ -1,5 +1,5 @@
 import { makeBridgeElevation } from './bridges.ts';
-import { addBridge, bridgeStyle } from './bridges-mesh.ts';
+import { addBridge, bridgeStyle, DECK_STEP_M } from './bridges-mesh.ts';
 import type { CityRoad } from './city-types.ts';
 import { MeshBuilder } from './mesh-builder.ts';
 import type { LayerId } from './protocol.ts';
@@ -55,6 +55,8 @@ export interface RoadOptions {
   /** Chỗ được đặt trụ cầu (trên nước/lòng sông). */
   pierOk: (x: number, n: number) => boolean;
   detail: 0 | 1 | 2;
+  /** Trên lòng đường mặt đất: gầm cầu để trống, không đặt trụ. */
+  under?: ((x: number, n: number, pad: number) => boolean) | undefined;
   /** Hàm độ cao cầu dựng từ TOÀN BỘ đường (cần khi dựng theo từng ô). */
   elev?: ReturnType<typeof makeBridgeElevation>;
 }
@@ -72,11 +74,11 @@ export function buildRoadLayers(roads: readonly CityRoad[], opt: RoadOptions = {
     const bridge = r.b === 1;
     const raw = pairs(r.p);
     if (raw.length < 2) continue;
-    const pts = bridge ? densify(raw, 12) : raw;
+    const pts = bridge ? densify(raw, DECK_STEP_M) : raw;
     const ground = (x: number, y: number): number => (bridge ? elev(r, x, y) : 0);
     const yAt = (base: number) => (i: number): number => base + ground(pts[i]![0], pts[i]![1]);
     const half = r.w / 2;
-    if (bridge) addBridge(get, r, raw, { elev, pierOk: opt.pierOk, detail: opt.detail });
+    if (bridge) addBridge(get, r, raw, { elev, pierOk: opt.pierOk, under: opt.under, detail: opt.detail });
     const wood = bridge && bridgeStyle(r) === 'wood';
 
     if (VEHICULAR.has(r.k)) {
