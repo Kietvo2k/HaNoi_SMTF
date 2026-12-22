@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CityRoad } from './city-types.ts';
 import { scatterLamps, scatterTrees, walkLine, type ScatterInput } from './scatter.ts';
 import { buildDistanceField, sampleDistanceField } from './distance-field.ts';
+import { treeClearanceM } from './road-edge.ts';
 import { inRing, PolyIndex, RoadMask } from './spatial.ts';
 
 const road: CityRoad = { i: 5, k: 'primary', w: 12, p: [0, 0, 400, 0], b: 0, l: 0 };
@@ -96,5 +97,32 @@ describe('rải cây và đèn', () => {
     }
     // Đảo giữa không phải nước: cây OSM trên đảo vẫn được giữ.
     expect(onHole).toBeGreaterThan(0);
+  });
+  it('tán cây không chìa ra lòng đường: tâm cách mép ≥ max(0,6R, R−1) theo tỉ lệ từng cây', () => {
+    const inp = base();
+    // Cây OSM sát mép lòng đường (w = 12 → mép ở |y| = 6), cả hai phía, và một cây xa mép 3 m.
+    inp.osmTrees = [100, 6.4, 120, -6.9, 140, 7.5, 160, -8, 180, 9];
+    const a = scatterTrees(inp);
+    expect(a.length / 4).toBeGreaterThan(20);
+    for (let i = 0; i < a.length; i += 4) {
+      const edge = Math.abs(a[i + 1]!) - 6;
+      expect(edge, `cây (${a[i]!.toFixed(1)}, ${a[i + 1]!.toFixed(1)}) tỉ lệ ${a[i + 2]!.toFixed(2)}`).toBeGreaterThanOrEqual(treeClearanceM(a[i + 2]!) - 1e-6);
+    }
+    // cây OSM cách mép 3 m vẫn được giữ
+    let kept = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i]! - 180) < 0.01 && Math.abs(Math.abs(a[i + 1]!) - 9) < 0.01) kept++;
+    expect(kept).toBe(1);
+  });
+  it('cây trong công viên sát đường cũng không chìa tán ra lòng đường', () => {
+    const inp = base();
+    inp.roads = [road];
+    inp.green = [{ i: 3, k: 'park', p: [[0, 6, 400, 6, 400, 60, 0, 60]] }];
+    const a = scatterTrees(inp);
+    let inPark = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (a[i + 1]! < -6) inPark++;
+      expect(Math.abs(a[i + 1]!) - 6).toBeGreaterThanOrEqual(treeClearanceM(a[i + 2]!) - 1e-6);
+    }
+    expect(inPark).toBeGreaterThan(5);
   });
 });
