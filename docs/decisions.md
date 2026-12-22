@@ -51,3 +51,6 @@ Một dòng một quyết định, kèm lý do.
 - 2026-12-22 Camera giao lộ vẽ khung nhận diện từ vị trí xe của mô phỏng, KHÔNG chạy mô hình thị giác; giao diện ghi rõ điều này và không hiện điểm tin cậy giả.
 - 2026-12-22 Bộ màu: nền sáng trung tính, một màu nhấn #0b4a8f (biển tên phố Hà Nội), đỏ/vàng/xanh lá chỉ cho đèn và mức kẹt; chấm vi phạm tắt mặc định (khác spec mục 6) vì người dùng chê bản đồ quá nhiều thứ.
 - 2026-12-22 Áp lực trong `signalView` đổi từ số tức thời sang số đã làm mượt mà bộ chọn pha thực sự dùng, để câu giải thích ở giao lộ khớp quyết định. Chỉ đổi phần hiển thị, luật chọn pha và hash golden giữ nguyên.
+- 2026-12-22 Bản đồ 2D khoá phẳng, hướng bắc ở trên (người dùng yêu cầu bỏ kéo chuột phải để xoay/nghiêng); nghiêng và xoay chỉ còn trong 3D. Bấm chuột phải tại chỗ vẫn mở menu chặn đường. Về 2D chỉ lấy lại tâm và mức phóng.
+- 2026-12-22 Thêm theo dõi xe: danh sách xe đang vào nút, vệt đường trong camera, bản đồ bám theo xe được chọn.
+- 2026-12-22 Hai test mô phỏng dài trong `metering.test.ts` đặt hạn 30 s như `gating.test.ts`: trên máy này chúng mất 5,2–5,8 s, vượt hạn mặc định 5 s. Điều kiện kiểm không đổi.

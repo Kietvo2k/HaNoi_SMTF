@@ -25,6 +25,7 @@ type Props = {
 };
 
 const JUNCTION_PX = 14;
+const DRAG_PX = 5;
 
 type Menu = { x: number; y: number; edge: EdgeProps };
 
@@ -54,8 +55,11 @@ export function MapInteractions({ map, frames, origin, network, send, junctions,
       }
       onSelectVehicle(p ? describeVehicle(network, index, p) : null);
     };
+    let rightDown = { x: 0, y: 0 };
+    const onDown = (ev: MapMouseEvent): void => { if (ev.originalEvent.button === 2) rightDown = ev.point; };
     const onContext = (ev: MapMouseEvent): void => {
       ev.preventDefault();
+      if (Math.hypot(ev.point.x - rightDown.x, ev.point.y - rightDown.y) > DRAG_PX) return; // kéo chuột phải, không phải bấm
       const feats = map.queryRenderedFeatures(ev.point, { layers: ['duong'] });
       const f = feats[0];
       if (!f) { setMenu(null); return; }
@@ -64,9 +68,11 @@ export function MapInteractions({ map, frames, origin, network, send, junctions,
       setMenu({ x: ev.point.x, y: ev.point.y, edge });
     };
     map.on('click', onClick);
+    map.on('mousedown', onDown);
     map.on('contextmenu', onContext);
     return () => {
       map.off('click', onClick);
+      map.off('mousedown', onDown);
       map.off('contextmenu', onContext);
     };
   }, [map, origin, index, frames, network, junctions, onJunction, onSelectEdge, onSelectVehicle]);
@@ -95,7 +101,7 @@ export function MapInteractions({ map, frames, origin, network, send, junctions,
       },
       maxRoadOffsetPx: () => {
         const f = displayedFrame(frames, performance.now());
-        if (!f || !origin) return { px: Infinity, vehicles: 0, tilt: map.getPitch() };
+        if (!f || !origin) return { px: Infinity, vehicles: 0, tilt: map.getPitch(), bearing: map.getBearing() };
         const proj = makeProjector(origin, (ll) => map.project(ll));
         const { width, height } = map.getContainer().getBoundingClientRect();
         let px = 0;
@@ -106,7 +112,7 @@ export function MapInteractions({ map, frames, origin, network, send, junctions,
           const got = toScreen(proj, x, y);
           px = Math.max(px, Math.hypot(got[0] - want.x, got[1] - want.y));
         }
-        return { px, vehicles: f.count, tilt: map.getPitch() };
+        return { px, vehicles: f.count, tilt: map.getPitch(), bearing: map.getBearing() };
       },
     };
     return () => { delete window.__smtfMap; };

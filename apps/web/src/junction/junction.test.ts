@@ -3,7 +3,7 @@ import { lonLatToLocal, type SignalControllerView } from '@smtf/shared';
 import { describe, expect, it } from 'vitest';
 import networkJson from '../../../../data/hoan-kiem/network.json';
 import { buildRoadMap, edgeAt } from '../city3d/road-map.ts';
-import { approachingIds, buildJunctions, compass, countApproaches, explainNow, phaseStreets, whoDecides } from './model.ts';
+import { buildJunctions, compass, countApproaches, explainNow, incomingVehicles, phaseStreets, whoDecides } from './model.ts';
 import { depthOf, junctionCamera, projectPolygon, vehicleSolid } from './projection.ts';
 
 const net = loadNetwork(networkJson as unknown);
@@ -30,7 +30,9 @@ describe('mô hình giao lộ', () => {
     };
     const buf = Float32Array.from([car(e.length - 5, 0, 1), car(e.length - 20, 6, 0), car(e.length - 95, 6, 0)].flat());
     expect(countApproaches(j, roads, { buf, count: 3 }).get(a.edgeId)).toEqual({ total: 2, waiting: 1, byClass: [1, 1, 0] });
-    expect([...approachingIds(j, roads, { buf, count: 3 })]).toHaveLength(2); // khung camera khớp số đếm
+    const list = incomingVehicles(j, roads, { buf, count: 3 });
+    expect(list[0]!.distM).toBeLessThanOrEqual(list[1]!.distM);
+    expect(list).toHaveLength(2); // khung camera khớp số đếm
   });
 
   it('hướng la bàn và tên phố của pha', () => {

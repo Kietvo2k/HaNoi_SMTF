@@ -7,9 +7,11 @@ import type { FramePair } from '../sim/frames.ts';
 import { GreenWaveChart } from '../sim/GreenWaveChart.tsx';
 import { useLayers } from '../sim/layers-store.ts';
 import { useSimStore } from '../sim/store.ts';
+import type { SelectedVehicle } from '../sim/vehicle-pick.ts';
 import { JunctionCamera } from './JunctionCamera.tsx';
 import { JunctionLog } from './JunctionLog.tsx';
-import { countApproaches, WATCH_M, type ApproachCount, type Junction } from './model.ts';
+import { IncomingList } from './IncomingList.tsx';
+import { countApproaches, incomingVehicles, WATCH_M, type ApproachCount, type Incoming, type Junction } from './model.ts';
 import { PhaseTable } from './PhaseTable.tsx';
 
 // Tab "Giao lộ": bấm một giao lộ là thấy camera nhận diện xe, lượng xe từng hướng, AI đang cho hướng nào đi và vì sao.
@@ -19,10 +21,10 @@ const NO_IDS: readonly number[] = [];
 
 interface Props {
   network: NetworkData; junctions: readonly Junction[]; selectedId: string | null; onSelect(id: string): void;
-  frames: FramePair; send(cmd: SimCommand): Promise<void>;
+  frames: FramePair; send(cmd: SimCommand): Promise<void>; trackedId: number | null; onTrack(v: SelectedVehicle | null): void;
 }
 
-export function JunctionPanel({ network, junctions, selectedId, onSelect, frames, send }: Props) {
+export function JunctionPanel({ network, junctions, selectedId, onSelect, frames, send, trackedId, onTrack }: Props) {
   const signals = useSimStore((s) => s.signals);
   const simTimeS = useSimStore((s) => s.stats?.simTimeS ?? 0);
   const violations = useSimStore((s) => s.violations);
@@ -31,11 +33,16 @@ export function JunctionPanel({ network, junctions, selectedId, onSelect, frames
   const junction = junctions.find((j) => j.id === selectedId) ?? junctions[0] ?? null;
   const [facing, setFacing] = useState<string | null>(null);
   const [counts, setCounts] = useState<ReadonlyMap<string, ApproachCount>>(new Map());
+  const [incoming, setIncoming] = useState<readonly Incoming[]>([]);
   const index = useMemo(() => buildApproachIndex(network), [network]);
 
   useEffect(() => {
     if (!junction) return;
-    const read = (): void => { if (frames.curr) setCounts(countApproaches(junction, roadMap(), frames.curr)); };
+    const read = (): void => {
+      if (!frames.curr) return;
+      setCounts(countApproaches(junction, roadMap(), frames.curr));
+      setIncoming(incomingVehicles(junction, roadMap(), frames.curr));
+    };
     read();
     const h = setInterval(read, 500);
     return () => clearInterval(h);
@@ -65,11 +72,11 @@ export function JunctionPanel({ network, junctions, selectedId, onSelect, frames
 
       <JunctionCamera
         network={network} junction={junction} approach={approach} frames={frames}
-        signals={signals} violators={violators} ambulances={ambulances}
+        signals={signals} violators={violators} ambulances={ambulances} trackedId={trackedId}
       />
       <p className="camera-note">
         <b data-testid="junction-total" data-value={total}>{fmtSo(total)} xe</b> đang tới, {fmtSo(waiting)} xe đang chờ.
-        Khung vàng là xe được đếm, số trên khung là km/h. Cảnh dựng từ vị trí xe trong mô phỏng, không phải camera thật.
+        Khung vàng là xe đang được theo dõi, vệt vàng là đường vừa đi, số # là mã xe. Cảnh dựng từ vị trí xe trong mô phỏng, không phải camera thật.
       </p>
 
       <table className="approach-table">
@@ -94,6 +101,8 @@ export function JunctionPanel({ network, junctions, selectedId, onSelect, frames
         </tbody>
       </table>
       <p className="hint">Đếm trong {WATCH_M} m trước nút. Bấm một hướng để xoay camera về hướng đó.</p>
+
+      <IncomingList junction={junction} items={incoming} trackedId={trackedId} onTrack={onTrack} />
 
       {controller
         ? <PhaseTable network={network} controller={controller} mode={signals.mode} send={send} />

@@ -4,9 +4,8 @@ import { edgeAt, LANE_M } from '../city3d/road-map.ts';
 import { approachStates, buildApproachIndex } from '../city3d/signal-logic.ts';
 import { stopMarkSpecs } from '../city3d/stoplines.ts';
 import { displayedVehicles, roadMap } from '../sim/display.ts';
-import { fmtSo } from '../sim/format.ts';
 import type { Frame, FramePair } from '../sim/frames.ts';
-import { approachingIds, type Approach, type Junction } from './model.ts';
+import { incomingVehicles, type Approach, type Junction } from './model.ts';
 import { depthOf, junctionCamera, projectPolygon, vehicleSolid, type Camera, type Solid, type V3 } from './projection.ts';
 
 // Khung nhìn "camera AI" của giao lộ: dựng lại cảnh từ vị trí xe trong mô phỏng và vẽ khung nhận diện cho từng xe.
@@ -16,16 +15,19 @@ const PAINT = [['#4b5357', '#7c3b34', '#2f4d63', '#5d5a4c'], ['#c9cdce', '#3a414
 const LAMP = ['--signal-red', '--signal-amber', '--signal-green'];
 const REACH_M = 95;
 const FRAME_MS = 50;
+const TRAIL_STEP_M = 0.8;
+const TRAIL_POINTS = 30;
+const TRAIL_JUMP_M = 15; // tua thời gian làm xe nhảy chỗ thì bỏ vệt cũ
 
 interface Props {
   network: NetworkData; junction: Junction; approach: Approach | null; frames: FramePair;
-  signals: SignalView | null; violators: ReadonlySet<number>; ambulances: readonly number[];
+  signals: SignalView | null; violators: ReadonlySet<number>; ambulances: readonly number[]; trackedId: number | null;
 }
 
-export function JunctionCamera({ network, junction, approach, frames, signals, violators, ambulances }: Props) {
+export function JunctionCamera({ network, junction, approach, frames, signals, violators, ambulances, trackedId }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ signals, violators, ambulances });
-  live.current = { signals, violators, ambulances };
+  const live = useRef({ signals, violators, ambulances, trackedId });
+  live.current = { signals, violators, ambulances, trackedId };
 
   useEffect(() => {
     const el = canvas.current;
@@ -40,6 +42,7 @@ export function JunctionCamera({ network, junction, approach, frames, signals, v
     const marks = stopMarkSpecs(network as Parameters<typeof stopMarkSpecs>[0]).filter((m) => near(m.a[0], m.a[1]));
     const index = buildApproachIndex(network);
     const dir = approach?.dir ?? ([0, 1] as const);
+    const trails = new Map<number, Array<[number, number]>>();
     let raf = 0;
     let last = -Infinity;
     let counted: { frame: Frame | null; ids: Set<number> } = { frame: null, ids: new Set() };
@@ -81,7 +84,7 @@ export function JunctionCamera({ network, junction, approach, frames, signals, v
 
     const drawVehicles = (cam: Camera, now: number, w: number, h: number): number => {
       const { buf, count } = displayedVehicles(frames, now);
-      const list: Array<{ depth: number; solid: Solid; id: number; cls: number; speed: number }> = [];
+      const list: Array<{ depth: number; solid: Solid; id: number; cls: number; x: number; y: number }> = [];
       for (let k = 0; k < count; k++) {
         const o = k * SNAPSHOT_STRIDE;
         const x = buf[o + 1]!;
@@ -92,9 +95,13 @@ export function JunctionCamera({ network, junction, approach, frames, signals, v
         if (!solid) continue;
         const [x0, y0, x1, y1] = solid.box;
         if (x1 < 0 || y1 < 0 || x0 > w || y0 > h) continue;
-        list.push({ depth: depthOf(cam, [x, y, 0]), solid, id: buf[o]!, cls, speed: buf[o + 5]! });
+        list.push({ depth: depthOf(cam, [x, y, 0]), solid, id: buf[o]!, cls, x, y });
       }
       list.sort((a, b) => b.depth - a.depth);
+      if (frames.curr && frames.curr !== counted.frame) {
+        counted = { frame: frames.curr, ids: new Set(incomingVehicles(junction, roadMap(), frames.curr).map((v) => v.id)) };
+      }
+      drawTrails(cam, list);
       for (const v of list) {
         const colors = PAINT[v.cls]!;
         for (const f of v.solid.faces) poly(f.pts, shade(colors[v.id % colors.length]!, f.shade));
@@ -103,25 +110,25 @@ export function JunctionCamera({ network, junction, approach, frames, signals, v
       const boxes = list.map((v) => v.solid.box);
       ctx.font = '500 11px "Be Vietnam Pro", sans-serif';
       ctx.textBaseline = 'middle';
-      if (frames.curr && frames.curr !== counted.frame) counted = { frame: frames.curr, ids: approachingIds(junction, roadMap(), frames.curr) };
       let boxed = 0;
       for (const v of [...list].reverse()) {
         const bad = live.current.violators.has(v.id);
         const rescue = live.current.ambulances.includes(v.id);
         if (!bad && !rescue && !counted.ids.has(v.id)) continue; // xe đã qua nút: vẽ xe, không khoanh
         boxed++;
+        const tracked = v.id === live.current.trackedId;
         const [x0, y0, x1, y1] = v.solid.box;
         ctx.strokeStyle = bad ? alarm : box;
-        ctx.lineWidth = bad ? 2.5 : 1.25;
+        ctx.lineWidth = bad || tracked ? 3 : 1.25;
         ctx.strokeRect(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2);
-        if (!bad && y1 - y0 < 15) continue;
+        if (!bad && !tracked && y1 - y0 < 15) continue;
         const kind = rescue ? 'Cứu thương' : NAME[v.cls]!;
-        const text = bad ? 'Vượt đèn đỏ' : `${kind} ${fmtSo(v.speed * 3.6)}`;
+        const text = bad ? 'Vượt đèn đỏ' : `${kind} #${v.id}`;
         const tw = ctx.measureText(text).width + 8;
         const r: [number, number, number, number] = [x0 - 1, y0 - 17, x0 - 1 + tw, y0 - 1];
         if (r[0] < 0 || r[1] < 0 || r[2] > w || used.some((u) => r[0] < u[2] && r[2] > u[0] && r[1] < u[3] && r[3] > u[1])) continue;
         // Nhãn không được che xe khác; xe nào hết chỗ thì chỉ giữ khung.
-        if (!bad && boxes.some((q) => q !== v.solid.box && r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
+        if (!bad && !tracked && boxes.some((q) => q !== v.solid.box && r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
         used.push(r);
         ctx.fillStyle = bad ? alarm : box;
         ctx.fillRect(r[0], r[1], tw, 16);
@@ -129,6 +136,24 @@ export function JunctionCamera({ network, junction, approach, frames, signals, v
         ctx.fillText(text, r[0] + 4, r[1] + 8.5);
       }
       return boxed;
+    };
+
+    /** Vệt đường vừa đi của từng xe đang theo dõi, vẽ sát mặt đường và nằm dưới thân xe. */
+    const drawTrails = (cam: Camera, list: ReadonlyArray<{ id: number; x: number; y: number }>): void => {
+      const seen = new Set<number>();
+      for (const v of list) {
+        if (!counted.ids.has(v.id)) continue;
+        seen.add(v.id);
+        let t = trails.get(v.id);
+        const end = t?.at(-1);
+        const step = end ? Math.hypot(v.x - end[0], v.y - end[1]) : Infinity;
+        if (!t || step > TRAIL_JUMP_M) trails.set(v.id, (t = [[v.x, v.y]]));
+        else if (step > TRAIL_STEP_M) t.push([v.x, v.y]);
+        if (t.length > TRAIL_POINTS) t.shift();
+        const half = v.id === live.current.trackedId ? 0.35 : 0.14;
+        for (let k = 1; k < t.length; k++) poly(projectPolygon(cam, ribbon(t[k - 1]!, t[k]!, half)), box);
+      }
+      for (const id of trails.keys()) if (!seen.has(id)) trails.delete(id);
     };
 
     const drawLamp = (cam: Camera, a: Approach, state: number): void => {

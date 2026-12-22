@@ -1,5 +1,6 @@
 // Quy đổi góc nhìn giữa bản đồ 2D (tâm, mức phóng, xoay, nghiêng) và cảnh 3D (điểm nhìn, khoảng cách, góc).
 export interface MapView { lon: number; lat: number; zoom: number; bearing: number; pitch: number }
+export type FlatView = Pick<MapView, 'lon' | 'lat' | 'zoom'>
 export interface OrbitView { x: number; y: number; dist: number; polar: number; azimuth: number }
 
 const EARTH_M = 40_075_016.686;
@@ -17,10 +18,11 @@ export function orbitFromMap(v: MapView, heightPx: number, toLocal: (lon: number
   return { x, y, dist, polar: v.pitch < 20 ? FLAT_TO_3D_POLAR : v.pitch, azimuth: -v.bearing };
 }
 
-export function mapFromOrbit(o: OrbitView, heightPx: number, keepFlat: boolean, toLonLat: (x: number, y: number) => readonly [number, number]): MapView {
+/** Về 2D: bản đồ luôn phẳng nên chỉ lấy lại tâm và mức phóng. */
+export function mapFromOrbit(o: OrbitView, heightPx: number, toLonLat: (x: number, y: number) => readonly [number, number]): FlatView {
   const [lon, lat] = toLonLat(o.x, o.y);
   const mpp = (o.dist * 2 * RATIO) / heightPx;
   const zoom = Math.log2((EARTH_M * Math.cos((lat * Math.PI) / 180)) / (TILE_PX * mpp));
-  return { lon, lat, zoom, bearing: -o.azimuth, pitch: keepFlat ? 0 : Math.min(60, o.polar) };
+  return { lon, lat, zoom };
 }
 

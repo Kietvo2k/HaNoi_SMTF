@@ -14,6 +14,7 @@ import { RoutingControls } from './RoutingControls.tsx';
 import { useSimStore } from './store.ts';
 import { clock, slotOf } from './timeline-run.ts';
 import type { SimHandle } from './useSim.ts';
+import type { SelectedVehicle } from './vehicle-pick.ts';
 
 const stats = networkStats(net);
 
@@ -21,6 +22,7 @@ export type InfoTab = 'junction' | 'kpi' | 'mfd' | 'explain' | 'layers';
 type Tab = InfoTab;
 type Props = {
   network: NetworkData; sim: SimHandle; junctions: readonly Junction[]; junctionId: string | null; onJunction: (id: string) => void;
+  trackedId: number | null; onTrack: (v: SelectedVehicle | null) => void;
   onDispatchDemo: () => Promise<void>; tab: InfoTab; onTabChange: (tab: InfoTab) => void;
 };
 
@@ -34,7 +36,7 @@ const TABS: ReadonlyArray<{ id: Tab; label: string; testId: string }> = [
 const KIND_LABEL: Record<string, string> = { red_light: 'Vượt đèn đỏ', wrong_way: 'Đi sai chiều', banned_left_turn: 'Rẽ trái cấm' };
 const CLASS_LABEL: Record<string, string> = { motorbike: 'Xe máy', car: 'Ô tô', bus: 'Buýt' };
 
-export function InfoTabs({ network, sim, junctions, junctionId, onJunction, onDispatchDemo, tab, onTabChange }: Props) {
+export function InfoTabs({ network, sim, junctions, junctionId, onJunction, trackedId, onTrack, onDispatchDemo, tab, onTabChange }: Props) {
   const mfd = useSimStore((s) => s.mfd);
   const decisions = useSimStore((s) => s.decisions);
   const violations = useSimStore((s) => s.violations);
@@ -83,7 +85,10 @@ export function InfoTabs({ network, sim, junctions, junctionId, onJunction, onDi
       </div>
       {tab === 'junction' && (
         <div {...panelProps('junction', 'panel-junction')}>
-          <JunctionPanel network={network} junctions={junctions} selectedId={junctionId} onSelect={onJunction} frames={sim.frames} send={send} />
+          <JunctionPanel
+            network={network} junctions={junctions} selectedId={junctionId} onSelect={onJunction}
+            frames={sim.frames} send={send} trackedId={trackedId} onTrack={onTrack}
+          />
         </div>
       )}
       {tab === 'kpi' && (

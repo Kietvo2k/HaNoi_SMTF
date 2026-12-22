@@ -17,6 +17,7 @@ import { SignalLayer } from './sim/SignalLayer.tsx';
 import { useSimStore } from './sim/store.ts';
 import type { SimHandle } from './sim/useSim.ts';
 import type { SelectedVehicle } from './sim/vehicle-pick.ts';
+import { VehicleTracker } from './sim/VehicleTracker.tsx';
 import { VehicleLayer } from './sim/VehicleLayer.tsx';
 import { ViolationLayer } from './sim/ViolationLayer.tsx';
 
@@ -53,18 +54,26 @@ export function MapStack({ network, sim, mode3d, junctions, junctionId, onJuncti
   const bbox = network.bbox;
   if (city && !wasCity.current && map) {
     const c = map.getCenter();
+    const prev = view.current; // giữ góc nghiêng và hướng xoay của lần xem 3D trước
     view.current = orbitFromMap(
       { lon: c.lng, lat: c.lat, zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() },
       map.getContainer().clientHeight, (lon, lat) => lonLatToLocal([bbox[0], bbox[1]], lon, lat),
     );
+    if (prev) view.current = { ...view.current, polar: prev.polar, azimuth: prev.azimuth };
   }
   useEffect(() => {
     if (wasCity.current && !city && map && view.current) {
-      const v = mapFromOrbit(view.current, map.getContainer().clientHeight, map.getPitch() < 20, (x, y) => localToLonLat([bbox[0], bbox[1]], x, y));
-      map.jumpTo({ center: [v.lon, v.lat], zoom: v.zoom, bearing: v.bearing, pitch: v.pitch });
+      const v = mapFromOrbit(view.current, map.getContainer().clientHeight, (x, y) => localToLonLat([bbox[0], bbox[1]], x, y));
+      map.jumpTo({ center: [v.lon, v.lat], zoom: v.zoom });
     }
     wasCity.current = city;
   }, [city, map, bbox]);
+
+  useEffect(() => {
+    if (!map || !mode3d || CITY3D) return;
+    map.dragRotate.enable(); // chỉ cảnh 3D cũ (?map3d=old) mới xoay chính bản đồ
+    return () => { map.dragRotate.disable(); };
+  }, [map, mode3d]);
 
   const pickGround = useCallback((x: number, y: number): void => {
     let best: Junction | null = null;
@@ -91,6 +100,12 @@ export function MapStack({ network, sim, mode3d, junctions, junctionId, onJuncti
       {gating && !city && <GatingLayer map={map} network={network} mfd={mfd} />}
       {violations && !city && <ViolationLayer map={map} network={network} />}
       <MapOverlays map={map} network={network} highlightEdgeId={vehicle?.edgeId ?? null} />
+      {vehicle && (
+        <VehicleTracker
+          map={map} frames={sim.frames} origin={origin} network={network} visible={!mode3d}
+          vehicle={vehicle} onChange={onSelectVehicle}
+        />
+      )}
       <MapInteractions
         map={map} frames={sim.frames} origin={origin} network={network} send={send} junctions={junctions}
         onSelectEdge={onSelectEdge} onSelectVehicle={onSelectVehicle} onJunction={onJunction}

@@ -14,7 +14,7 @@ import type { SelectedVehicle } from './sim/vehicle-pick.ts';
 interface Props {
   network: NetworkData; sim: SimHandle; junctions: readonly Junction[]; junctionId: string | null; onJunction(id: string): void;
   tab: InfoTab; onTab(tab: InfoTab): void; onDispatchDemo(): Promise<void>;
-  edge: EdgeProps | null; onClearEdge(): void; vehicle: SelectedVehicle | null; onClearVehicle(): void;
+  edge: EdgeProps | null; onClearEdge(): void; vehicle: SelectedVehicle | null; onVehicle(v: SelectedVehicle | null): void;
 }
 
 export function SidePanel(p: Props) {
@@ -29,11 +29,11 @@ export function SidePanel(p: Props) {
       </button>
       <div className="panel-body" id="panel-body" hidden={!open}>
         <SimControls restart={p.sim.restart} />
-        <SelectedVehiclePanel vehicle={p.vehicle} onClear={p.onClearVehicle} />
+        <SelectedVehiclePanel vehicle={p.vehicle} onClear={() => p.onVehicle(null)} />
         {p.edge && <SelectedEdge edge={p.edge} send={p.sim.send} onClear={p.onClearEdge} />}
         <InfoTabs
           network={p.network} sim={p.sim} junctions={p.junctions} junctionId={p.junctionId} onJunction={p.onJunction}
-          onDispatchDemo={p.onDispatchDemo} tab={p.tab} onTabChange={p.onTab}
+          trackedId={p.vehicle?.id ?? null} onTrack={p.onVehicle} onDispatchDemo={p.onDispatchDemo} tab={p.tab} onTabChange={p.onTab}
         />
       </div>
     </aside>

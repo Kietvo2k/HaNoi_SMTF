@@ -51,7 +51,7 @@ test('bấm giao lộ: camera nhận diện xe, số xe từng hướng, lý do 
   expect(errors).toEqual([]);
 });
 
-test('kéo nghiêng và xoay bản đồ: xe vẫn nằm trên mặt đường', async ({ page }) => {
+test('bản đồ 2D luôn phẳng: kéo chuột phải không xoay, không nghiêng, không bật menu; xe nằm đúng mặt đường', async ({ page }) => {
   await page.goto('/?debug=1');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => window.__smtfMap?.firstVehicle() ?? null), { timeout: 15_000 }).not.toBeNull();
@@ -59,9 +59,31 @@ test('kéo nghiêng và xoay bản đồ: xe vẫn nằm trên mặt đường',
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(640, 190, { steps: 10 });
   await page.mouse.up({ button: 'right' });
+  await page.mouse.wheel(0, -400);
   await page.waitForTimeout(800);
   const off = await page.evaluate(() => window.__smtfMap!.maxRoadOffsetPx());
-  expect(off.tilt).toBeGreaterThan(30);
+  expect(off.tilt).toBe(0);
+  expect(off.bearing).toBe(0);
+  await expect(page.getByTestId('edge-menu')).toBeHidden();
   expect(off.vehicles).toBeGreaterThan(100);
   expect(off.px).toBeLessThan(3); // sai số chiếu so với chính MapLibre, trước đây lệch hàng trăm px
+});
+
+test('theo dõi xe chạy vào giao lộ: bấm xe trong danh sách, vòng khoanh bám theo xe trên bản đồ', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('/');
+  await expect.poll(() => time(page), { timeout: 20_000 }).toBeGreaterThan(1);
+  const row = page.getByTestId('incoming').locator('button').last();
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await row.click();
+  await expect(page.getByTestId('selected-vehicle')).toBeVisible();
+  const ring = page.getByTestId('track-ring');
+  await expect(ring).toHaveText(/^#\d+$/);
+  await expect(page.getByTestId('vehicle-id')).toHaveText((await ring.textContent())!);
+  const at = () => ring.evaluate((el) => (el as HTMLElement).style.transform);
+  const first = await at();
+  await expect.poll(at, { timeout: 15_000 }).not.toBe(first);
+  await page.getByTestId('vehicle-clear').click();
+  await expect(ring).toBeHidden();
+  expect(errors).toEqual([]);
 });

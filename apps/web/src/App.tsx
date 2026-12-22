@@ -142,7 +142,7 @@ export function App() {
             <SidePanel
               network={network} sim={sim} junctions={junctions} junctionId={junctionId} onJunction={openJunction}
               tab={tab} onTab={setTab} onDispatchDemo={dispatchDemo}
-              edge={edge} onClearEdge={() => setEdge(null)} vehicle={vehicle} onClearVehicle={() => setVehicle(null)}
+              edge={edge} onClearEdge={() => setEdge(null)} vehicle={vehicle} onVehicle={setVehicle}
             />
           </div>
           <Timeline send={sim.send} autoLoop={!DEBUG && !presenting} />

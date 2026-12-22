@@ -42,9 +42,14 @@ export function NetworkMap({
       bounds: [[w, s], [e, n]],
       fitBoundsOptions: { padding: 24 },
       maxPitch: 60,
+      dragRotate: false, // bản đồ 2D luôn phẳng, hướng bắc ở trên; muốn nghiêng và xoay thì sang 3D
+      pitchWithRotate: false,
+      touchPitch: false,
       attributionControl: { compact: false, customAttribution: '© OpenStreetMap contributors (ODbL)' },
     });
     mapRef.current = map;
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
     // GPU bị ngắt: gỡ mọi lớp phụ thuộc bản đồ cho tới khi dựng lại xong, không để cả trang hỏng theo.
     map.on('webglcontextlost', () => { setWebglLost(true); onMapReady?.(null); });
     map.on('webglcontextrestored', () => {

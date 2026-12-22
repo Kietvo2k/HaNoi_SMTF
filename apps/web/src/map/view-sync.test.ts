@@ -10,20 +10,17 @@ const toLocal = (lon: number, lat: number) => lonLatToLocal(origin, lon, lat);
 const toLonLat = (x: number, y: number) => localToLonLat(origin, x, y);
 
 describe('đồng bộ góc nhìn 2D và 3D', () => {
-  it('vào 3D rồi về 2D giữ nguyên tâm, mức phóng, hướng xoay và độ nghiêng', () => {
-    const v = { lon: 105.852, lat: 21.029, zoom: 16.4, bearing: 37, pitch: 45 };
-    const back = mapFromOrbit(orbitFromMap(v, 720, toLocal), 720, false, toLonLat);
+  it('vào 3D rồi về 2D giữ nguyên tâm và mức phóng', () => {
+    const v = { lon: 105.852, lat: 21.029, zoom: 16.4, bearing: 0, pitch: 0 };
+    const o = orbitFromMap(v, 720, toLocal);
+    const back = mapFromOrbit({ ...o, azimuth: 40, polar: 70 }, 720, toLonLat);
     expect(back.lon).toBeCloseTo(v.lon, 7);
     expect(back.lat).toBeCloseTo(v.lat, 7);
     expect(back.zoom).toBeCloseTo(v.zoom, 6);
-    expect(back.bearing).toBeCloseTo(37, 6);
-    expect(back.pitch).toBeCloseTo(45, 6);
   });
 
-  it('bản đồ nhìn thẳng: 3D nghiêng sẵn, về 2D lại phẳng', () => {
-    const o = orbitFromMap({ lon: 105.852, lat: 21.029, zoom: 15, bearing: 0, pitch: 0 }, 720, toLocal);
-    expect(o.polar).toBe(FLAT_TO_3D_POLAR);
-    expect(mapFromOrbit(o, 720, true, toLonLat).pitch).toBe(0);
+  it('bản đồ nhìn thẳng: vào 3D nghiêng sẵn cho thấy nhà cửa', () => {
+    expect(orbitFromMap({ lon: 105.852, lat: 21.029, zoom: 15, bearing: 0, pitch: 0 }, 720, toLocal).polar).toBe(FLAT_TO_3D_POLAR);
   });
 });
 

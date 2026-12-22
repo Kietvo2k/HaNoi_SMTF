@@ -73,7 +73,7 @@ function crossingName(net: NetworkData, nodes: readonly string[], approaches: re
 
 /** Gọi `visit` cho mỗi xe đang tới nút (trên cạnh vào, trong WATCH_M trước vạch). Bộ đếm và khung camera cùng dùng hàm này. */
 function eachApproaching(
-  j: Junction, roads: RoadMap, frame: Pick<Frame, 'buf' | 'count'>, visit: (edgeId: string, offset: number) => void,
+  j: Junction, roads: RoadMap, frame: Pick<Frame, 'buf' | 'count'>, visit: (edgeId: string, offset: number, distM: number) => void,
 ): void {
   const edges = new Set(j.approaches.map((a) => a.edgeId));
   for (let k = 0; k < frame.count; k++) {
@@ -82,15 +82,21 @@ function eachApproaching(
     const y = frame.buf[o + 2]!;
     if (Math.abs(x - j.x) > 160 || Math.abs(y - j.y) > 160) continue;
     const hit = roads.locate(x, y, frame.buf[o + 3]!);
-    if (hit && edges.has(hit.edge.id) && hit.edge.length - hit.s <= WATCH_M) visit(hit.edge.id, o);
+    if (!hit || !edges.has(hit.edge.id)) continue;
+    const distM = Math.max(0, hit.edge.length - hit.s);
+    if (distM <= WATCH_M) visit(hit.edge.id, o, distM);
   }
 }
 
-/** Mã các xe đang tới nút, để camera chỉ khoanh đúng những xe được đếm. */
-export function approachingIds(j: Junction, roads: RoadMap, frame: Pick<Frame, 'buf' | 'count'>): Set<number> {
-  const out = new Set<number>();
-  eachApproaching(j, roads, frame, (_, o) => out.add(frame.buf[o]!));
-  return out;
+export interface Incoming { id: number; cls: number; speedMs: number; edgeId: string; distM: number }
+
+/** Các xe đang chạy vào nút, gần vạch nhất đứng trước. */
+export function incomingVehicles(j: Junction, roads: RoadMap, frame: Pick<Frame, 'buf' | 'count'>): Incoming[] {
+  const out: Incoming[] = [];
+  eachApproaching(j, roads, frame, (edgeId, o, distM) => {
+    out.push({ id: frame.buf[o]!, cls: frame.buf[o + 4]!, speedMs: frame.buf[o + 5]!, edgeId, distM });
+  });
+  return out.sort((a, b) => a.distM - b.distM);
 }
 
 /** Đếm xe trên từng hướng vào từ ảnh chụp của mô phỏng (vị trí gốc, chưa dời theo vạch). */
