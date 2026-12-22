@@ -13,6 +13,8 @@ export interface BridgeCtx {
   elev: (r: CityRoad, x: number, n: number) => number;
   /** Chỗ được đặt trụ: trên nước hoặc lòng sông/bãi sông. */
   pierOk: (x: number, n: number) => boolean;
+  /** Trên lòng đường bên dưới (nới `pad` m): phải để trống gầm cầu, không đặt trụ. */
+  under?: ((x: number, n: number, pad: number) => boolean) | undefined;
   /** 0 nhẹ, 1 cân bằng, 2 đẹp: mật độ cột lan can. */
   detail: 0 | 1 | 2;
 }
@@ -31,6 +33,9 @@ const WHITE: RGB = [1, 1, 1];
 const POST_EVERY = [6, 3.4, 2.6] as const;
 const TRUSS_HALF = 5.6;
 const TRUSS_SPAN_M = 92;
+export const DECK_STEP_M = 6;
+const WALL_MAX_M = 3;
+const UNDER_PAD_M = 3;
 
 const norm = (v: V3): V3 => {
   const l = Math.hypot(...v) || 1;
@@ -106,8 +111,11 @@ export function addBridge(get: Get, r: CityRoad, pts: readonly P[], ctx: BridgeC
   const style = bridgeStyle(r);
   if (style === 'truss-lane') return;
   const yAt = (x: number, n: number): number => Y.asphalt + ctx.elev(r, x, n) - 0.05;
-  const samples = sampleDeck(pts, yAt, 12);
-  const wall = (x: number, n: number): boolean => !ctx.pierOk(x, n);
+  const samples = sampleDeck(pts, yAt, DECK_STEP_M);
+  const under = ctx.under ?? (() => false);
+  // Trên cạn chỉ đoạn dốc thấp mới là tường chắn đặc; cao hơn thì là cầu cạn đứng trên trụ, gầm để trống cho đường chui.
+  const wall = (x: number, n: number): boolean => !ctx.pierOk(x, n) && ctx.elev(r, x, n) < WALL_MAX_M && !under(x, n, UNDER_PAD_M);
+  const pierHere = (x: number, n: number): boolean => ctx.pierOk(x, n) || (!wall(x, n) && !under(x, n, UNDER_PAD_M));
   const post = POST_EVERY[ctx.detail];
 
   if (style === 'wood') {
@@ -140,6 +148,6 @@ export function addBridge(get: Get, r: CityRoad, pts: readonly P[], ctx: BridgeC
   const thick = box ? 2.0 : 1.0;
   addSlab(mb, samples, half, thick, box ? 0.72 : 1, wall);
   addRailing(get('railing'), samples, half - 0.08, post, 1.05, WHITE);
-  const spacing = box ? 48 : 32;
-  for (const p of pierStations(samples, spacing, ctx.pierOk, 2.2)) addPier(get('pier'), p, p.y - thick, box ? 1.2 : 0.8, half * 2 * (box ? 0.7 : 0.8));
+  const spacing = box ? 30 : 24;
+  for (const p of pierStations(samples, spacing, pierHere, 2.2)) addPier(get('pier'), p, p.y - thick, box ? 1.2 : 0.8, half * 2 * (box ? 0.7 : 0.8));
 }
