@@ -11,8 +11,22 @@ export interface SimHandle { send(cmd: SimCommand): Promise<void>; frames: Frame
 const WATCHDOG_MS = 3000;        // quá 3 s không có ảnh chụp hay thống kê khi đang chạy = Worker treo
 const WATCHDOG_CHECK_MS = 250;
 
+/** Nạp kịch bản; người dùng thường thì bật AI điều khiển đèn và chạy luôn, không chờ bấm nút. */
+function boot(c: SimClient, load: { scenarioId: string; seed: number }, autoRun: boolean): void {
+  void (async () => {
+    try {
+      await c.send({ type: 'setScenario', ...load });
+      if (!autoRun) return;
+      await c.send({ type: 'setSignalMode', mode: 'max-pressure' });
+      await c.send({ type: 'play' });
+    } catch (e) {
+      simStore.getState().fail(e);
+    }
+  })();
+}
+
 /** Tạo sim.worker, nối sự kiện vào store (thống kê, lỗi) và FramePair (ảnh chụp, không qua React). */
-export function useSim(): SimHandle {
+export function useSim(autoRun = false): SimHandle {
   const frames = useRef<FramePair>({ prev: null, curr: null });
   const client = useRef<SimClient | null>(null);
   const raw = useRef<Worker | null>(null);
@@ -45,8 +59,7 @@ export function useSim(): SimHandle {
           const def = ev.scenarios.find((s) => s.id === 'sang-cao-diem') ?? ev.scenarios[0];
           if (def) {
             lastLoad.current = { scenarioId: def.id, seed: 1 };
-            client.current?.send({ type: 'setScenario', scenarioId: def.id, seed: 1 })
-              .catch((e: unknown) => simStore.getState().fail(e));
+            boot(c, lastLoad.current, autoRun);
           }
         }
         simStore.getState().apply(ev);
@@ -56,7 +69,7 @@ export function useSim(): SimHandle {
     client.current = c;
     const reload = lastLoad.current;
     if (generation > 0 && reload) {
-      c.send({ type: 'setScenario', ...reload }).catch((e: unknown) => simStore.getState().fail(e));
+      boot(c, reload, autoRun);
     }
     // Watchdog (spec mục 11): Worker chết im lặng (terminate, hết bộ nhớ) không phát sự kiện error.
     const watch = setInterval(() => {

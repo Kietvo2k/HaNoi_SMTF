@@ -18,7 +18,7 @@ test('M6 phát hành tĩnh: vercel.json trỏ đúng dist, bản build mở đư
   page.on('request', (req) => requests.push(req.url()));
 
   // Mở thẳng một route con để kiểm SPA fallback như Vercel rewrite.
-  await page.goto('/trung-tam');
+  await page.goto('/trung-tam?debug=1');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
   await expect(page.getByTestId('topbar-controls')).toBeVisible();

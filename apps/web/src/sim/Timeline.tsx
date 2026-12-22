@@ -1,42 +1,71 @@
-import { fmtVi } from '@smtf/sim';
-import { mmss } from './format.ts';
-import { useSimStore } from './store.ts';
+import type { SimCommand } from '@smtf/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { fmtSo } from './format.ts';
+import { simStore, useSimStore } from './store.ts';
+import { clock, createTimelineRunner, slotOf, SLOTS, type SeekState } from './timeline-run.ts';
 
-// Dòng thời gian dưới bản đồ (spec mục 6): giờ mô phỏng, trạng thái chạy/tốc độ và mốc sự kiện.
-type MarkKind = 'quyet-dinh' | 'vi-pham' | 'cuu-thuong';
+// Dòng thời gian: thứ duy nhất người dùng điều khiển. Mô phỏng tự chạy; kéo hoặc chọn buổi để tới giờ muốn xem.
+export function Timeline({ send, autoLoop }: { send: (cmd: SimCommand) => Promise<void>; autoLoop: boolean }) {
+  const scenarioId = useSimStore((s) => s.scenario?.id ?? '');
+  const timeS = useSimStore((s) => s.stats?.simTimeS ?? 0);
+  const [seek, setSeek] = useState<SeekState | null>(null);
+  const [drag, setDrag] = useState<number | null>(null);
+  const range = useRef<HTMLInputElement>(null);
+  const runner = useMemo(() => createTimelineRunner({
+    send,
+    now: () => { const s = simStore.getState(); return { scenarioId: s.scenario?.id ?? '', simTimeS: s.stats?.simTimeS ?? 0 }; },
+    settings: () => {
+      const s = simStore.getState();
+      return [
+        { type: 'setSignalMode', mode: s.signals?.mode ?? 'max-pressure' },
+        ...(s.mfd ? [{ type: 'setGating', enabled: s.mfd.enabled } as const] : []),
+        { type: 'setSpeed', speed: 1 },
+      ];
+    },
+    onSeek: setSeek,
+    onError: (e) => simStore.getState().fail(e),
+  }), [send]);
 
-export function Timeline() {
-  const stats = useSimStore((s) => s.stats);
-  const violations = useSimStore((s) => s.violations);
-  const decisions = useSimStore((s) => s.decisions);
-  const emergency = useSimStore((s) => s.emergency);
-  const timeS = stats?.simTimeS ?? 0;
-  const span = Math.max(60, timeS);
-  const marks: Array<{ t: number; kind: MarkKind }> = [
-    ...decisions.slice(-80).map((d) => ({ t: d.simTime, kind: 'quyet-dinh' as const })),
-    ...violations.slice(-80).map((v) => ({ t: v.simTime, kind: 'vi-pham' as const })),
-    ...(emergency?.records ?? []).map((r) => ({ t: r.spawnTimeS, kind: 'cuu-thuong' as const })),
-  ];
+  const slot = slotOf(seek?.slotId ?? scenarioId);
+  const shown = drag ?? seek?.targetS ?? Math.min(timeS, slot.spanS);
+  const slotId = slot.id;
+
+  // React gộp input và change làm một; cần đúng sự kiện change (thả tay) để không tua theo từng pixel kéo.
+  useEffect(() => {
+    const el = range.current;
+    if (!el) return;
+    const commit = (): void => {
+      setDrag(null);
+      void runner.go(slotId, Number(el.value));
+    };
+    el.addEventListener('change', commit);
+    return () => el.removeEventListener('change', commit);
+  }, [runner, slotId]);
+
+  const ended = autoLoop && !seek && scenarioId !== '' && timeS >= slot.spanS;
+  useEffect(() => { if (ended) void runner.go(slotId, 0); }, [ended, runner, slotId]);
+
   return (
     <section className="timeline" data-testid="timeline" aria-label="Dòng thời gian mô phỏng">
-      <div className="timeline-head">
-        <strong>Dòng thời gian</strong>
-        <span data-testid="timeline-time" data-value={timeS}>{mmss(timeS)}</span>
-        <span className="hint">{stats?.running ? `Đang chạy ${fmtVi(stats.speed, 0)}×` : 'Tạm dừng'}</span>
-      </div>
-      <div className="timeline-track" aria-hidden="true">
-        {marks.map((m, i) => (
-          <span
-            key={i} className={`timeline-mark ${m.kind}`}
-            style={{ left: `${Math.min(100, Math.max(0, (m.t / span) * 100))}%` }}
-          />
+      <div className="segmented" role="group" aria-label="Buổi trong ngày">
+        {SLOTS.map((s) => (
+          <button key={s.id} type="button" data-testid={`slot-${s.id}`} aria-pressed={s.id === slotId} onClick={() => { void runner.go(s.id, 0); }}>
+            {s.label}
+          </button>
         ))}
       </div>
-      <div className="timeline-legend">
-        <span><i className="dot quyet-dinh" /> Quyết định {fmtVi(decisions.length, 0)}</span>
-        <span><i className="dot vi-pham" /> Vi phạm {fmtVi(violations.length, 0)}</span>
-        <span><i className="dot cuu-thuong" /> Cứu thương {fmtVi(emergency?.records.length ?? 0, 0)}</span>
+      <output className="timeline-time" data-testid="timeline-time" data-value={timeS}>{clock(slot, drag ?? timeS, true)}</output>
+      <div className="timeline-track">
+        <span>{clock(slot, 0)}</span>
+        <input
+          ref={range} type="range" data-testid="timeline-range" aria-label="Chọn giờ muốn xem" aria-valuetext={clock(slot, shown)}
+          min={0} max={slot.spanS} step={60} value={shown} disabled={scenarioId === ''} onChange={(e) => setDrag(Number(e.target.value))}
+        />
+        <span>{clock(slot, slot.spanS)}</span>
       </div>
+      <span className="timeline-state" role="status" data-testid="timeline-state" data-seeking={String(seek !== null)}>
+        {seek ? `Đang tới ${clock(slot, seek.targetS)}, ${fmtSo(seek.progress * 100)}%` : 'Đang chạy'}
+      </span>
     </section>
   );
 }

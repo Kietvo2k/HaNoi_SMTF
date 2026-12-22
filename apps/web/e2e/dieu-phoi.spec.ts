@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('Điều phối: chạy thử giờ cao điểm thì bật thật, có danh sách lối giữ xe; công tắc tắt được', async ({ page }) => {
   test.setTimeout(90_000);
-  await page.goto('/');
+  await page.goto('/?debug=1');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('tab-mfd').click();
   await expect(page.getByTestId('mfd-active')).toHaveText('Đang theo dõi', { timeout: 15_000 });

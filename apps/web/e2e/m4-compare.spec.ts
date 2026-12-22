@@ -13,7 +13,7 @@ function watch(page: Page): { errors: string[]; requests: string[] } {
 
 test('So sánh: chia đôi bản đồ, hai Worker cùng seed, KPI cạnh nhau kèm chênh lệch %', async ({ page }) => {
   const w = watch(page);
-  await page.goto('/');
+  await page.goto('/?debug=1');
   await page.getByTestId('compare-toggle').click();
   await expect(page.getByTestId('compare-view')).toBeVisible();
   await expect(page.locator('[data-map-ready="true"]')).toHaveCount(2, { timeout: 30_000 });

@@ -7,7 +7,7 @@ interface NetNode { id: string; lon: number; lat: number; signal: boolean }
 interface NetEdge { id: string; from: string; to: string; lanes: number; coords: Array<[number, number]> }
 export interface NetLite { bbox: number[]; nodes: NetNode[]; edges: NetEdge[] }
 
-export interface StopMark { kind: 'line' | 'zebra'; a: P; b: P; halfW: number }
+export interface StopMark { kind: 'line' | 'zebra'; a: P; b: P; halfW: number; edgeId?: string }
 
 const LINE_BAND_M = 0.4;      // vạch dừng: dải rộng 0,4 m, bắt đầu ngay sau chỗ đầu xe dừng
 const ZEBRA_AHEAD_M = 0.5;    // vạch đi bộ: phía trước vạch dừng (về phía nút), sau vạch dừng 0,5 m
@@ -38,7 +38,7 @@ export function stopMarkSpecs(net: NetLite): StopMark[] {
     const l0 = two ? 0.12 : (-e.lanes * LANE_M) / 2;
     const l1 = two ? e.lanes * LANE_M : (e.lanes * LANE_M) / 2;
     const at = (sAlong: number, lat: number): P => [base.x + base.hx * sAlong + rx * lat, base.y + base.hy * sAlong + ry * lat];
-    out.push({ kind: 'line', a: at(0, l0), b: at(0, l1), halfW: LINE_BAND_M / 2 });
+    out.push({ kind: 'line', a: at(0, l0), b: at(0, l1), halfW: LINE_BAND_M / 2, edgeId: e.id });
     // Vạch đi bộ nằm giữa vạch dừng và tâm nút (xe dừng ở vạch không đè lên vạch đi bộ).
     const zFar = Math.max(0.7, cut - ZEBRA_AHEAD_M);
     const zNear = Math.max(0.7, cut - ZEBRA_AHEAD_M - ZEBRA_LEN_M);

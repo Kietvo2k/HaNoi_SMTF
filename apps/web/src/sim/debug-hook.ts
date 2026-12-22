@@ -10,6 +10,8 @@ export interface SmtfDebug {
 export interface SmtfMapDebug {
   edgePoint(edgeId: string): { x: number; y: number } | null;
   firstVehicle(): { x: number; y: number; id: number } | null;
+  /** Lệch lớn nhất giữa chỗ vẽ xe và chỗ MapLibre chiếu đúng toạ độ đó. */
+  maxRoadOffsetPx(): { px: number; vehicles: number; tilt: number };
 }
 /** Cửa kiểm thử M7 cho cảnh 3D: chỉ cài khi URL có ?debug. */
 export interface Smtf3dDebug {

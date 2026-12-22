@@ -8,6 +8,7 @@ import { buildHeatIndex, HEAT_TAU_S, sampleHeat, type HeatIndex, type HeatSmooth
 // Lớp nhiệt kẹt trên bản đồ (spec mục 6): tô màu từng cạnh theo v/c đã làm mượt 10 s.
 const REFRESH_MS = 400;
 const LANE_WIDTH_M = 3.2;
+const FULL_WEIGHT_M = 50;
 const LEVELS = 20; // chỉ cập nhật cạnh đổi ít nhất 1/20 thang, khỏi dựng lại cả lớp mỗi nhịp
 
 function heatShape(network: NetworkData, twoWay: Set<string>) {
@@ -63,6 +64,8 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
     let timer: ReturnType<typeof setInterval> | null = null;
     if (visible) {
       let smoothed: HeatSmoothState | null = null;
+      // Đoạn vài mét trong nút chỉ cần một ô tô là mật độ vọt lên; hãm theo chiều dài để không báo kẹt giả.
+      const damp = index.edges.map((e) => Math.min(1, e.lengthM / FULL_WEIGHT_M));
       const shown = new Int8Array(index.edges.length).fill(-1);
       const sample = (): void => {
         const f = frames.curr;
@@ -73,7 +76,7 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
         smoothed = next;
         if (!map.getSource('nhiet')) return;
         smoothed.values.forEach((v, i) => {
-          const level = Math.round(Math.min(1, Math.max(0, v)) * LEVELS);
+          const level = Math.round(Math.min(1, Math.max(0, v * damp[i]!)) * LEVELS);
           if (shown[i] === level) return;
           shown[i] = level;
           map.setFeatureState({ source: 'nhiet', id: network.edges[i]!.id }, { vc: level / LEVELS });
@@ -105,7 +108,7 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
   return (
     <div className="heat-legend" data-testid="heat-legend" aria-label="Thang mức kẹt" title="Mật độ xe so với mật độ kẹt giả định 0,14 PCU/m/làn">
       <span>Chậm</span>
-      <span className="heat-scale" aria-hidden="true" />
+      <span className="heat-scale" aria-hidden="true"><i /><i /><i /></span>
       <span>Kẹt</span>
     </div>
   );

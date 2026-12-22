@@ -28,6 +28,7 @@ test('M3: đổi đường khi đóng phố, lớp A* và đường ứng viên,
   await expect(page.getByTestId('layer-candidates')).not.toBeChecked();
   await page.getByTestId('layer-astar').check();
   await page.getByTestId('layer-candidates').check();
+  await page.getByTestId('tab-explain').click();
   await page.getByTestId('sim-speed-10').click();
   await page.getByTestId('sim-play').click();
 

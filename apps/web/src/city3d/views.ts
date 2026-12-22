@@ -1,3 +1,5 @@
+import type { OrbitView } from '../map/view-sync.ts';
+
 // Góc nhìn có tên (dùng cho ảnh duyệt và nút chọn nhanh). Toạ độ cảnh: x Đông, z = −Bắc.
 export type ViewName = 'mac-dinh' | 'toan-canh' | 'ho-guom' | 'song-hong' | 'pho-co-xe' | 'cau-long-bien';
 
@@ -36,4 +38,18 @@ export function cameraPlacement(target: [number, number, number], v: ViewSpec): 
   const p = (v.polar * Math.PI) / 180;
   const a = (v.azimuth * Math.PI) / 180;
   return [target[0] + v.dist * Math.sin(p) * Math.sin(a), target[1] + v.dist * Math.cos(p), target[2] + v.dist * Math.sin(p) * Math.cos(a)];
+}
+
+/** Góc mở cảnh: lấy theo bản đồ 2D đang xem, không có thì dùng góc mặc định. */
+export const openingView = (v: OrbitView | null | undefined, minDist: number): ViewName | ViewSpec =>
+  (v ? customView(v.x, v.y, Math.max(minDist, v.dist), v.polar, v.azimuth) : 'mac-dinh');
+
+type Point = { x: number; y: number; z: number };
+
+/** Quy vị trí camera quanh điểm nhìn về khoảng cách, góc nghiêng và góc xoay. */
+export function orbitOf(eye: Point, target: Point): OrbitView {
+  const [dx, dy, dz] = [eye.x - target.x, eye.y - target.y, eye.z - target.z];
+  const dist = Math.hypot(dx, dy, dz) || 1;
+  const deg = 180 / Math.PI;
+  return { x: target.x, y: -target.z, dist, polar: Math.acos(dy / dist) * deg, azimuth: Math.atan2(dx, dz) * deg };
 }

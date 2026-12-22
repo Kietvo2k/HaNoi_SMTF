@@ -6,9 +6,9 @@ beforeEach(() => {
 });
 
 describe('lớp hiển thị M6', () => {
-  it('mặc định chỉ bật xe, nhiệt kẹt và vi phạm (spec mục 6)', () => {
+  it('mặc định chỉ bật xe và mức kẹt cho bản đồ đỡ rối', () => {
     expect(layersStore.getState()).toMatchObject({
-      vehicles: true, heat: true, violations: true,
+      vehicles: true, heat: true, violations: false,
       gating: false, greenWave: false,
     });
     expect(LAYER_DEFS.map((d) => d.key)).toEqual(['vehicles', 'heat', 'gating', 'greenWave', 'violations']);
@@ -23,6 +23,6 @@ describe('lớp hiển thị M6', () => {
     layersStore.getState().setLayer('vehicles', false);
     expect(layersStore.getState()).toMatchObject({ gating: true, vehicles: false });
     layersStore.getState().reset();
-    expect(layersStore.getState()).toMatchObject({ gating: false, vehicles: true, heat: true, violations: true });
+    expect(layersStore.getState()).toMatchObject({ gating: false, vehicles: true, heat: true, violations: false });
   });
 });

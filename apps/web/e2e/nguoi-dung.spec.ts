@@ -1,0 +1,67 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Chế độ người dùng thường (không ?debug): mô phỏng tự chạy, chỉ chọn dòng thời gian; bấm giao lộ thấy AI đang làm gì.
+function watch(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  return errors;
+}
+const time = async (page: Page): Promise<number> => Number(await page.getByTestId('timeline-time').getAttribute('data-value'));
+
+test('mở trang là tự chạy với AI, không có nút Chạy/Dừng/tốc độ; kéo dòng thời gian tới và lùi đều chạy tiếp', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('/');
+  await expect.poll(() => time(page), { timeout: 20_000 }).toBeGreaterThan(1);
+  for (const id of ['sim-play', 'sim-step', 'sim-speed-10', 'sim-load', 'sim-seed']) await expect(page.getByTestId(id)).toHaveCount(0);
+  await expect(page.getByTestId('signal-mode-max-pressure')).toHaveAttribute('aria-pressed', 'true');
+
+  const range = page.getByTestId('timeline-range');
+  const state = page.getByTestId('timeline-state');
+  await range.fill('300');
+  await expect.poll(() => time(page), { timeout: 20_000 }).toBeGreaterThanOrEqual(300);
+  await expect(state).toHaveAttribute('data-seeking', 'false');
+  const t = await time(page);
+  await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(t); // tự chạy tiếp
+
+  await range.fill('60'); // lùi lại
+  await expect(state).toHaveAttribute('data-seeking', 'false', { timeout: 20_000 });
+  await expect.poll(() => time(page), { timeout: 10_000 }).toBeLessThan(200);
+  await expect(page.getByTestId('signal-mode-max-pressure')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByTestId('slot-trua').click();
+  await expect(page.getByTestId('slot-trua')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('timeline-time')).toContainText('11:00', { timeout: 10_000 });
+  await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(1);
+  expect(errors).toEqual([]);
+});
+
+test('bấm giao lộ: camera nhận diện xe, số xe từng hướng, lý do của AI và nhật ký tại nút', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('/');
+  await expect.poll(() => time(page), { timeout: 20_000 }).toBeGreaterThan(1);
+  await page.getByTestId('tab-kpi').click();
+  await page.getByTestId('signal-ring-c:n75618029').click();
+  await expect(page.getByTestId('tab-junction')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('signal-controller')).toHaveValue('c:n75618029');
+  await expect.poll(async () => Number(await page.getByTestId('junction-camera').getAttribute('data-detected')), { timeout: 20_000 }).toBeGreaterThan(0);
+  expect(await page.getByTestId('junction-approach').count()).toBeGreaterThan(1);
+  await expect(page.getByTestId('junction-why')).toContainText(/được đi|chuyển đèn|dọn nút/);
+  await expect(page.getByTestId('junction-log').locator('li').first()).toContainText(/lượt [A-F] \(.+\): /, { timeout: 45_000 });
+  expect(errors).toEqual([]);
+});
+
+test('kéo nghiêng và xoay bản đồ: xe vẫn nằm trên mặt đường', async ({ page }) => {
+  await page.goto('/?debug=1');
+  await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => window.__smtfMap?.firstVehicle() ?? null), { timeout: 15_000 }).not.toBeNull();
+  await page.mouse.move(500, 350);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(640, 190, { steps: 10 });
+  await page.mouse.up({ button: 'right' });
+  await page.waitForTimeout(800);
+  const off = await page.evaluate(() => window.__smtfMap!.maxRoadOffsetPx());
+  expect(off.tilt).toBeGreaterThan(30);
+  expect(off.vehicles).toBeGreaterThan(100);
+  expect(off.px).toBeLessThan(3); // sai số chiếu so với chính MapLibre, trước đây lệch hàng trăm px
+});

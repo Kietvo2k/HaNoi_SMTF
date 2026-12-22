@@ -19,7 +19,7 @@ const num = async (page: Page, testId: string): Promise<number> => Number(await 
 
 test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, cứu thương, bước dt', async ({ page }) => {
   const w = watch(page);
-  await page.goto('/');
+  await page.goto('/?debug=1');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
   await page.getByTestId('sim-scenario').selectOption('sang-cao-diem');
@@ -58,7 +58,7 @@ test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, c�
   await expect(page.getByTestId('panel-explain')).toContainText('chọn pha');
 
   // Tab Vi phạm: chờ hàng thật xuất hiện; biển số là biển giả GIẢ-*
-  await page.getByRole('tab', { name: /Vi phạm/ }).click();
+  await page.getByTestId('log-violations').click();
   await expect(page.getByTestId('panel-violations')).toBeVisible();
   const vrows = page.getByTestId('violation-item');
   await expect(vrows.first()).toBeVisible({ timeout: 15_000 });
@@ -89,6 +89,7 @@ test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, c�
   await expect.poll(() => num(page, 'stat-sim-time')).toBe(tBefore + 0.5);
 
   // Gọi cứu thương: hiện dự kiến có/không ưu tiên; chạy tiếp tới khi tới nơi
+  await page.getByTestId('tab-kpi').click();
   await page.getByTestId('emergency-call').click();
   await expect(page.getByTestId('emergency-latest')).toBeVisible({ timeout: 10_000 });
   expect(Number(await page.getByTestId('emergency-normal-est').getAttribute('data-value'))).toBeGreaterThan(0);
@@ -104,7 +105,7 @@ test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, c�
     await page.screenshot({ path: '../../docs/screens/m5-mfd.png' });
     await page.getByTestId('tab-explain').click();
     await page.screenshot({ path: '../../docs/screens/m5-vi-sao.png' });
-    await page.getByRole('tab', { name: /Vi phạm/ }).click();
+    await page.getByTestId('log-violations').click();
     await page.screenshot({ path: '../../docs/screens/m5-vi-pham.png' });
     await page.getByTestId('tab-mfd').click();
     await page.screenshot({ path: '../../docs/screens/m5-cuu-thuong.png' });
@@ -117,9 +118,10 @@ test('M5: tab MFD (đồ thị + chấm + viền vùng), Vì sao, Vi phạm, c�
 });
 
 test('M5 cứu thương: Từ = Đến thì nút Gọi vô hiệu kèm gợi ý và aria-describedby', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?debug=1');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+  await page.getByTestId('tab-kpi').click();
   const from = page.getByTestId('emergency-from');
   const to = page.getByTestId('emergency-to');
   const values = await from.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));

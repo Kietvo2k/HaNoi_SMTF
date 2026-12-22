@@ -22,7 +22,7 @@ export function EmergencyPanel({ network, emergency, send }: Props) {
   const nameOf = (id: string): string => nodeDisplayName(network, id);
   return (
     <section className="emergency-panel" data-testid="emergency-panel" aria-label="Xe cứu thương">
-      <h2>Xe cứu thương</h2>
+      <h3>Xe cứu thương</h3>
       <div className="row">
         <label>
           Từ{' '}
@@ -39,7 +39,7 @@ export function EmergencyPanel({ network, emergency, send }: Props) {
       </div>
       <div className="row">
         <button
-          type="button" className="btn-primary" data-testid="emergency-call" disabled={samePoint}
+          type="button" className="primary" data-testid="emergency-call" disabled={samePoint}
           aria-describedby={samePoint ? 'emergency-same-hint' : undefined}
           onClick={() => fire({ type: 'spawnEmergency', fromNode: from, toNode: to })}
         >

@@ -17,7 +17,7 @@ export function SimControls({ restart }: Props) {
       {status === 'crashed' && (
         <div role="alert" data-testid="sim-crash" className="alert">
           <span>Mô phỏng đã dừng vì lỗi: {crashMessage}</span>
-          <button type="button" onClick={restart}>Chạy lại từ seed</button>
+          <button type="button" onClick={restart}>Chạy lại</button>
         </div>
       )}
       {lastError && <p role="alert" data-testid="sim-error" className="alert">{lastError.message} ({lastError.code})</p>}
@@ -32,10 +32,7 @@ export function SimControls({ restart }: Props) {
           ))}
         </div>
       )}
-      {!loading && !stats && !lastError && status !== 'crashed' && (
-        <p className="empty-state">Chưa có số liệu mô phỏng.</p>
-      )}
-      {stats && (
+      {stats && showHash && (
         <dl>
           <dt>Thời gian mô phỏng</dt>
           <dd data-testid="stat-sim-time" data-value={stats.simTimeS}>{mmss(stats.simTimeS)}</dd>
@@ -51,12 +48,8 @@ export function SimControls({ restart }: Props) {
           <dd data-testid="stat-capacity" data-value={stats.capacityX ?? ''}>
             {stats.capacityX === null ? '—' : `${fmtSo(stats.capacityX, 1)}× thời gian thật`}
           </dd>
-          {showHash && (
-            <>
-              <dt>Hash trạng thái</dt>
-              <dd data-testid="stat-hash"><code>{stats.hash}</code></dd>
-            </>
-          )}
+          <dt>Hash trạng thái</dt>
+          <dd data-testid="stat-hash"><code>{stats.hash}</code></dd>
         </dl>
       )}
     </section>

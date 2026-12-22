@@ -3,7 +3,7 @@ import { defaultEmergencyPair } from '../sim/emergency-pair.ts';
 
 // 6 cảnh thuyết trình (spec mục 6): thứ tự bình thường → cao điểm → tai nạn chặn đường → né kẹt → gating → cứu thương.
 // Mỗi cảnh cấu hình sim tất định chỉ bằng các lệnh Worker sẵn có.
-export type FocusTab = 'kpi' | 'mfd' | 'explain' | 'violations' | 'layers';
+export type FocusTab = 'junction' | 'kpi' | 'mfd' | 'explain' | 'layers';
 
 export interface SceneLayers {
   gating?: boolean;

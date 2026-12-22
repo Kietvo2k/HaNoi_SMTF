@@ -1,7 +1,8 @@
 import { SNAPSHOT_STRIDE, type Origin } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
-import { bufferNeed, interpolate, type FramePair } from './frames.ts';
+import { displayedVehicles } from './display.ts';
+import type { FramePair } from './frames.ts';
 import { makeProjector, pxAlong, toScreen } from './projector.ts';
 
 // Lớp canvas vẽ xe trên bản đồ. Mỗi xe là một tứ giác 4 góc chiếu đúng phối cảnh nên nằm trọn trên làn ở mọi góc xoay,
@@ -23,7 +24,6 @@ export function VehicleLayer({ map, frames, origin }: Props) {
     const css = getComputedStyle(document.documentElement);
     const colors = ['--vehicle-motorbike', '--vehicle-car', '--vehicle-bus'].map((name) => css.getPropertyValue(name).trim());
     let raf = 0;
-    let scratch = new Float32Array(0);
     let lastMark = -Infinity;
     const draw = (): void => {
       const now = performance.now();
@@ -36,20 +36,18 @@ export function VehicleLayer({ map, frames, origin }: Props) {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const need = bufferNeed(frames);
-      if (scratch.length < need) scratch = new Float32Array(need * 2);
-      const n = interpolate(frames, now, scratch);
+      const { buf, count } = displayedVehicles(frames, now);
       const proj = makeProjector(origin, (ll) => map.project(ll));
       const paths = [new Path2D(), new Path2D(), new Path2D()];
       let drawn = 0;
-      for (let k = 0; k < n; k++) {
+      for (let k = 0; k < count; k++) {
         const o = k * SNAPSHOT_STRIDE;
-        const x = scratch[o + 1]!;
-        const y = scratch[o + 2]!;
+        const x = buf[o + 1]!;
+        const y = buf[o + 2]!;
         const [sx, sy] = toScreen(proj, x, y);
         if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
-        const cls = SIZE_M[scratch[o + 4]!] ? scratch[o + 4]! : 1;
-        const head = scratch[o + 3]!;
+        const cls = SIZE_M[buf[o + 4]!] ? buf[o + 4]! : 1;
+        const head = buf[o + 3]!;
         const len = Math.max(SIZE_M[cls]![0], MIN_LEN_PX[cls]! / pxAlong(proj, head, x, y));
         const half = Math.max(SIZE_M[cls]![1], MIN_WID_PX[cls]! / pxAlong(proj, head + Math.PI / 2, x, y)) / 2;
         const c = Math.cos(head);

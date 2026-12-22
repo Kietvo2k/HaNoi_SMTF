@@ -15,7 +15,7 @@ const num = async (page: Page, testId: string): Promise<number> => Number(await 
 
 test('nạp kịch bản sáng cao điểm, chạy 10×: xe được vẽ trên bản đồ, thời gian sim tăng', async ({ page }) => {
   const w = watch(page);
-  await page.goto('/');
+  await page.goto('/?debug=1');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   // Mở trang là tự nạp sẵn kịch bản mặc định: dropdown phản ánh đúng kịch bản đã nạp, bấm Chạy được ngay.
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
@@ -50,7 +50,7 @@ test('nạp kịch bản sáng cao điểm, chạy 10×: xe được vẽ trên 
 
 test('tốc độ 1× mặc định: nạp kịch bản, bấm Chạy, thời gian mô phỏng tăng khỏi 0', async ({ page }) => {
   const w = watch(page);
-  await page.goto('/');
+  await page.goto('/?debug=1');
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
   await expect(page.getByTestId('sim-scenario')).toHaveValue('sang-cao-diem');
   await expect(page.getByTestId('sim-play')).toBeEnabled();

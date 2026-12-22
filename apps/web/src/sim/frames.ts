@@ -82,11 +82,3 @@ export function bufferNeed(p: FramePair): number {
   for (const f of p.queue ?? []) if (f.count > n) n = f.count;
   return n * SNAPSHOT_STRIDE;
 }
-
-/** Ảnh đúng như đang hiện trên màn hình (đã nội suy), để bấm xe trúng vị trí người dùng nhìn thấy. */
-export function displayedFrame(p: FramePair, now: number): Frame | null {
-  if (!p.curr) return null;
-  const out = new Float32Array(bufferNeed(p));
-  const n = interpolate(p, now, out);
-  return makeFrame(p.curr.simTimeS, n, out, now);
-}

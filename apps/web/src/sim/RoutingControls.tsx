@@ -23,10 +23,10 @@ export function RoutingControls({ send }: Props) {
 
   return (
     <section className="routing-controls" aria-label="Dò đường">
-      <h2>Dò đường</h2>
+      <h3>AI dẫn đường né kẹt</h3>
       <div className="row">
         <label>
-          Tỷ lệ xe có app{' '}
+          Xe dùng app dẫn đường{' '}
           <input
             data-testid="sim-guidance-share" type="range" min={0} max={100} step={5} value={sharePct}
             onChange={(e) => {
@@ -37,7 +37,7 @@ export function RoutingControls({ send }: Props) {
           />{' '}
           <span data-testid="routing-guidance" data-value={report?.guidanceShare ?? ''}>{sharePct}%</span>
         </label>
-        <label>
+        <label data-testid="routing-antiherding" data-value={String(report?.antiHerding ?? anti)}>
           <input
             data-testid="sim-anti-herding" type="checkbox" checked={anti}
             onChange={(e) => {
@@ -45,7 +45,7 @@ export function RoutingControls({ send }: Props) {
               setAnti(v);
               fire({ type: 'setAntiHerding', enabled: v });
             }}
-          />{' '}Chống bầy đàn
+          />{' '}Tránh dồn cả đoàn vào một đường
         </label>
       </div>
       <dl>
@@ -53,11 +53,7 @@ export function RoutingControls({ send }: Props) {
         <dd data-testid="stat-avoided" data-value={report?.avoided ?? 0}>{fmtSo(report?.avoided ?? 0)} xe</dd>
         <dt>Xe có app đang chạy</dt>
         <dd data-testid="routing-guided" data-value={report?.guidedActive ?? ''}>{report ? `${fmtSo(report.guidedActive)} xe` : '—'}</dd>
-        <dt>Chống bầy đàn</dt>
-        <dd data-testid="routing-antiherding" data-value={String(report?.antiHerding ?? anti)}>
-          {(report?.antiHerding ?? anti) ? 'Bật' : 'Tắt'}
-        </dd>
-        <dt>A* đã duyệt</dt>
+        <dt>Số đoạn AI đã xét</dt>
         <dd data-testid="routing-astar-count" data-value={d?.expandedEdgeIds.length ?? 0}>{d ? fmtSo(d.expandedEdgeIds.length) : '—'}</dd>
       </dl>
       {d ? (
@@ -67,7 +63,7 @@ export function RoutingControls({ send }: Props) {
           <ol data-testid="routing-candidates">
             {d.candidates.map((c, i) => (
               <li key={i} data-testid={`routing-candidate-${i}`} data-picked={c.picked ? 'true' : 'false'}>
-                {c.picked ? '✓ ' : ''}{fmtSo(c.costS, 1)} s · P {fmtSo(c.probability, 3)} · {fmtSo(c.edgeIds.length)} đoạn
+                {c.picked ? 'Chọn: ' : ''}{fmtSo(c.costS, 1)} s · P {fmtSo(c.probability, 3)} · {fmtSo(c.edgeIds.length)} đoạn
               </li>
             ))}
           </ol>

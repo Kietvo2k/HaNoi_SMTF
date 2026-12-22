@@ -1,10 +1,12 @@
 import type { NetworkData, SignalView } from '@smtf/shared';
 import {
-  BufferAttribute, BufferGeometry, Group, Mesh, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Vector4,
+  BufferAttribute, BufferGeometry, Group, Mesh, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, ACESFilmicToneMapping, Vector4,
   WebGLRenderer, type Texture,
 } from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
+import type { OrbitView } from '../map/view-sync.ts';
 import type { FramePair } from '../sim/frames.ts';
+import { GroundPicker } from './ground-picker.ts';
 import { Labels } from './labels.ts';
 import { LampLayer } from './lamps.ts';
 import { DEFAULT_TIME, type TimeOfDay } from './lighting.ts';
@@ -16,7 +18,7 @@ import { buildRoadMap, type RoadMap } from './road-map.ts';
 import { riverDistanceTexture, shared } from './shaders.ts';
 import { SignalHeads } from './signal-heads.ts';
 import { TreeLayer } from './trees.ts';
-import { cameraPlacement, VIEWS, type ViewName, type ViewSpec } from './views.ts';
+import { cameraPlacement, openingView, orbitOf, VIEWS, type ViewName, type ViewSpec } from './views.ts';
 import { deckHeightAt, type DeckGrid } from './deck-height.ts';
 import { displayScale } from './vehicle-pose.ts';
 import { Vehicles3D, type VehicleUpdate } from './vehicles3d.ts';
@@ -27,7 +29,12 @@ export { QUALITY } from './quality.ts';
 export interface SceneStats { fps: number; calls: number; triangles: number; geometries: number; textures: number }
 /** Trạng thái sống từ sim; React ghi, cảnh đọc mỗi khung. */
 export interface LiveState { frames: FramePair; signals: SignalView | null; ambulances: ReadonlySet<number>; showVehicles: boolean }
-export interface SceneOpts { quality: Quality; time: TimeOfDay; network: NetworkData; live: { current: LiveState } }
+export interface SceneOpts {
+  quality: Quality; time: TimeOfDay; network: NetworkData; live: { current: LiveState };
+  /** Góc nhìn mang sang từ bản đồ 2D; thiếu thì dùng góc mặc định. */
+  view?: OrbitView | null;
+  onPickGround?(x: number, north: number): void;
+}
 
 const CASTERS = new Set(['building', 'deck', 'truss', 'pier', 'railing', 'redwood']);
 
@@ -45,6 +52,7 @@ export class CityScene {
   private readonly vehicles: Vehicles3D;
   private readonly roadMap: RoadMap;
   private readonly heads: SignalHeads;
+  private readonly picker: GroundPicker;
   private trees: TreeLayer | null = null;
   private lamps: LampLayer | null = null;
   private labels: Labels | null = null;
@@ -61,7 +69,6 @@ export class CityScene {
   private readonly ro: ResizeObserver;
   private readonly host: HTMLElement;
   private readonly opts: SceneOpts;
-  private readonly tmp = new Vector3();
 
   constructor(host: HTMLElement, opts: SceneOpts) {
     this.host = host;
@@ -104,10 +111,13 @@ export class CityScene {
     this.controls.maxDistance = 7500;
     this.controls.zoomToCursor = true;
 
+    this.picker = new GroundPicker(dom, this.camera, (x, north) => opts.onPickGround?.(x, north));
+    this.world.add(this.picker.ring);
+
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
     this.resize();
-    this.setView('mac-dinh');
+    this.setView(openingView(opts.view, this.controls.minDistance));
     const loop = (t: number): void => {
       if (this.disposed) return;
       this.raf = requestAnimationFrame(loop);
@@ -131,7 +141,17 @@ export class CityScene {
     this.labels?.dispose();
     this.names = new Map(meta.landmarks.map((l) => [l.id, l.name]));
     this.setAnchors(meta.landmarks.map((l) => ({ id: l.id, x: l.x, y: l.y, h: 12 })));
-    this.setView('mac-dinh');
+    if (!this.opts.view) this.setView('mac-dinh');
+  }
+
+  /** Góc nhìn hiện tại để trả lại cho bản đồ 2D. */
+  orbit(): OrbitView {
+    return orbitOf(this.camera.position, this.controls.target);
+  }
+
+  /** Khoanh giao lộ đang chọn để 3D và bản đồ cùng chỉ một chỗ. */
+  setFocus(at: { x: number; y: number } | null): void {
+    this.picker.mark(at);
   }
 
   /** Nhãn địa danh neo đúng tâm đối tượng (label-anchors.ts); trước khi worker gửi neo thì dùng toạ độ OSM thô. */
@@ -186,10 +206,6 @@ export class CityScene {
     this.heightAt = (x, north) => deckHeightAt(g, x, north);
   }
 
-  setHeightAt(fn: (x: number, north: number) => number): void {
-    this.heightAt = fn;
-  }
-
   setTime(time: TimeOfDay): void {
     this.rig.apply(time);
     this.lamps?.setNight(this.rig.night);
@@ -207,8 +223,7 @@ export class CityScene {
 
   /** Góc lệch khỏi phương thẳng đứng (độ) của camera so với điểm nhìn. */
   pitchDeg(): number {
-    const d = this.tmp.copy(this.camera.position).sub(this.controls.target);
-    return (Math.acos(Math.min(1, Math.max(-1, d.y / (d.length() || 1)))) * 180) / Math.PI;
+    return this.orbit().polar;
   }
 
   stats(): SceneStats {
@@ -222,13 +237,9 @@ export class CityScene {
     this.resetAt = this.frames;
   }
 
-  get frameCount(): number {
-    return this.frames;
-  }
+  get frameCount(): number { return this.frames; }
 
-  get framesSinceReset(): number {
-    return this.frames - this.resetAt;
-  }
+  get framesSinceReset(): number { return this.frames - this.resetAt; }
 
   signalStates(): ReadonlyMap<string, number> {
     return this.heads.states();
@@ -269,6 +280,7 @@ export class CityScene {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
+    this.picker.dispose();
     this.labels?.dispose();
     this.controls.dispose();
     this.trees?.dispose();
