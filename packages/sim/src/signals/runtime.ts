@@ -240,7 +240,7 @@ export function createSignalRuntime(
       const groups: SignalGroupView[] = ctrl.groups.map((phaseIds, g) => ({
         phaseIds: [...phaseIds],
         state: gs[g]!,
-        pressure: groupPressure(sn, groupMoves[ci]![g]!, counts),
+        pressure: cs.pressures[g]!, // đúng số đã làm mượt mà bộ chọn pha dùng, để giao diện không giải thích bằng số khác
         waitS: cs.waitS[g] ?? 0,
       }));
       return {

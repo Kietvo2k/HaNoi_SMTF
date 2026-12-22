@@ -6,6 +6,7 @@ import {
   bridgesToGeoJson, edgesWithWidthToGeoJson, islandsToGeoJson, pedestrianToGeoJson, roadWidthExpression,
 } from './landmarks-geojson.ts';
 import { MAP_THEME } from './map-theme.ts';
+import { lakeLabel, streetLabelsToGeoJson } from './street-labels.ts';
 import { signalsToGeoJson, type EdgeProps } from './network-geojson.ts';
 
 type Props = {
@@ -40,11 +41,21 @@ export function NetworkMap({
       style: { version: 8, sources: {}, layers: [{ id: 'nen', type: 'background', paint: { 'background-color': MAP_THEME.background } }] },
       bounds: [[w, s], [e, n]],
       fitBoundsOptions: { padding: 24 },
+      maxPitch: 60,
+      dragRotate: false, // bản đồ 2D luôn phẳng, hướng bắc ở trên; muốn nghiêng và xoay thì sang 3D
+      pitchWithRotate: false,
+      touchPitch: false,
       attributionControl: { compact: false, customAttribution: '© OpenStreetMap contributors (ODbL)' },
     });
     mapRef.current = map;
-    map.on('webglcontextlost', () => setWebglLost(true));
-    map.on('webglcontextrestored', () => setWebglLost(false));
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+    // GPU bị ngắt: gỡ mọi lớp phụ thuộc bản đồ cho tới khi dựng lại xong, không để cả trang hỏng theo.
+    map.on('webglcontextlost', () => { setWebglLost(true); onMapReady?.(null); });
+    map.on('webglcontextrestored', () => {
+      setWebglLost(false);
+      map.once('idle', () => onMapReady?.(map));
+    });
     map.on('load', () => {
       map.addSource('nuoc', { type: 'geojson', data: basemap });
       map.addLayer({
@@ -58,14 +69,15 @@ export function NetworkMap({
       });
       map.addSource('duong', { type: 'geojson', data: edgesWithWidthToGeoJson(network) });
       map.addLayer({
+        id: 'duong-vien', type: 'line', source: 'duong',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': MAP_THEME.roadCasing, 'line-width': roadWidthExpression('casingM', 3) },
+      });
+      map.addLayer({
         id: 'duong', type: 'line', source: 'duong',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': ['match', ['get', 'highway'],
-            'primary', MAP_THEME.roadPrimary,
-            'secondary', MAP_THEME.roadSecondary,
-            'tertiary', MAP_THEME.roadTertiary,
-            MAP_THEME.roadDefault],
+          'line-color': ['match', ['get', 'highway'], ['primary', 'secondary', 'tertiary'], MAP_THEME.roadMain, MAP_THEME.roadMinor],
           'line-width': roadWidthExpression('widthM', 1.6),
         },
       });
@@ -93,9 +105,31 @@ export function NetworkMap({
       map.addLayer({
         id: 'den', type: 'circle', source: 'den',
         paint: {
-          'circle-radius': 5, 'circle-color': MAP_THEME.signalDot,
-          'circle-stroke-color': MAP_THEME.signalDotStroke, 'circle-stroke-width': 1.5,
+          'circle-radius': 3, 'circle-color': MAP_THEME.signalDot,
+          'circle-stroke-color': MAP_THEME.signalDotStroke, 'circle-stroke-width': 1,
         },
+      });
+      // Style không có "glyphs" nên MapLibre tự vẽ chữ bằng phông của trang, không gọi mạng.
+      void document.fonts.load('24px "Be Vietnam Pro"', 'Phố Tràng Tiền').catch(() => []).then(() => {
+        if (mapRef.current !== map) return;
+        const text = { 'text-color': MAP_THEME.label, 'text-halo-color': MAP_THEME.labelHalo, 'text-halo-width': 1.6 };
+        map.addSource('ten-duong', { type: 'geojson', data: streetLabelsToGeoJson(network) });
+        map.addLayer({
+          id: 'ten-duong', type: 'symbol', source: 'ten-duong',
+          filter: ['<=', ['get', 'rank'], ['step', ['zoom'], 1, 14.6, 2, 15.4, 3]],
+          layout: {
+            'symbol-placement': 'line', 'symbol-spacing': 420, 'symbol-sort-key': ['get', 'rank'], 'text-field': ['get', 'name'],
+            'text-font': ['Be Vietnam Pro'], 'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 17, 14], 'text-padding': 3,
+            'text-offset': [0, 1], // nằm cạnh lòng đường: không đè xe, không bị chấm giao lộ che
+          },
+          paint: text,
+        });
+        map.addSource('ten-nuoc', { type: 'geojson', data: lakeLabel(basemap) });
+        map.addLayer({
+          id: 'ten-nuoc', type: 'symbol', source: 'ten-nuoc', minzoom: 14,
+          layout: { 'text-field': ['get', 'name'], 'text-font': ['Be Vietnam Pro'], 'text-size': 13, 'text-max-width': 6 },
+          paint: { ...text, 'text-color': MAP_THEME.waterLabel, 'text-halo-color': MAP_THEME.waterFill },
+        });
       });
       map.on('click', 'duong', (ev) => {
         const f = ev.features?.[0];
@@ -133,12 +167,12 @@ export function NetworkMap({
       {pedestrianOn && (
         <div className="pedestrian-legend" data-testid="pedestrian-legend">
           <span className="pedestrian-swatch" aria-hidden="true" />
-          <span>Phố đi bộ cuối tuần (Đinh Tiên Hoàng – Lê Thái Tổ – Hàng Khay)</span>
+          <span>Phố đi bộ cuối tuần quanh hồ</span>
         </div>
       )}
       {webglLost && (
         <div className="map-webgl-fallback" role="status" data-testid="map-webgl-fallback">
-          WebGL tạm gián đoạn — đang khôi phục bản đồ…
+          Bản đồ tạm gián đoạn, đang khôi phục…
         </div>
       )}
     </>

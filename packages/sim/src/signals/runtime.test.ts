@@ -15,7 +15,7 @@ import { addRoute, createRouteTable, type RouteTable } from '../routing/static-r
 import { makeGridNetwork } from '../testing/grid-network.ts';
 import { freeSlot } from '../vehicles/store.ts';
 import {
-  ACTUATED_GAP_S, ACTUATED_MAX_GREEN_S, ACTUATED_MIN_GREEN_S, MAX_PRESSURE_MIN_GREEN_S, MAX_WAIT_S,
+  ACTUATED_GAP_S, ACTUATED_MAX_GREEN_S, ACTUATED_MIN_GREEN_S, MAX_PRESSURE_MIN_GREEN_S, MAX_WAIT_S, PRESSURE_SMOOTHING,
 } from './signal-params.ts';
 import { createSignalRuntime, type SignalRuntime } from './runtime.ts';
 import { buildSignalSystem, type SignalSystem } from './system.ts';
@@ -232,6 +232,18 @@ describe('làn sóng xanh áp cho đèn cảm ứng và đổi chế độ', () 
     expect(down.groups[1]!.state).toBe(LIGHT_GREEN);
     const up = view.controllers.find((c) => c.id === 'c:n75617751')!;
     expect(up.activeGroup).toBe(0);
+  });
+
+  it('áp lực trong view là số đã làm mượt mà bộ chọn pha dùng, không phải số tức thời', () => {
+    const h = harness('max-pressure');
+    const m = moveOf(h.sys, 0, 1);
+    put(h, m, 1);
+    const seen: number[] = [];
+    runSteps(h, 0, 60, [], () => seen.push(h.runtime.view(h.st).controllers[0]!.groups[1]!.pressure));
+    const settled = seen.at(-1)!;
+    expect(settled).toBeGreaterThan(0);
+    expect(seen[0]!).toBeCloseTo(settled * PRESSURE_SMOOTHING, 2);
+    expect(seen[1]!).toBeGreaterThan(seen[0]!);
   });
 
   it('setMode đổi chế độ giữa chừng và trả lại fixed', () => {

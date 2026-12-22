@@ -11,9 +11,9 @@ function watch(page: Page): { errors: string[]; requests: string[] } {
   return { errors, requests };
 }
 
-test('đèn thông minh: vòng pha, hover áp lực, đổi chế độ, ép pha tay, biểu đồ làn sóng xanh', async ({ page }) => {
+test('đèn thông minh: bấm giao lộ xem áp lực, đổi chế độ, ép pha tay, biểu đồ làn sóng xanh', async ({ page }) => {
   const w = watch(page);
-  await page.goto('/');
+  await page.goto('/?debug=1');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
   await page.getByTestId('sim-scenario').selectOption('sang-cao-diem');
@@ -25,6 +25,7 @@ test('đèn thông minh: vòng pha, hover áp lực, đổi chế độ, ép pha
   // M6: lớp làn sóng xanh mặc định tắt theo spec mục 6; bật trong tab Lớp hiển thị.
   await page.getByTestId('tab-layers').click();
   await page.getByTestId('layer-green-wave').check();
+  await page.getByTestId('tab-junction').click();
   const chart = page.getByTestId('green-wave-chart');
   await expect(chart).toBeVisible();
   // M9: dải xanh tô màu bằng biến CSS (.wave-band) thay cho thuộc tính fill cứng; vẫn là rect cùng testid.
@@ -34,11 +35,11 @@ test('đèn thông minh: vòng pha, hover áp lực, đổi chế độ, ép pha
 
   const ring = page.getByTestId('signal-ring-c:n75618029');
   await expect(ring).toBeVisible();
-  await ring.hover();
-  const tip = page.getByTestId('signal-tooltip');
-  await expect(tip).toBeVisible();
-  await expect(tip).toContainText('áp lực');
-  await expect(tip).toContainText('chờ');
+  // Bấm giao lộ trên bản đồ: bảng hiện áp lực và thời gian chờ từng lượt của đúng nút đó.
+  await ring.click();
+  await expect(ring).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('signal-group-0')).toContainText('áp lực');
+  await expect(page.getByTestId('signal-group-0')).toContainText('chờ');
 
   await page.getByTestId('signal-mode-max-pressure').click();
   await expect(page.getByTestId('signal-mode-max-pressure')).toHaveAttribute('aria-pressed', 'true');
@@ -69,7 +70,7 @@ test('đèn thông minh: vòng pha, hover áp lực, đổi chế độ, ép pha
 
 test('M4: ô Thời hạn ép pha giữ giá trị đã nhập sau khi hết thời hạn ép và khi đổi chế độ xem', async ({ page }) => {
   const w = watch(page);
-  await page.goto('/');
+  await page.goto('/?debug=1');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
   await page.getByTestId('sim-scenario').selectOption('sang-cao-diem');

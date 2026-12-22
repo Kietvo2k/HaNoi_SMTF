@@ -5,7 +5,8 @@ test('trang gốc mở được, có tiêu đề, không lỗi console', async (
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
   page.on('pageerror', (err) => errors.push(err.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('SMTF Hà Nội — Trung tâm mô phỏng');
-  await expect(page.getByText('Xe máy = 0,3 PCU')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('SMTF Hà Nội');
+  await page.getByTestId('tab-kpi').click();
+  await expect(page.getByText('một xe máy tính 0,3 PCU')).toBeVisible();
   expect(errors).toEqual([]);
 });

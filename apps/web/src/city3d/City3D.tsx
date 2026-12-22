@@ -1,5 +1,6 @@
 import type { NetworkData, SignalView } from '@smtf/shared';
 import { useEffect, useRef, useState } from 'react';
+import type { OrbitView } from '../map/view-sync.ts';
 import type { FramePair } from '../sim/frames.ts';
 import './city3d.css';
 import { DEFAULT_TIME, parseTime, TIME_ORDER, TIMES, type TimeOfDay } from './lighting.ts';
@@ -54,6 +55,7 @@ function initialQuality(): { q: Quality; chosen: boolean } {
     const gl = document.createElement('canvas').getContext('webgl');
     const ext = gl?.getExtension('WEBGL_debug_renderer_info');
     const name = ext && gl ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext(); // trả chỗ ngay cho cảnh thật
     if (/swiftshader|llvmpipe|software/i.test(name)) return { q: 'nhe', chosen: false };
   } catch { /* không đọc được GPU: dùng nấc cân bằng */ }
   return { q: 'can-bang', chosen: false };
@@ -67,13 +69,18 @@ interface Props {
   signals: SignalView | null;
   emergencyIds: readonly number[];
   showVehicles: boolean;
+  view: { current: OrbitView | null };
+  scenarioId: string;
+  focus: { x: number; y: number } | null;
+  onPickGround(x: number, north: number): void;
 }
 
-export function City3D({ enabled, network, frames, signals, emergencyIds, showVehicles }: Props) {
+export function City3D({ enabled, network, frames, signals, emergencyIds, showVehicles, view, scenarioId, focus, onPickGround }: Props) {
   const host = useRef<HTMLDivElement>(null);
-  const first = useRef(initialQuality());
-  const [quality, setQuality] = useState<Quality>(first.current.q);
-  const chosen = useRef(first.current.chosen);
+  // Hàm khởi tạo của useState chỉ chạy một lần: dò GPU tạo hẳn một ngữ cảnh WebGL, gọi mỗi lần render sẽ làm trình duyệt cắt cảnh.
+  const [first] = useState(initialQuality);
+  const [quality, setQuality] = useState<Quality>(first.q);
+  const chosen = useRef(first.chosen);
   const [time, setTime] = useState<TimeOfDay>(() => parseTime(new URLSearchParams(window.location.search).get('time')));
   const [progress, setProgress] = useState({ p: 0, label: 'Chuẩn bị' });
   const [error, setError] = useState('');
@@ -89,9 +96,24 @@ export function City3D({ enabled, network, frames, signals, emergencyIds, showVe
   const timeRef = useRef(time);
   timeRef.current = time;
 
+  const pickRef = useRef(onPickGround);
+  pickRef.current = onPickGround;
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+
   useEffect(() => {
     sceneRef.current?.setTime(time);
   }, [time]);
+
+  // Trời theo buổi đang mô phỏng: sáng sớm nắng xiên, trưa nắng đứng, tối lên đèn. Người dùng vẫn đổi được bằng nút.
+  const firstScenario = useRef(true);
+  useEffect(() => {
+    const fromUrl = firstScenario.current && new URLSearchParams(window.location.search).has('time');
+    firstScenario.current = false;
+    if (!fromUrl) setTime(scenarioId === 'trua' ? 'ngay' : scenarioId === 'toi-cuoi-tuan' ? 'dem' : 'gio-vang');
+  }, [scenarioId]);
+
+  useEffect(() => { sceneRef.current?.setFocus(focus); }, [focus]);
 
   useEffect(() => {
     if (!enabled || !host.current) return;
@@ -132,7 +154,8 @@ export function City3D({ enabled, network, frames, signals, emergencyIds, showVe
       try {
         const [{ CityScene: Scene }, urls] = await Promise.all([import('./scene.ts'), resolveUrls()]);
         if (cancelled) return;
-        scene = new Scene(el, { quality, time: timeRef.current, network, live });
+        scene = new Scene(el, { quality, time: timeRef.current, network, live, view: view.current, onPickGround: (x, n) => pickRef.current(x, n) });
+        scene.setFocus(focusRef.current);
         sceneRef.current = scene;
         const s = scene;
         hook.layerActive = true;
@@ -191,6 +214,7 @@ export function City3D({ enabled, network, frames, signals, emergencyIds, showVe
       worker?.terminate();
       hook.layerActive = false;
       sceneRef.current = null;
+      if (scene) view.current = scene.orbit();
       scene?.dispose();
       scene = null;
       if (window.__city3d === debug) delete window.__city3d;
@@ -201,7 +225,7 @@ export function City3D({ enabled, network, frames, signals, emergencyIds, showVe
         } as unknown as NonNullable<Window['__smtf3d']>;
       }
     };
-  }, [enabled, quality, network, live]);
+  }, [enabled, quality, network, live, view]);
 
   if (!enabled) return null;
   return (

@@ -40,12 +40,12 @@ export function MfdChart({ mfd }: { mfd: MfdView }) {
   const kcX = sx(mfd.kc);
   const kcLabel = mfdKcLabelProps(kcX, W);
   return (
-    <svg className="mfd-chart" data-testid="mfd-chart" width={W} height={H} role="img" aria-label="Đồ thị MFD vùng">
+    <svg className="mfd-chart" data-testid="mfd-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Đồ thị MFD vùng">
       <rect className="mfd-bg" x={0} y={0} width={W} height={H} />
       <line className="mfd-axis" x1={pad} y1={H - 20} x2={W - 4} y2={H - 20} />
       <line className="mfd-axis" x1={pad} y1={8} x2={pad} y2={H - 20} />
       <line className="mfd-kc" data-testid="mfd-kc-line" x1={kcX} y1={8} x2={kcX} y2={H - 20} />
-      <text className="mfd-kc-label" x={kcLabel.x} y={16} textAnchor={kcLabel.anchor}>k_c {fmtSo(mfd.kc, 1)}</text>
+      <text className="mfd-kc-label" x={kcLabel.x} y={16} textAnchor={kcLabel.anchor}>tốt nhất {fmtSo(mfd.kc, 1)}</text>
       <polyline className="mfd-line" points={poly} />
       <circle
         className={`mfd-current${mfd.active ? ' is-active' : ''}`}

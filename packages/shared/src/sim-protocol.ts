@@ -85,7 +85,7 @@ export interface SimStats {
 export interface SignalGroupView {
   phaseIds: string[];
   state: number;
-  pressure: number; // Σ (hàng chờ PCU cạnh vào − PCU cạnh ra) theo chuyển động của nhóm
+  pressure: number; // đã làm mượt như bộ chọn pha dùng: Σ (hàng chờ PCU cạnh vào − PCU cạnh ra) theo chuyển động của nhóm
   waitS: number;    // thời gian nhóm đang có xe chờ mà chưa được xanh
 }
 

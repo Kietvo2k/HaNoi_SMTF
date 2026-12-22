@@ -1,6 +1,6 @@
 import type { Basemap, NetworkData, SignalMode, SimStats } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { NetworkMap } from '../map/NetworkMap.tsx';
 import { VehicleLayer } from '../sim/VehicleLayer.tsx';
@@ -10,9 +10,9 @@ import { loadCompare, useCompareWorkers } from './compare-sim.ts';
 const vi0 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 const vi1 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
 const MODE_OPTIONS: ReadonlyArray<{ id: SignalMode; label: string }> = [
-  { id: 'fixed', label: 'Cố định Webster' },
+  { id: 'fixed', label: 'Giờ cố định' },
   { id: 'actuated', label: 'Cảm ứng' },
-  { id: 'max-pressure', label: 'Max-pressure' },
+  { id: 'max-pressure', label: 'AI áp lực' },
 ];
 const FALLBACK_SCENARIOS = [
   { id: 'sang-cao-diem', name: 'Sáng cao điểm' },
@@ -38,9 +38,9 @@ const KPI_ROWS: readonly KpiRow[] = [
   { key: 'avoided', label: 'Xe né kẹt', get: (s) => s?.kpi?.avoidedJams ?? null, fmt: (v) => vi0.format(v) },
 ];
 
-type Props = { network: NetworkData; basemap: Basemap };
+type Props = { network: NetworkData; basemap: Basemap; autoRun?: boolean };
 
-export function CompareView({ network, basemap }: Props) {
+export function CompareView({ network, basemap, autoRun = false }: Props) {
   const cmp = useCompareWorkers();
   const leftScenarios = useStore(cmp.leftStore, (s) => s.scenarios);
   const rightScenarios = useStore(cmp.rightStore, (s) => s.scenarios);
@@ -68,6 +68,13 @@ export function CompareView({ network, basemap }: Props) {
     });
   };
   const loadAndPlay = (): void => fire(() => loadCompare(cmp, { scenarioId, seed, leftMode, rightMode, play: true }));
+  // Người dùng thường: vào là hai bên tự chạy; đổi kịch bản thì tự nạp lại. Nút Nạp, Chạy chỉ dành cho kiểm thử.
+  const started = useRef('');
+  useEffect(() => {
+    if (!autoRun || !ready || started.current === scenarioId) return;
+    started.current = scenarioId;
+    loadAndPlay();
+  });
   const togglePlay = (): void => fire(() => cmp.sendBoth({ type: running ? 'pause' : 'play' }));
   const changeMode = (side: 'left' | 'right', mode: SignalMode): void => {
     const nextLeft = side === 'left' ? mode : leftMode;
@@ -96,10 +103,10 @@ export function CompareView({ network, basemap }: Props) {
               {options.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
-          <label>Seed{' '}
+          {!autoRun && <label>Seed{' '}
             <input data-testid="compare-seed" type="number" min={0} value={seed}
               onChange={(e) => setSeed(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
-          </label>
+          </label>}
           <label>Trái{' '}
             <select data-testid="compare-mode-left" value={leftMode} onChange={(e) => changeMode('left', e.target.value as SignalMode)}>
               {MODE_OPTIONS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
@@ -110,10 +117,10 @@ export function CompareView({ network, basemap }: Props) {
               {MODE_OPTIONS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
             </select>
           </label>
-          <button type="button" className="btn-primary" data-testid="compare-load" disabled={!ready} onClick={loadAndPlay}>Nạp &amp; chạy</button>
-          <button type="button" data-testid="compare-play" disabled={!leftInfo || !rightInfo} onClick={togglePlay}>
+          {!autoRun && <button type="button" className="primary" data-testid="compare-load" disabled={!ready} onClick={loadAndPlay}>Nạp &amp; chạy</button>}
+          {!autoRun && <button type="button" data-testid="compare-play" disabled={!leftInfo || !rightInfo} onClick={togglePlay}>
             {running ? 'Tạm dừng' : 'Chạy'}
-          </button>
+          </button>}
         </div>
         {(leftError || rightError) && (
           <p role="alert" className="alert" data-testid="compare-error">{leftError?.message ?? rightError?.message}</p>
@@ -136,7 +143,7 @@ export function CompareView({ network, basemap }: Props) {
         </section>
       </div>
       <section className="compare-kpis" aria-label="KPI so sánh">
-        <h2>KPI cạnh nhau ({scenarioName}, seed {leftInfo?.seed ?? seed})</h2>
+        <h2>Kết quả hai bên, kịch bản {scenarioName}</h2>
         <p className="hint">
           Thời gian mô phỏng: trái <span data-testid="compare-time-left" data-value={leftStats?.simTimeS ?? ''}>{leftStats ? vi1.format(leftStats.simTimeS) : '—'}</span> s
           {' · '}phải <span data-testid="compare-time-right" data-value={rightStats?.simTimeS ?? ''}>{rightStats ? vi1.format(rightStats.simTimeS) : '—'}</span> s

@@ -1,111 +1,83 @@
-import type { SignalControllerView, SignalView } from '@smtf/shared';
-import type { Map as MapLibreMap } from 'maplibre-gl';
-import { useEffect, useMemo, useState } from 'react';
-import { fmtSo } from './format.ts';
+import { localToLonLat, type NetworkData, type Origin, type SignalView } from '@smtf/shared';
+import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
+import { useEffect, useMemo, useRef } from 'react';
+import { approachStates, buildApproachIndex } from '../city3d/signal-logic.ts';
+import { stopMarkSpecs } from '../city3d/stoplines.ts';
+import type { Junction } from '../junction/model.ts';
 
-// Lớp vòng pha trên bản đồ (spec mục 5.2): mỗi bộ điều khiển một vòng chia múi theo nhóm pha,
-// tô màu trạng thái đèn; hover hiện áp lực từng pha; bấm để chọn và đổi pha tay.
-const STATE_LABEL: Readonly<Record<number, string>> = { 0: 'đỏ', 1: 'vàng', 2: 'xanh' };
-
-type NodePos = { id: string; lon: number; lat: number };
-
+// Đèn trên bản đồ: màu nằm ngay trên vạch dừng của từng hướng (đỏ/vàng/xanh thật của sim), mỗi giao lộ một chấm để bấm.
+// Chấm là Marker của MapLibre nên tự đi theo bản đồ, không phải dựng lại React khi kéo hay xoay.
 type Props = {
-  map: MapLibreMap | null;
-  nodes: readonly NodePos[];
-  signals: SignalView | null;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
+  map: MapLibreMap | null; network: NetworkData; origin: Origin | null; junctions: readonly Junction[];
+  signals: SignalView | null; selectedId: string | null; onSelect: (id: string) => void;
 };
 
-function Ring({ ctrl }: { ctrl: SignalControllerView }) {
-  const n = Math.max(1, ctrl.groups.length);
-  const r = 10;
-  const circ = 2 * Math.PI * r;
-  const seg = n === 1 ? circ : Math.max(0, circ / n - 3);
-  return (
-    <svg width={28} height={28} viewBox="0 0 28 28" aria-hidden="true">
-      <circle className="ring-bg" cx={14} cy={14} r={12} />
-      {ctrl.groups.map((g, i) => (
-        <circle
-          key={i} className={`ring-seg s${g.state}`} cx={14} cy={14} r={r}
-          strokeWidth={i === ctrl.activeGroup ? 5 : 4}
-          strokeDasharray={`${seg} ${Math.max(0, circ - seg)}`} strokeDashoffset={-i * (circ / n)}
-          transform="rotate(-90 14 14)"
-        />
-      ))}
-    </svg>
-  );
-}
+export function SignalLayer({ map, network, origin, junctions, signals, selectedId, onSelect }: Props) {
+  const index = useMemo(() => buildApproachIndex(network), [network]);
+  const shown = useRef(new Map<string, number>());
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
 
-export function SignalLayer({ map, nodes, signals, selectedId, onSelect }: Props) {
-  const [hoverId, setHoverId] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (!map) return;
-    const bump = (): void => setTick((t) => t + 1);
-    bump();
-    map.on('move', bump);
-    map.on('resize', bump);
+    if (!map || !origin) return;
+    const css = getComputedStyle(document.documentElement);
+    const col = (n: string): string => css.getPropertyValue(n).trim();
+    const features = stopMarkSpecs(network as Parameters<typeof stopMarkSpecs>[0]).filter((m) => m.edgeId).map((m) => ({
+      type: 'Feature' as const, properties: { id: m.edgeId },
+      geometry: { type: 'LineString' as const, coordinates: [m.a, m.b].map((p) => localToLonLat(origin, p[0], p[1])) },
+    }));
+    if (map.getLayer('vach')) map.removeLayer('vach');
+    if (map.getSource('vach')) map.removeSource('vach');
+    map.addSource('vach', { type: 'geojson', promoteId: 'id', data: { type: 'FeatureCollection', features } });
+    map.addLayer({
+      id: 'vach', type: 'line', source: 'vach', minzoom: 14,
+      paint: {
+        'line-color': ['match', ['coalesce', ['feature-state', 'st'], 0], 2, col('--signal-green'), 1, col('--signal-amber'), col('--signal-red')],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 14, 2, 17, 4, 19, 7],
+      },
+    }, map.getLayer('ten-duong') ? 'ten-duong' : undefined);
+    const states = shown.current;
     return () => {
-      map.off('move', bump);
-      map.off('resize', bump);
+      states.clear();
+      try {
+        map.removeLayer('vach');
+        map.removeSource('vach');
+      } catch { /* bản đồ đã tháo */ }
     };
-  }, [map]);
+  }, [map, network, origin]);
 
-  const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
-  const items = useMemo(() => {
-    if (!map || !signals) return [];
-    void tick;
-    return signals.controllers.map((ctrl) => {
-      let lon = 0;
-      let lat = 0;
-      let count = 0;
-      for (const id of ctrl.nodes) {
-        const n = nodeById.get(id);
-        if (n) {
-          lon += n.lon;
-          lat += n.lat;
-          count++;
-        }
-      }
-      const p = count > 0 ? map.project([lon / count, lat / count]) : null;
-      return { ctrl, x: p?.x ?? 0, y: p?.y ?? 0 };
+  useEffect(() => {
+    if (!map?.getSource('vach')) return;
+    for (const [id, st] of approachStates(index, signals)) {
+      if (shown.current.get(id) === st) continue;
+      shown.current.set(id, st);
+      map.setFeatureState({ source: 'vach', id }, { st });
+    }
+  }, [map, index, signals, origin]);
+
+  useEffect(() => {
+    if (!map || !origin) return;
+    const els = buttons.current;
+    const markers = junctions.filter((j) => j.signal).map((j) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'junction-dot';
+      b.dataset.testid = `signal-ring-${j.id}`;
+      b.title = j.name;
+      b.addEventListener('click', (e) => { e.stopPropagation(); onSelect(j.id); });
+      els.set(j.id, b);
+      const marker = new maplibregl.Marker({ element: b }).setLngLat(localToLonLat(origin, j.x, j.y)).addTo(map);
+      b.setAttribute('aria-label', `Xem giao lộ ${j.name}`); // sau addTo: Marker tự gán nhãn mặc định
+      return marker;
     });
-  }, [map, signals, nodeById, tick]);
-  const hover = hoverId ? items.find((it) => it.ctrl.id === hoverId) ?? null : null;
+    return () => {
+      for (const m of markers) m.remove();
+      els.clear();
+    };
+  }, [map, origin, junctions, onSelect]);
 
-  return (
-    <div className="signal-layer" data-testid="signal-layer" data-controllers={items.length}>
-      {items.map(({ ctrl, x, y }) => (
-        <button
-          key={ctrl.id} type="button"
-          className={`signal-ring${selectedId === ctrl.id ? ' selected' : ''}`}
-          style={{ left: x, top: y }}
-          data-testid={`signal-ring-${ctrl.id}`}
-          aria-label={`Vòng pha ${ctrl.id}`}
-          aria-pressed={selectedId === ctrl.id}
-          onMouseEnter={() => setHoverId(ctrl.id)}
-          onMouseLeave={() => setHoverId((h) => (h === ctrl.id ? null : h))}
-          onFocus={() => setHoverId(ctrl.id)}
-          onBlur={() => setHoverId((h) => (h === ctrl.id ? null : h))}
-          onClick={() => onSelect(ctrl.id)}
-        >
-          <Ring ctrl={ctrl} />
-        </button>
-      ))}
-      {hover && (
-        <div className="signal-tooltip" data-testid="signal-tooltip" style={{ left: hover.x + 18, top: hover.y + 8 }}>
-          <strong>{hover.ctrl.id}</strong> · {hover.ctrl.nodes.join(', ')}
-          {hover.ctrl.groups.map((g, gi) => (
-            <div key={gi} data-testid={`signal-tooltip-group-${gi}`}>
-              {g.phaseIds.join(', ')}: {STATE_LABEL[g.state] ?? '?'} · áp lực {fmtSo(g.pressure, 1)} · chờ {fmtSo(g.waitS, 1)} s
-            </div>
-          ))}
-          {hover.ctrl.manualRemainingS !== null && (
-            <div>Điều khiển tay còn {fmtSo(hover.ctrl.manualRemainingS, 1)} s</div>
-          )}
-        </div>
-      )}
-    </div>
-  );
+  useEffect(() => {
+    for (const [id, b] of buttons.current) b.setAttribute('aria-pressed', String(id === selectedId));
+  }, [selectedId, junctions, map, origin]);
+
+  return <span hidden data-testid="signal-layer" data-controllers={signals?.controllers.length ?? 0} />;
 }

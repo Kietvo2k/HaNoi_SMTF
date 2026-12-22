@@ -1,11 +1,15 @@
 import { SNAPSHOT_STRIDE, type Origin } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
-import { interpolate, type FramePair } from './frames.ts';
-import { makeProjector, screenAngle, toScreen } from './projector.ts';
+import { displayedVehicles } from './display.ts';
+import type { FramePair } from './frames.ts';
+import { makeProjector, pxAlong, toScreen } from './projector.ts';
 
-// Lớp canvas vẽ xe trên bản đồ, 60 FPS, nội suy giữa hai ảnh chụp liên tiếp (chu kỳ đo được).
+// Lớp canvas vẽ xe trên bản đồ. Mỗi xe là một tứ giác 4 góc chiếu đúng phối cảnh nên nằm trọn trên làn ở mọi góc xoay,
+// nghiêng. Vẽ theo nhịp màn hình và vẽ lại ngay sau mỗi khung bản đồ để không trễ một khung khi kéo.
 const SIZE_M: ReadonlyArray<readonly [number, number]> = [[1.9, 0.8], [4.5, 1.8], [12, 2.5]]; // dài, rộng
+const MIN_LEN_PX = [3.2, 5, 9];
+const MIN_WID_PX = [1.8, 2.6, 3.2];
 
 type Props = { map: MapLibreMap | null; frames: FramePair; origin: Origin | null };
 
@@ -20,10 +24,9 @@ export function VehicleLayer({ map, frames, origin }: Props) {
     const css = getComputedStyle(document.documentElement);
     const colors = ['--vehicle-motorbike', '--vehicle-car', '--vehicle-bus'].map((name) => css.getPropertyValue(name).trim());
     let raf = 0;
-    let scratch = new Float32Array(0);
     let lastMark = -Infinity;
-    const draw = (now: number): void => {
-      raf = requestAnimationFrame(draw);
+    const draw = (): void => {
+      const now = performance.now();
       const dpr = window.devicePixelRatio || 1;
       const w = el.clientWidth;
       const h = el.clientHeight;
@@ -33,34 +36,50 @@ export function VehicleLayer({ map, frames, origin }: Props) {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const need = (frames.curr?.count ?? 0) * SNAPSHOT_STRIDE;
-      if (scratch.length < need) scratch = new Float32Array(need * 2);
-      const n = interpolate(frames, now, scratch);
+      const { buf, count } = displayedVehicles(frames, now);
       const proj = makeProjector(origin, (ll) => map.project(ll));
+      const paths = [new Path2D(), new Path2D(), new Path2D()];
       let drawn = 0;
-      for (let k = 0; k < n; k++) {
+      for (let k = 0; k < count; k++) {
         const o = k * SNAPSHOT_STRIDE;
-        const [x, y] = toScreen(proj, scratch[o + 1]!, scratch[o + 2]!);
-        if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
-        const cls = scratch[o + 4]!;
-        const size = SIZE_M[cls] ?? SIZE_M[1]!;
-        const len = Math.max(3, size[0] * proj.pxPerM);
-        const wid = Math.max(2, size[1] * proj.pxPerM);
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(screenAngle(proj, scratch[o + 3]!));
-        ctx.fillStyle = colors[cls] ?? colors[1]!;
-        ctx.fillRect(-len, -wid / 2, len, wid); // đầu xe ở (x, y), thân kéo về phía sau
-        ctx.restore();
+        const x = buf[o + 1]!;
+        const y = buf[o + 2]!;
+        const [sx, sy] = toScreen(proj, x, y);
+        if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
+        const cls = SIZE_M[buf[o + 4]!] ? buf[o + 4]! : 1;
+        const head = buf[o + 3]!;
+        const len = Math.max(SIZE_M[cls]![0], MIN_LEN_PX[cls]! / pxAlong(proj, head, x, y));
+        const half = Math.max(SIZE_M[cls]![1], MIN_WID_PX[cls]! / pxAlong(proj, head + Math.PI / 2, x, y)) / 2;
+        const c = Math.cos(head);
+        const s = Math.sin(head);
+        // Đầu xe ở (x, y), thân kéo về phía sau.
+        const p = paths[cls]!;
+        p.moveTo(...toScreen(proj, x - s * half, y + c * half));
+        p.lineTo(...toScreen(proj, x + s * half, y - c * half));
+        p.lineTo(...toScreen(proj, x - c * len + s * half, y - s * len - c * half));
+        p.lineTo(...toScreen(proj, x - c * len - s * half, y - s * len + c * half));
+        p.closePath();
         drawn++;
       }
+      paths.forEach((p, i) => {
+        ctx.fillStyle = colors[i]!;
+        ctx.fill(p);
+      });
       if (now - lastMark > 500) {
         el.dataset.vehiclesDrawn = String(drawn);
         lastMark = now;
       }
     };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    const loop = (): void => {
+      raf = requestAnimationFrame(loop);
+      if (!map.isMoving()) draw(); // đang kéo thì sự kiện render của bản đồ lo
+    };
+    raf = requestAnimationFrame(loop);
+    map.on('render', draw);
+    return () => {
+      cancelAnimationFrame(raf);
+      map.off('render', draw);
+    };
   }, [map, frames, origin]);
 
   return <canvas ref={canvas} className="vehicle-layer" data-testid="vehicle-layer" data-vehicles-drawn="0" aria-hidden="true" />;

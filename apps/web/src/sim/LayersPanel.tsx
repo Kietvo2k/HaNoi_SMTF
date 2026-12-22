@@ -24,8 +24,8 @@ export function LayersPanel() {
   const rows: Row[] = [
     { testId: 'layer-vehicles', label: layerLabel('vehicles'), checked: vehicles, onChange: (v) => layersStore.getState().setLayer('vehicles', v) },
     { testId: 'layer-heat', label: layerLabel('heat'), checked: heat, onChange: (v) => layersStore.getState().setLayer('heat', v) },
-    { testId: 'layer-astar', label: 'A* đã duyệt', checked: astar, onChange: (v) => routingStore.getState().setLayer('showAstar', v) },
-    { testId: 'layer-candidates', label: 'Đường ứng viên, cũ/mới', checked: candidates, onChange: (v) => routingStore.getState().setLayer('showCandidates', v) },
+    { testId: 'layer-astar', label: 'Đường AI đã xét', checked: astar, onChange: (v) => routingStore.getState().setLayer('showAstar', v) },
+    { testId: 'layer-candidates', label: 'Đường ứng viên, cũ và mới', checked: candidates, onChange: (v) => routingStore.getState().setLayer('showCandidates', v) },
     { testId: 'layer-gating', label: layerLabel('gating'), checked: gating, onChange: (v) => layersStore.getState().setLayer('gating', v) },
     { testId: 'layer-green-wave', label: layerLabel('greenWave'), checked: greenWave, onChange: (v) => layersStore.getState().setLayer('greenWave', v) },
     { testId: 'layer-violations', label: layerLabel('violations'), checked: violations, onChange: (v) => layersStore.getState().setLayer('violations', v) },
@@ -33,8 +33,6 @@ export function LayersPanel() {
 
   return (
     <div className="layers-panel" data-testid="layers-panel">
-      <h3>Lớp hiển thị</h3>
-      <p className="hint">Mặc định chỉ bật xe, nhiệt kẹt và vi phạm.</p>
       <ul className="layer-list">
         {rows.map((r) => (
           <li key={r.testId}>

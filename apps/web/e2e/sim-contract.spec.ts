@@ -67,7 +67,7 @@ test('cùng kịch bản, cùng seed, cùng số bước → cùng hash sau khi 
   expect(b).toBe(a);
 });
 
-test('Worker treo im lặng: watchdog báo lỗi, "Chạy lại từ seed" nạp lại đúng seed và hash', async ({ page }) => {
+test('Worker treo im lặng: watchdog báo lỗi, "Chạy lại" nạp lại đúng seed và hash', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));
   await open(page);
@@ -81,7 +81,7 @@ test('Worker treo im lặng: watchdog báo lỗi, "Chạy lại từ seed" nạp
   const alert = page.getByTestId('sim-crash');
   await expect(alert).toBeVisible({ timeout: 10_000 });
   await expect(alert).toContainText('Worker không phản hồi');
-  await page.getByRole('button', { name: 'Chạy lại từ seed' }).click();
+  await page.getByRole('button', { name: 'Chạy lại' }).click();
   await expect(page.getByTestId('stat-active')).toHaveAttribute('data-value', '400', { timeout: 15_000 });
   await expect.poll(async () => (await page.getByTestId('stat-hash').innerText()).trim(), { timeout: 15_000 }).toBe(hashBefore);
   await expect(alert).toBeHidden();

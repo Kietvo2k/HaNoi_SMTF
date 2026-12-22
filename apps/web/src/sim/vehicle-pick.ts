@@ -21,6 +21,7 @@ export interface SelectedVehicle {
   speedMs: number;
   edgeId: string | null;
   roadName: string;
+  zoomIn?: boolean; // chọn từ danh sách: bản đồ phóng tới xe
 }
 
 const CLASS_LABEL: Readonly<Record<number, string>> = { 0: 'xe máy', 1: 'ô tô', 2: 'buýt' };

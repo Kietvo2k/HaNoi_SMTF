@@ -17,24 +17,24 @@ test('M6 giao diện: lớp hiển thị mặc định, nhiệt kẹt, chuột p
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
 
-  // Tab mặc định là KPI; điều hướng bàn phím mũi tên/Home/End giữa 5 tab.
-  await expect(page.getByTestId('tab-kpi')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('panel-kpi')).toBeVisible();
+  // Tab mặc định là Giao lộ; điều hướng bàn phím mũi tên/Home/End giữa 5 tab.
+  await expect(page.getByTestId('tab-junction')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('panel-junction')).toBeVisible();
   await expect(page.getByTestId('timeline')).toBeVisible();
-  await page.getByTestId('tab-kpi').focus();
+  await page.getByTestId('tab-junction').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByTestId('tab-mfd')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('tab-mfd')).toBeFocused();
+  await expect(page.getByTestId('tab-kpi')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('tab-kpi')).toBeFocused();
   await page.keyboard.press('End');
   await expect(page.getByTestId('tab-layers')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Home');
-  await expect(page.getByTestId('tab-kpi')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('tab-junction')).toHaveAttribute('aria-selected', 'true');
 
-  // Tab Lớp hiển thị: mặc định chỉ bật xe, nhiệt kẹt, vi phạm (spec mục 6).
+  // Tab Lớp hiển thị: mặc định chỉ bật xe và mức kẹt cho bản đồ đỡ rối.
   await page.getByTestId('tab-layers').click();
   await expect(page.getByTestId('layer-vehicles')).toBeChecked();
   await expect(page.getByTestId('layer-heat')).toBeChecked();
-  await expect(page.getByTestId('layer-violations')).toBeChecked();
+  await expect(page.getByTestId('layer-violations')).not.toBeChecked();
   await expect(page.getByTestId('layer-astar')).not.toBeChecked();
   await expect(page.getByTestId('layer-candidates')).not.toBeChecked();
   await expect(page.getByTestId('layer-gating')).not.toBeChecked();
@@ -111,7 +111,7 @@ test('M6 mobile 390×844: bản đồ cao ít nhất 50% màn hình, không cu�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByTestId('timeline-range')).toBeEnabled({ timeout: 15_000 });
   const m = await page.evaluate(() => {
     const wrap = document.querySelector('.map-wrap')!.getBoundingClientRect();
     return {
@@ -133,7 +133,7 @@ test('M9 mobile 360×780: thanh trên ≤ 120 px, bản đồ ≥ 50%, đệm đ
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto('/');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByTestId('timeline-range')).toBeEnabled({ timeout: 15_000 });
   const m = await page.evaluate(() => {
     const rect = (sel: string): DOMRect => document.querySelector(sel)!.getBoundingClientRect();
     const body = document.querySelector('.body') as HTMLElement;
@@ -174,7 +174,7 @@ test('M6 mobile 390×844: cuộn chuột trên dải Dòng thời gian cuộn n�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByTestId('timeline-range')).toBeEnabled({ timeout: 15_000 });
   const timeline = page.getByTestId('timeline');
   await expect(timeline).toBeVisible();
   const box = await timeline.boundingBox();

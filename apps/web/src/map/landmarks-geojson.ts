@@ -22,7 +22,7 @@ export function edgesWithWidthToGeoJson(net: NetworkData) {
     type: 'FeatureCollection' as const,
     features: net.edges.map((e) => {
       const tw = twoWay.has(e.id);
-      const props: EdgeProps & { widthM: number; twoWay: number } = {
+      const props: EdgeProps & { widthM: number; casingM: number; twoWay: number } = {
         id: e.id,
         name: e.name,
         highway: e.highway,
@@ -30,6 +30,7 @@ export function edgesWithWidthToGeoJson(net: NetworkData) {
         speedKmh: e.speedKmh,
         lengthM: e.lengthM,
         widthM: Math.max(1, e.lanes) * LANE_WIDTH_M * (tw ? 2 : 1) + 1.2,
+        casingM: Math.max(1, e.lanes) * LANE_WIDTH_M * (tw ? 2 : 1) + 3.4,
         twoWay: tw ? 1 : 0,
       };
       return {

@@ -3,7 +3,7 @@ import {
 } from '@smtf/shared';
 import * as THREE from 'three';
 import { landmarks as defaultLandmarks } from '../data/hoan-kiem.ts';
-import { interpolate, type FramePair } from '../sim/frames.ts';
+import { bufferNeed, interpolate, type FramePair } from '../sim/frames.ts';
 import {
   buildHeatIndex, HEAT_TAU_S, sampleHeat, type HeatIndex, type HeatSmoothState,
 } from '../sim/heat.ts';
@@ -209,7 +209,7 @@ export function createThreeScene(
     let total = 0;
     const frame = frames.curr;
     if (live.showVehicles && frame) {
-      const need = frame.count * SNAPSHOT_STRIDE;
+      const need = bufferNeed(frames);
       if (scratch.length < need) scratch = new Float32Array(need * 2);
       const n = interpolate(frames, now, scratch);
       for (let k = 0; k < n; k++) {

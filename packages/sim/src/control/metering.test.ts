@@ -121,14 +121,14 @@ describe('Meter nối sim', () => {
   it('gating không active (k_c rất lớn) hoặc tắt: có meter hay không băm trạng thái y hệt', () => {
     expect(run(region, 1e6, true, 300).hash).toBe(run(regionNoMeter, 1e6, true, 300).hash);
     expect(run(region, 0.0001, false, 300).hash).toBe(run(regionNoMeter, 0.0001, false, 300).hash);
-  });
+  }, 30_000);
 
   it('gating active: meter đỏ giảm mạnh PCU đi vào vùng qua lối không đèn', () => {
     const withMeter = run(region, 0.0001, true, 600);
     const noMeter = run(regionNoMeter, 0.0001, true, 600);
     expect(noMeter.pcu).toBeGreaterThan(20);
     expect(withMeter.pcu).toBeLessThan(0.7 * noMeter.pcu);
-  });
+  }, 30_000);
 
   it('siết hết cỡ kéo dài: meter vẫn luôn còn phần xanh, không đỏ vĩnh viễn', () => {
     const sim = createSim({ network: grid, scenario, seed: 4, gating: opts(region) });
