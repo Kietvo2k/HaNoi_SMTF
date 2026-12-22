@@ -60,3 +60,32 @@ export function windowTone(cellX: number, cellY: number): WindowTone {
   const h2 = hash21(cellX * 1.37 + 5.1, cellY * 1.37 + 5.1);
   return h2 < TONE_WARM_MAX ? 'warm' : h2 < TONE_NEUTRAL_MAX ? 'neutral' : 'cool';
 }
+
+/**
+ * Toà kính ban đêm: mặt kính xanh đen (phản chiếu trời tối), chỉ một phần tầng bật đèn và trong tầng đó phần lớn ô sáng.
+ * `dark`/`darkMix`: màu nền kính tuyến tính trộn vào theo độ đêm; `floorOn`: tỉ lệ tầng sáng; `pane`: tỉ lệ ô sáng trong tầng sáng.
+ * Cùng hằng số được nhúng vào shader (shaders.ts).
+ */
+export const GLASS_NIGHT = {
+  dark: [0.02, 0.032, 0.07] as readonly [number, number, number], darkMix: 0.85, floorOn: 0.45, pane: 0.62,
+  /** Độ sáng trung bình khi lọc ở xa (thay cho từng ô): thấp để toà kính vẫn tối, chỉ ánh nhẹ theo dải tầng. */
+  farAvg: 0.1,
+} as const;
+
+/** Tầng `row` của toà (hạt giống `seed`) có bật đèn không. */
+export const glassFloorOn = (row: number, seed: number): boolean => hash21(row * 0.73, seed * 53.7) < GLASS_NIGHT.floorOn;
+
+export const glassPaneLit = (cellX: number, cellY: number, seed: number): boolean =>
+  glassFloorOn(cellY, seed) && hash21(cellX + seed * 91.7, cellY + seed * 91.7) < GLASS_NIGHT.pane;
+
+/** Tỉ lệ sáng trung bình (dùng khi lọc ở xa, thay cho từng ô). */
+export const glassFarAverage = (): number => GLASS_NIGHT.farAvg;
+
+/** Hệ số 0,35–1 theo dải 6 tầng khi lọc ở xa: toà không sáng đều một màu mà có dải tối/sáng thấp tần. */
+export const glassFarBand = (row: number, seed: number): number => 0.35 + 0.65 * hash21(Math.floor(row / 6) * 0.73, seed * 53.7 + 3.3);
+
+/**
+ * Hạt giống toà sau khi lượng tử 1/256. Biến `win` nội suy qua tam giác lệch ~1e-7 từng điểm ảnh, mà hash21 khuếch đại
+ * độ lệch đó thành nhiễu hạt trong từng ô cửa; làm tròn trước khi băm thì mọi điểm ảnh của một ô cho cùng kết quả.
+ */
+export const quantizeSeed = (seed: number): number => Math.floor(seed * 256 + 0.5) / 256;

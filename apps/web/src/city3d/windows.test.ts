@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { hash21, litFraction, WINDOW_DIST, WINDOW_FOOTPRINT, windowFilter, windowLit, windowTone } from './windows.ts';
+import {
+  GLASS_NIGHT, glassFarAverage, glassFarBand, glassFloorOn, glassPaneLit, hash21, litFraction, LIT_MIN, quantizeSeed, WINDOW_DIST, WINDOW_FOOTPRINT, windowFilter, windowLit, windowTone,
+} from './windows.ts';
 
 // Cùng công thức hash với shader (hash21 GLSL) để kiểm phân bố tất định.
 describe('cửa sổ sáng ban đêm', () => {
@@ -59,5 +61,78 @@ describe('cửa sổ sáng ban đêm', () => {
     }
     expect(WINDOW_FOOTPRINT.coarseStart).toBeLessThan(WINDOW_FOOTPRINT.coarseEnd);
     expect(WINDOW_FOOTPRINT.flatStart).toBeLessThan(WINDOW_FOOTPRINT.flatEnd);
+  });
+});
+
+describe('toà kính ban đêm: kính tối, chỉ một phần tầng và ô sáng', () => {
+  it('nền kính xanh đen rất tối', () => {
+    const [r, g, b] = GLASS_NIGHT.dark;
+    expect(b).toBeGreaterThan(r);
+    expect(b).toBeGreaterThanOrEqual(g);
+    expect(0.2126 * r + 0.7152 * g + 0.0722 * b).toBeLessThan(0.06);
+    expect(GLASS_NIGHT.darkMix).toBeGreaterThanOrEqual(0.7);
+  });
+  it('chỉ 15–35% ô sáng (ít hơn nhà thường), có tầng tối hẳn và tầng sáng nhiều', () => {
+    for (const seed of [0.1, 0.4, 0.8]) {
+      let lit = 0;
+      let dark = 0;
+      let bright = 0;
+      const F = 60;
+      const C = 40;
+      for (let y = 0; y < F; y++) {
+        let row = 0;
+        for (let x = 0; x < C; x++) if (glassPaneLit(x, y, seed)) row++;
+        lit += row;
+        if (row === 0) dark++;
+        if (row > C * 0.4) bright++;
+      }
+      const ratio = lit / (F * C);
+      expect(ratio).toBeGreaterThan(0.15);
+      expect(ratio).toBeLessThan(0.35);
+      expect(ratio).toBeLessThan(LIT_MIN);
+      expect(dark / F).toBeGreaterThan(0.3);
+      expect(bright / F).toBeGreaterThan(0.25);
+    }
+  });
+  it('tất định và cô lập: ô sáng chỉ ở tầng bật; trung bình ở xa thấp (không sáng trơn)', () => {
+    expect(glassFloorOn(5, 0.3)).toBe(glassFloorOn(5, 0.3));
+    for (let x = 0; x < 30; x++) if (!glassFloorOn(7, 0.3)) expect(glassPaneLit(x, 7, 0.3)).toBe(false);
+    expect(glassFarAverage()).toBeLessThan(0.2);
+    expect(glassFarAverage()).toBeGreaterThan(0.05);
+  });
+  it('ở xa: dải tầng sáng/tối thay đổi 0,35–1 (không phẳng một màu)', () => {
+    const bands = new Set<number>();
+    for (let row = 0; row < 120; row += 6) {
+      const v = glassFarBand(row, 0.4);
+      expect(v).toBeGreaterThanOrEqual(0.35);
+      expect(v).toBeLessThanOrEqual(1);
+      bands.add(Math.round(v * 100));
+    }
+    expect(bands.size).toBeGreaterThan(8);
+    expect(glassFarBand(2, 0.4)).toBe(glassFarBand(5, 0.4));
+  });
+});
+
+describe('hạt giống toà được lượng tử trước khi băm (chống nhiễu hạt trong ô cửa)', () => {
+  it('lệch 1e-6 do nội suy không đổi kết quả sáng/tối', () => {
+    let flips = 0;
+    let total = 0;
+    for (const seed of [0.123, 0.377, 0.64, 0.811]) {
+      for (let y = 0; y < 30; y++) {
+        for (let x = 0; x < 30; x++) {
+          total++;
+          const a = windowLit(x, y, quantizeSeed(seed));
+          const b = windowLit(x, y, quantizeSeed(seed + 1e-6));
+          if (a !== b) flips++;
+        }
+      }
+    }
+    expect(flips).toBe(0);
+    expect(total).toBe(3600);
+  });
+  it('không lượng tử thì cùng độ lệch làm đổi nhiều ô (lý do phải lượng tử)', () => {
+    let flips = 0;
+    for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) if (windowLit(x, y, 0.377) !== windowLit(x, y, 0.377 + 1e-6)) flips++;
+    expect(flips).toBeGreaterThan(100);
   });
 });
