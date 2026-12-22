@@ -30,6 +30,6 @@ export const waterSunFactor = (t: TimeOfDay): number => SUN_ON_WATER[t];
 export const waterSunGlow = (t: TimeOfDay): number => TIMES[t].sunIntensity * SUN_ON_WATER[t];
 
 /** Hệ số nhân phản xạ môi trường (bầu trời, đĩa trăng) trên nước: đêm chỉ còn ánh phản chiếu mờ, không vệt trắng. */
-const ENV_ON_WATER: Readonly<Record<TimeOfDay, number>> = { ngay: 1, 'gio-vang': 1, dem: 0.05 };
+const ENV_ON_WATER: Readonly<Record<TimeOfDay, number>> = { ngay: 1, 'gio-vang': 1, dem: 0.01 };
 
 export const waterEnvFactor = (t: TimeOfDay): number => ENV_ON_WATER[t];
