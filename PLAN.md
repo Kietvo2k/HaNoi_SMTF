@@ -43,6 +43,9 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 - M3: bộ đếm "xe đã né kẹt" đếm cả quyết định buộc đổi do đóng cạnh và xe không app.
 - M1 t7: network.json/basemap.json chưa có trường ghi nguồn ODbL (chỉ osm-raw.json có); ghi nguồn hiển thị trên bản đồ ở task 8.
 
+- 3D: 16 chỗ cầu vượt còn thấp hơn 5 m (đường ray ngang phố dài dưới 30 m; đầu đông Chương Dương, đầu tây Long Biên, vài cầu đi bộ hết sát đường). Muốn hết phải dựng thêm đường dẫn đắp cao ngoài dữ liệu cầu.
+- 3D: chưa bám theo xe được chọn trong cảnh 3D, chỉ bản đồ 2D bám.
+
 ## Nhật ký đêm
 
 | Giờ | Task | Worker (review) | SHA gộp | Quota |
