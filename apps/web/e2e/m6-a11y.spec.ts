@@ -15,7 +15,7 @@ test('M6 a11y: axe không báo vi phạm ở mọi mức trên trang chính và 
   // Kiểm tay bằng Playwright: tablist 5 tab, mỗi ô nhập/nút có tên đọc được.
   await expect(page.getByRole('tablist')).toHaveCount(1);
   await expect(page.getByRole('tab')).toHaveCount(5);
-  for (const name of ['KPI', 'MFD', 'Vì sao', /Vi phạm/, 'Lớp hiển thị']) {
+  for (const name of ['KPI', 'Điều phối', 'Vì sao', /Vi phạm/, 'Lớp hiển thị']) {
     await expect(page.getByRole('tab', { name })).toBeVisible();
   }
   for (const name of ['Kịch bản', 'Seed']) {

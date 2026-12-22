@@ -95,6 +95,8 @@ export function App() {
     }
   }, [sim.send]);
 
+  const dispatchDemo = useCallback(() => applyScene(SCENES.find((s) => s.id === 'gating')!), [applyScene]);
+
   useEffect(() => {
     if (!presenting) return;
     void applyScene(SCENES[sceneIndex] ?? SCENES[0]!);
@@ -182,7 +184,7 @@ export function App() {
             <RoutingLayer map={map} origin={origin} network={network} />
             {showVehicles && !mode3d && <VehicleLayer map={map} frames={sim.frames} origin={origin} />}
             {!mode3d && <SignalLayer map={map} nodes={network.nodes} signals={signals} selectedId={selectedCtrl} onSelect={setSelectedCtrl} />}
-            {showGating && <GatingLayer map={map} network={network} mfd={mfd} />}
+            {showGating && !(mode3d && CITY3D) && <GatingLayer map={map} network={network} mfd={mfd} />}
             {showViolations && <ViolationLayer map={map} network={network} />}
             <MapOverlays map={map} network={network} highlightEdgeId={selectedVehicle?.edgeId ?? null} />
             <MapInteractions
@@ -224,18 +226,18 @@ export function App() {
                 <h2>Mô phỏng</h2>
                 <SimControls restart={sim.restart} />
               </div>
+              <div className="panel-section">
+                <InfoTabs
+                  network={network} mfd={mfd} decisions={decisions} violations={violations} explainMeta={explainMeta}
+                  send={sim.send} onDispatchDemo={dispatchDemo} tab={infoTab} onTabChange={setInfoTab}
+                />
+              </div>
               <EmergencyPanel network={network} emergency={emergency} send={sim.send} />
               <RoutingControls send={sim.send} />
               <SignalPanel
                 network={network} send={sim.send} signals={signals} selectedId={selectedCtrl}
                 onSelect={setSelectedCtrl} simTimeS={simTimeS}
               />
-              <div className="panel-section">
-                <InfoTabs
-                  network={network} mfd={mfd} decisions={decisions} violations={violations} explainMeta={explainMeta}
-                  tab={infoTab} onTabChange={setInfoTab}
-                />
-              </div>
               <SelectedVehiclePanel vehicle={selectedVehicle} onClear={() => setSelectedVehicle(null)} />
               <div className="panel-section">
                 <h2>Mạng đường khu Hồ Gươm</h2>

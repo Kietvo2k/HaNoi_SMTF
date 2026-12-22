@@ -7,7 +7,7 @@ import { DT, SAT_FLOW_PCU_PER_LANE_H } from '../engine/params.ts';
 import type { DecisionInput } from '../explain/log.ts';
 import { createGatingState, gatingStep, type GatingConfig, type GatingState } from './pi.ts';
 import { logGatingDecision } from './gating-log.ts';
-import { MeterSet, type MeterData } from './metering.ts';
+import { METER_LAMBDA_FLOOR, MeterSet, type MeterData } from './metering.ts';
 
 // Vùng điều tiết + bộ điều khiển gating bám vào sim: đo k/q mỗi bước, chốt PI mỗi chu kỳ 60 s,
 // dựng kế hoạch xanh mới cho các bộ điều khiển cửa ngõ (áp ở ranh giới chu kỳ đèn ở runtime).
@@ -230,6 +230,7 @@ export class GatingController {
       this.meters.setGreens(null, st.time);
       return;
     }
+    for (const id of this.meters.nodeIds) this.inflow.set(id, Math.max(METER_LAMBDA_FLOOR, this.inflow.get(id) ?? 0));
     const res = gatingStep(this.config, this.state, { k: kAvg, inflowByNode: this.inflow, simTime: st.time });
     if (this.sink) this.lastLoggedU = logGatingDecision(this.sink, this.config, this.state, res, kAvg, st.time, this.lastLoggedU);
     this.state = res.state;

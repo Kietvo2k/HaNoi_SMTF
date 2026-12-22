@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mfdKcLabelProps } from './InfoTabs.tsx';
+import { mfdKcLabelProps } from './MfdChart.tsx';
 
 describe('mfdKcLabelProps', () => {
   it('neo bên phải khi đường k_c nằm ở nửa trái đồ thị', () => {

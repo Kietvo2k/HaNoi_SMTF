@@ -6,7 +6,9 @@ import type { GatewayGeometry } from './pi.ts';
 // của một nút KHÔNG có đèn sang cạnh trong vùng gating. Chỉ hoạt động khi gating active (có xanh yêu cầu);
 // ngược lại không đụng vào trạng thái đèn. Hằng số chốt trước (kế hoạch M8 mục 2).
 export const METER_CYCLE_S = 30;
-export const METER_G_MIN = 3;
+// Được đóng hẳn: với sàn 3 s, mức siết thấp nhất vẫn cho vào ~98 PCU/phút trong khi vùng kẹt chỉ nhận ~53 (vòng 2).
+export const METER_G_MIN = 0;
+export const METER_LAMBDA_FLOOR = 1; // PCU/chu kỳ: lối đang đỏ đo được 0 xe vẫn được chia phần nhỏ, không đỏ vĩnh viễn
 export const METER_G_MAX = 30;
 
 export interface MeterData { nodeId: string; inboundEdgeIds: string[] }

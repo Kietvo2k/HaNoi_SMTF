@@ -11,6 +11,7 @@ import { PCU_BY_CLASS, kpiOf, updateKpi } from '../metrics/kpi.ts';
 import { buildRoutingGraph } from '../routing/graph.ts';
 import type { AntiHerding } from '../routing/reroute.ts';
 import { RoutingEngine } from '../routing/routing-engine.ts';
+import { StuckDetour } from '../routing/stuck-detour.ts';
 import { createSignalRuntime, type SignalRuntime } from '../signals/runtime.ts';
 import { buildSignalSystem, type SignalSystem } from '../signals/system.ts';
 import { compileNetwork, type SimNetwork } from './network.ts';
@@ -91,6 +92,7 @@ export function createSim(o: SimOptions): Sim {
       sink({ kind: 'reroute', code: info.forced ? 'reroute.forced' : 'reroute.accept', simTime: info.timeS, vehicleId: info.vehicleId, choice: info.forced ? 'buộc' : 'đổi', factors: info.forced ? { costOld: info.costOld, costNew: info.costNew } : { costOld: info.costOld, costNew: info.costNew, gainPct } });
     } } : {}),
   });
+  const stuck = new StuckDetour(net, demand.routes, routing);
   const emergencies = new EmergencyManager({
     net, graph: routing.graph, routes: demand.routes, closed: routing.closed, runtime,
     priority: o.emergencyPriority ?? true,
@@ -146,6 +148,7 @@ export function createSim(o: SimOptions): Sim {
     }
     updateKpi(state);
     routing.afterStep(state);
+    stuck.afterStep(state);
   };
 
   return {

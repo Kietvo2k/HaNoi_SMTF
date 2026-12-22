@@ -109,9 +109,9 @@ export function GatingLayer({ map, network, mfd }: Props) {
             data-testid={`gating-badge-${node.id}`}
             data-active={String(active)}
             style={{ left: p.x, top: p.y }}
-            title={active ? `Cửa ngõ ${name} đang gating: xanh vào ${fmtSo(green ?? 0, 1)} s` : `Cửa ngõ ${name}`}
+            title={active ? `${name}: đèn xanh vào ${fmtSo(green ?? 0)} giây` : `${name}: chưa giữ xe`}
           >
-            {active ? '⇄' : '○'}
+            {active ? fmtSo(green ?? 0) : ''}
           </div>
         );
       })}
@@ -125,10 +125,15 @@ export function GatingLayer({ map, network, mfd }: Props) {
             data-testid={`gating-meter-${node.id}`}
             data-state={state}
             style={{ left: p.x, top: p.y }}
-            title={green === undefined ? `Lối vào không đèn ${node.id} (chưa điều tiết)` : `Đèn điều tiết ${node.id}: xanh ${fmtSo(green, 1)} s/30 s`}
+            title={`${nodeDisplayName(network, node.id)}: ${green === undefined ? 'chưa giữ xe' : green < 1 ? 'gần như đóng' : `đèn xanh ${fmtSo(green)} giây mỗi 30 giây`}`}
           />
         );
       })}
+      <div className="gating-legend">
+        <span><i className="gating-badge active" />Đèn có sẵn, số giây xanh</span>
+        <span><i className="gating-meter green" />Cho vào</span>
+        <span><i className="gating-meter red" />Đang giữ</span>
+      </div>
     </div>
   );
 }

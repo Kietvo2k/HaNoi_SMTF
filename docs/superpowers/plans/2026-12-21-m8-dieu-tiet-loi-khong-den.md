@@ -64,3 +64,25 @@ xe trong vùng không thoát ra được. Meter chỉ chặn được phần dò
 - **Cách đo.** Lệnh cũ: `node packages/sim/scripts/bench-m5.ts pi --scenario=cao-diem-tang-dan
   --seeds=1,2,3,4,5 --seconds=3600` (định nghĩa đo giữ nguyên; `region` đọc từ `gating-region.json` nên tự có
   meter). Đạt khi sai lệch TB có gating ≤ 10%. Không tinh chỉnh hằng số meter sau khi thấy số.
+
+## 3. Kết quả (22/12, sau khi gộp `main`)
+
+Kịch bản `cao-diem-tang-dan`, 3.600 s, max-pressure, có so với không gating. "Mật độ" = trung bình 600 s cuối.
+
+| Bản | Seed | Mật độ không → có gating | Sai lệch so với k_c |
+|---|---|---|---|
+| Meter như mục 2 (sàn xanh 3 s) | 1–5 | 34,9 → 35,0 | 367% |
+| Vòng 1: thêm gỡ khoá chết | 1–5 | 35,1 → 34,7 | 363% |
+| Vòng 2: meter đóng hẳn được | 1–5 | 35,1 → 19,8 | 164% |
+| Vòng 2, seed chưa từng dùng | 6–10 | 34,7 → 19,6 | 161% |
+
+- **Vòng 1, khoá chết.** Các phố kín chờ nhau thành vòng, sau 3.600 s có 4.630/5.788 xe không nhúc nhích trong 200 s (seed 1).
+  `packages/sim/src/routing/stuck-detour.ts`: xe đầu làn bị phố kế tiếp kín liên tục 60 s thì rẽ sang nhánh còn chỗ có đường tới
+  đích. Còn 149/6.304 xe đứng; xe tới đích trong 150 s cuối 15 → 165. Hash golden không đổi.
+- **Vòng 2, sàn siết quá cao.** uMin cũ cho vào ~98 PCU/phút trong khi vùng kẹt chỉ nhận ~53, nên siết hết cỡ vẫn không giữ được xe.
+  Đổi `METER_G_MIN` 3 → 0 và sàn λ = 1 PCU/chu kỳ để không lối nào đỏ vĩnh viễn. Đây là đổi hằng số SAU khi thấy số đo (trái với
+  mục 2), vì vậy đo thêm seed 6–10 để xác nhận.
+- **Đánh đổi (10 seed, hiệu có − không, KTC 95%).** Mật độ −15,2 [−21,1; −9,2]; chuyến trung bình −22,3 s [−30,3; −14,4] (chỉ tính xe
+  đã tới, không gồm thời gian chờ ngoài mạng); xe tới đích −618 [−870; −367] (−8%); xe chờ vào mạng +504 [283; 725].
+- **Tiêu chí ≤ 10% vẫn KHÔNG đạt.** Đã đủ 2 vòng, dừng. Còn lại: cầu gấp khoảng 2 lần khả năng thoát của mạng, 3 cửa ngõ có đèn vẫn
+  phải giữ xanh tối thiểu 7 s, lối ra khỏi vùng bị kẹt từ bên ngoài.

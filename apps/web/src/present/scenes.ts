@@ -57,7 +57,7 @@ export const SCENES: readonly SceneDef[] = Object.freeze([
   },
   {
     id: 'gating', title: 'Gating vùng',
-    caption: 'Cao điểm tải tăng dần: đèn max-pressure kèm điều tiết MFD, bộ PI rút ngắn xanh vào vùng khi mật độ vượt 70% k_c để giữ quanh k_c.',
+    caption: 'Cao điểm tải tăng dần: khi trung tâm bắt đầu đông, điều phối rút ngắn đèn xanh ở 15 lối vào để trung tâm bớt kẹt; đổi lại xe phải chờ lâu hơn ở vòng ngoài.',
     scenarioId: 'cao-diem-tang-dan', seed: 7, signalMode: 'max-pressure', closedEdgeIds: [], gating: true,
     guidanceShare: 0.3, antiHerding: true, emergency: false, focusTab: 'mfd', layers: { gating: true },
     // Tua sẵn 1.800 s (3.600 bước) khi tạm dừng: đến lúc đó tải tăng dần đã kích hoạt PI thật (seed 7).

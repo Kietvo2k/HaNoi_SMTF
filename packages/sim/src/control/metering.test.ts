@@ -40,7 +40,7 @@ describe('MeterSet: dữ liệu và hình học', () => {
     expect(bad([{ nodeId: 'g0_1', inboundEdgeIds: ['bW1~g0_1'] }])).toThrow('có đèn');
   });
 
-  it('cửa ngõ có đèn và meter cùng chia u: config.gateways có meter với chu kỳ 30 s, gMin 3, gCap 30', () => {
+  it('cửa ngõ có đèn và meter cùng chia u: config.gateways có meter với chu kỳ 30 s, gMin 0 (đóng hẳn được), gCap 30', () => {
     const sim = createSim({ network: grid, scenario, seed: 1, gating: opts(region) });
     const g = sim.gating!;
     expect([...g.gatewayNodeIds].sort()).toEqual(['g0_1', 'g1_2', 'g2_1']);
@@ -48,7 +48,7 @@ describe('MeterSet: dữ liệu và hình học', () => {
     const geo = g.config.gateways.find((x) => x.nodeId === 'g1_0')!;
     expect(geo).toMatchObject({ cycleS: METER_CYCLE_S, gMin: METER_G_MIN, gCap: METER_G_MAX, lanes: 2 });
     const without = createSim({ network: grid, scenario, seed: 1, gating: opts(regionNoMeter) }).gating!;
-    expect(g.config.uMin).toBeGreaterThan(without.config.uMin);
+    expect(g.config.uMin).toBeCloseTo(without.config.uMin, 9); // meter không nâng mức siết thấp nhất
     expect(g.config.uMax).toBeGreaterThan(without.config.uMax);
     expect(g.config.kP).toBe(without.config.kP);
     expect(g.config.kI).toBe(without.config.kI);
@@ -128,6 +128,14 @@ describe('Meter nối sim', () => {
     const noMeter = run(regionNoMeter, 0.0001, true, 600);
     expect(noMeter.pcu).toBeGreaterThan(20);
     expect(withMeter.pcu).toBeLessThan(0.7 * noMeter.pcu);
+  });
+
+  it('siết hết cỡ kéo dài: meter vẫn luôn còn phần xanh, không đỏ vĩnh viễn', () => {
+    const sim = createSim({ network: grid, scenario, seed: 4, gating: opts(region) });
+    for (let k = 0; k < 15; k++) {
+      sim.step(120);
+      expect(sim.mfdView()!.meterGreenS!['g1_0']).toBeGreaterThan(0);
+    }
   });
 
   it('mfdView có meterNodeIds, xanh và trạng thái mở của meter khi active; null khi tắt', () => {
