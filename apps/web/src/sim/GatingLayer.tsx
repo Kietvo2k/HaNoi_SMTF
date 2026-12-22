@@ -130,9 +130,9 @@ export function GatingLayer({ map, network, mfd }: Props) {
         );
       })}
       <div className="gating-legend">
-        <span><i className="gating-badge active" />Đèn có sẵn, số giây xanh</span>
-        <span><i className="gating-meter green" />Cho vào</span>
-        <span><i className="gating-meter red" />Đang giữ</span>
+        <span><i className="signal" />Đèn có sẵn, số giây xanh</span>
+        <span><i className="open" />Cho vào</span>
+        <span><i className="hold" />Đang giữ</span>
       </div>
     </div>
   );

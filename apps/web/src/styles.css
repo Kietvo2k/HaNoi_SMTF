@@ -179,7 +179,10 @@ dd code { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted
 .gating-meter.red { background: var(--signal-red); border-color: var(--bg-deep); }
 .gating-legend { position: absolute; top: 44px; left: var(--s2); display: grid; gap: var(--s1); padding: var(--s2) 10px; border-radius: var(--r-md); background: var(--map-pill); border: 1px solid var(--glass-border); font-size: var(--t-xs); color: var(--ink); }
 .gating-legend span { display: flex; align-items: center; gap: var(--s2); }
-.gating-legend i { position: static; transform: none; box-shadow: none; min-width: 14px; width: 14px; height: 14px; }
+.gating-legend i { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+.gating-legend .signal { border-radius: 50%; background: var(--accent-strong); }
+.gating-legend .open { background: var(--signal-green); }
+.gating-legend .hold { background: var(--signal-red); }
 .violation-marker { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--violation-dot); border: 2px solid var(--marker-stroke); transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--danger-soft); }
 .heat-legend { position: absolute; left: var(--s3); bottom: 34px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; max-width: min(380px, calc(100% - 24px)); padding: 6px 10px; border-radius: var(--r-md); background: var(--map-pill); border: 1px solid var(--glass-border); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); font-size: 11px; color: var(--ink); pointer-events: none; box-shadow: var(--shadow-pop); }
 .heat-legend-note { flex-basis: 100%; margin: 0; font-size: 10px; color: var(--ink-muted); }

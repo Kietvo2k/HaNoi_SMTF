@@ -1,17 +1,21 @@
 import type { MfdView, NetworkData, SimCommand } from '@smtf/shared';
 import { useCallback, useState } from 'react';
+import { SCENES } from '../present/scenes.ts';
 import { dispatchStatus, gateRows, gaugeOf } from './dispatch-view.ts';
 import { fmtSo } from './format.ts';
 import { layersStore, useLayers } from './layers-store.ts';
 import { DensityTrend, MfdChart } from './MfdChart.tsx';
 import { nodeDisplayName } from './node-label.ts';
-import { simStore } from './store.ts';
+import { simStore, useSimStore } from './store.ts';
 
 // Tab "Điều phối": nói bằng lời khu trung tâm đang thông hay kẹt, bộ điều phối đang làm gì và siết lối nào.
+const DEMO_START_S = (SCENES.find((s) => s.id === 'gating')?.advanceSteps ?? 1) / 2; // 2 bước mỗi giây mô phỏng
+
 type Props = { network: NetworkData; mfd: MfdView | null; send: (cmd: SimCommand) => Promise<void>; onDemo: () => Promise<void> };
 
 export function DispatchPanel({ network, mfd, send, onDemo }: Props) {
   const [loading, setLoading] = useState(false);
+  const simTimeS = useSimStore((s) => s.stats?.simTimeS ?? 0);
   const showZone = useLayers((s) => s.gating);
   const nameOf = useCallback((id: string) => nodeDisplayName(network, id), [network]);
   if (!mfd) return <p className="empty-state">Chưa nạp kịch bản nên chưa có số liệu điều phối.</p>;
@@ -51,9 +55,9 @@ export function DispatchPanel({ network, mfd, send, onDemo }: Props) {
       </div>
       <DensityTrend mfd={mfd} />
 
-      {!mfd.active && (
+      {(loading || !mfd.active) && (
         <button type="button" className="primary dispatch-demo" data-testid="dispatch-demo" disabled={loading} onClick={demo}>
-          {loading ? 'Đang tua tới giờ cao điểm…' : 'Chạy thử giờ cao điểm'}
+          {loading ? `Đang tua tới giờ cao điểm: ${fmtSo(Math.min(100, (simTimeS / DEMO_START_S) * 100))}%` : 'Chạy thử giờ cao điểm'}
         </button>
       )}
 

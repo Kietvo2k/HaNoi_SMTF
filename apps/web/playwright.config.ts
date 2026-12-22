@@ -3,7 +3,9 @@ import { defineConfig, devices } from '@playwright/test';
 const chromiumUse = { ...devices['Desktop Chrome'], launchOptions: { args: ['--enable-unsafe-swiftshader'] } };
 // Bài nặng CPU/GPU phần mềm (sim-perf, FPS 3D M7, cảnh thành phố 3D M8) chạy riêng một worker, sau các bài khác:
 // M8 dựng 1,6 triệu tam giác bằng SwiftShader, chạy song song làm e2e So sánh (hai Worker 10×) lệch nhịp.
-const heavyPerf = /(sim-perf|m7-3d|m8-city3d)\.spec\.ts$/;
+const heavyPerf = /(sim-perf|dieu-phoi|m7-3d|m8-city3d)\.spec\.ts$/;
+
+// dieu-phoi tua nhanh 1.800 s mô phỏng nên cũng chiếm trọn một nhân.
 
 export default defineConfig({
   testDir: 'e2e',
