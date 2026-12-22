@@ -18,6 +18,9 @@ export function PhaseTable({ network, controller, mode, send }: Props) {
     <section className="phases" aria-label="Quyết định của đèn">
       <h3>{whoDecides(mode, controller)}</h3>
       <p className="phase-why" data-testid="junction-why">{explainNow(mode, controller, streets)}</p>
+      {mode === 'max-pressure' && controller.manualRemainingS === null && (
+        <p className="hint">Áp lực tính xe trên cả đoạn đường vào, trừ xe ùn ở đường ra, nên có thể khác số xe trong 80 m.</p>
+      )}
       {controller.manualRemainingS !== null && (
         <p className="hint">Ép tay còn <span data-testid="signal-manual-remaining">{fmtSo(controller.manualRemainingS, 1)} s</span></p>
       )}

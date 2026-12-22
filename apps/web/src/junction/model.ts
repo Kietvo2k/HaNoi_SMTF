@@ -1,4 +1,5 @@
 import { SNAPSHOT_STRIDE, type NetworkData, type SignalControllerView, type SignalMode } from '@smtf/shared';
+import { MAX_PRESSURE_MIN_GREEN_S } from '@smtf/sim';
 import { edgeAt, type RoadMap } from '../city3d/road-map.ts';
 import type { Frame } from '../sim/frames.ts';
 import { fmtSo } from '../sim/format.ts';
@@ -120,6 +121,8 @@ export function whoDecides(mode: SignalMode, c: Pick<SignalControllerView, 'manu
   return mode === 'max-pressure' ? 'AI đang quyết định' : mode === 'actuated' ? 'Đèn cảm ứng đang chạy' : 'Đèn chạy giờ cố định';
 }
 
+const MIN_GREEN_NOTE = ` Mỗi lượt phải xanh ít nhất ${MAX_PRESSURE_MIN_GREEN_S} giây mới được đổi.`;
+
 /** Một câu nói vì sao đèn đang như vậy, dựng từ chính số liệu bộ chọn pha dùng. */
 export function explainNow(mode: SignalMode, c: SignalControllerView, streets: readonly string[]): string {
   if (c.manualRemainingS !== null) return `Đang ép tay, còn ${fmtSo(c.manualRemainingS)} giây. Hết giờ thì trả lại cho máy.`;
@@ -135,5 +138,5 @@ export function explainNow(mode: SignalMode, c: SignalControllerView, streets: r
   const top = others.reduce((a, b) => (b.p > a.p ? b : a));
   const gap = Math.round((g.pressure - top.p) * 10);
   const cmp = gap === 0 ? 'ngang với' : gap > 0 ? 'cao hơn' : 'nay đã thấp hơn';
-  return `${name} đang được đi: áp lực ${fmtSo(g.pressure, 1)}, ${cmp} ${streets[top.i] ?? 'hướng kia'} (${fmtSo(top.p, 1)}).`;
+  return `${name} đang được đi: áp lực ${fmtSo(g.pressure, 1)}, ${cmp} ${streets[top.i] ?? 'hướng kia'} (${fmtSo(top.p, 1)}).${gap < 0 ? MIN_GREEN_NOTE : ''}`;
 }

@@ -47,6 +47,8 @@ describe('mô hình giao lộ', () => {
     expect(whoDecides('max-pressure', c)).toBe('AI đang quyết định');
     expect(whoDecides('fixed', c)).not.toContain('AI');
     expect(whoDecides('max-pressure', { manualRemainingS: 4 })).toContain('ép tay');
+    const low = { ...c, groups: c.groups.map((g, i) => ({ ...g, pressure: i * 2 })) };
+    expect(explainNow('max-pressure', low, ['Tràng Tiền', 'Hàng Bài'])).toContain('ít nhất 7 giây');
     const even = { ...c, groups: c.groups.map((g) => ({ ...g, pressure: 0.01 })) };
     expect(explainNow('max-pressure', even, ['Tràng Tiền', 'Hàng Bài'])).toContain('ngang với Hàng Bài');
     expect(explainNow('fixed', c, ['Tràng Tiền', 'Hàng Bài'])).toContain('giờ đặt sẵn');
