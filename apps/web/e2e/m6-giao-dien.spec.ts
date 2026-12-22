@@ -40,7 +40,7 @@ test('M6 giao diện: lớp hiển thị mặc định, nhiệt kẹt, chuột p
   await expect(page.getByTestId('layer-gating')).not.toBeChecked();
   await expect(page.getByTestId('layer-green-wave')).not.toBeChecked();
   // Nhãn Gating thống nhất với layers-store.
-  await expect(page.getByLabel('Gating (vùng điều tiết)')).toBeVisible();
+  await expect(page.getByLabel('Vùng điều phối')).toBeVisible();
 
   await page.getByTestId('sim-scenario').selectOption('sang-cao-diem');
   await page.getByTestId('sim-seed').fill('7');

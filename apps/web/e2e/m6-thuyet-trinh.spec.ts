@@ -95,7 +95,7 @@ test('M6 thuyết trình: chạy hết 6 cảnh tất định, không lỗi cons
       await expect(page.locator('.gating-badge')).toHaveCount(3);
       // Cảnh dùng kịch bản cao điểm tăng dần, tua sẵn 1.800 s nên PI đã bật thật (không chỉ "chờ ngưỡng").
       await expect(page.getByTestId('mfd-active')).toHaveAttribute('data-value', 'true', { timeout: 15_000 });
-      await expect(page.getByTestId('mfd-active')).toHaveText('Đang bật (PI)');
+      await expect(page.getByTestId('mfd-active')).toContainText('Đang điều phối');
       await expect(page.getByTestId('gating-layer')).toHaveAttribute('data-active', 'true');
       await expect(page.locator('.gating-badge[data-active="true"]')).toHaveCount(3);
     }

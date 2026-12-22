@@ -28,6 +28,7 @@ export interface SceneDef {
   advanceSteps?: number; // số bước chạy nhanh khi đang tạm dừng trước khi phát (cảnh cần thời điểm muộn)
 }
 
+const ADVANCE_CHUNK = 50;
 const EDGE_TRANG_TIEN = '9965723:0:f';
 
 export const SCENES: readonly SceneDef[] = Object.freeze([
@@ -57,7 +58,7 @@ export const SCENES: readonly SceneDef[] = Object.freeze([
   },
   {
     id: 'gating', title: 'Gating vùng',
-    caption: 'Cao điểm tải tăng dần: đèn max-pressure kèm điều tiết MFD, bộ PI rút ngắn xanh vào vùng khi mật độ vượt 70% k_c để giữ quanh k_c.',
+    caption: 'Cao điểm tải tăng dần: khi trung tâm bắt đầu đông, điều phối rút ngắn đèn xanh ở 15 lối vào để trung tâm bớt kẹt; đổi lại xe phải chờ lâu hơn ở vòng ngoài.',
     scenarioId: 'cao-diem-tang-dan', seed: 7, signalMode: 'max-pressure', closedEdgeIds: [], gating: true,
     guidanceShare: 0.3, antiHerding: true, emergency: false, focusTab: 'mfd', layers: { gating: true },
     // Tua sẵn 1.800 s (3.600 bước) khi tạm dừng: đến lúc đó tải tăng dần đã kích hoạt PI thật (seed 7).
@@ -83,11 +84,10 @@ export function sceneCommands(scene: SceneDef, network: NetworkData): SimCommand
   ];
   for (const edgeId of scene.closedEdgeIds) cmds.push({ type: 'closeEdge', edgeId });
   if (scene.advanceSteps && scene.advanceSteps > 0) {
-    // Chia nhỏ mỗi lệnh 200 bước: host cho tối đa 1000 nhưng client watchdog 5 s/lệnh nên
-    // bước 1000 có thể quá hạn khi chạy song song trong e2e.
+    // Chia nhỏ lệnh: client bỏ cuộc sau 5 s/lệnh; lúc đông xe 200 bước mất ~1,2 s trên máy rảnh, máy bận dễ quá hạn.
     let left = scene.advanceSteps;
     while (left > 0) {
-      const count = Math.min(200, left);
+      const count = Math.min(ADVANCE_CHUNK, left);
       cmds.push({ type: 'step', count });
       left -= count;
     }

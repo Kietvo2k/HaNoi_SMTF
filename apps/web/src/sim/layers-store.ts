@@ -11,7 +11,7 @@ export interface LayerDef { key: LayerKey; label: string }
 export const LAYER_DEFS: readonly LayerDef[] = Object.freeze([
   { key: 'vehicles', label: 'Xe' },
   { key: 'heat', label: 'Nhiệt kẹt' },
-  { key: 'gating', label: 'Gating (vùng điều tiết)' },
+  { key: 'gating', label: 'Vùng điều phối' },
   { key: 'greenWave', label: 'Làn sóng xanh' },
   { key: 'violations', label: 'Vi phạm' },
 ]);

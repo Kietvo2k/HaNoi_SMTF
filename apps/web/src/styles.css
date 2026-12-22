@@ -92,7 +92,36 @@ dd code { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted
 .violation-table th { color: var(--ink-muted); font-weight: 600; background: var(--inset-bg-mid); }
 .violation-table td:first-child { font-variant-numeric: tabular-nums; color: var(--ink-muted); }
 .violation-table tbody tr:last-child td { border-bottom: 0; }
-.gating-greens { margin: var(--s2) 0 0; padding-left: 1.2em; font-size: var(--t-xs); color: var(--ink-muted); }
+.dispatch { display: grid; gap: var(--s2); --tone: var(--ink-faint); --tone-soft: var(--inset-bg); }
+.dispatch > * { min-width: 0; }
+.dispatch[data-tone='watch'] { --tone: var(--success); --tone-soft: var(--success-soft); }
+.dispatch[data-tone='active'] { --tone: var(--warn); --tone-soft: var(--warn-soft); }
+.dispatch[data-tone='over'] { --tone: var(--danger); --tone-soft: var(--danger-soft); }
+.dispatch dl { margin: 0; }
+.dispatch h3 { margin: var(--s2) 0 0; }
+.dispatch-switch { justify-content: space-between; color: var(--ink); font-size: 13px; cursor: pointer; }
+.dispatch-status { padding: var(--s3); border-radius: var(--r-md); background: var(--tone-soft); }
+.dispatch-status strong { color: var(--tone); font-size: var(--t-md); line-height: 1.3; }
+.dispatch-status p { margin-top: var(--s1); font-size: 13px; }
+.dispatch-density { display: flex; align-items: baseline; gap: var(--s2); font-size: 13px; color: var(--ink-muted); }
+.dispatch-density b { font-size: var(--t-xl); line-height: 1; color: var(--tone); font-variant-numeric: tabular-nums; }
+.dispatch-density > :last-child { margin-left: auto; }
+.dispatch-gauge { position: relative; height: 10px; border-radius: var(--r-pill); background: var(--track-bg); }
+.dispatch-gauge .fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--tone); transition: width 0.3s; }
+.dispatch-gauge .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink-faint); }
+.dispatch-gauge .mark.target { background: var(--ink); }
+.dispatch-demo { width: 100%; }
+.trend-chart { display: block; width: 100%; height: auto; border-radius: var(--r-sm); background: var(--chart-bg); }
+.trend-area { fill: var(--tone-soft); }
+.trend-line { fill: none; stroke: var(--tone); stroke-width: 1.5; }
+.gate-list { list-style: none; margin: 0; padding: 0; max-height: 196px; overflow-y: auto; font-size: 13px; }
+.gate-list li { display: flex; align-items: center; gap: var(--s2); padding: 5px 2px; border-bottom: 1px solid var(--glass-border); }
+.gate-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gate-list .time { color: var(--ink-muted); font-size: var(--t-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gate-list .lamp { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--accent); }
+.gate-list [data-open='true'] .lamp { background: var(--signal-green); }
+.gate-list [data-open='false'] .lamp { background: var(--signal-red); }
+.dispatch summary { cursor: pointer; font-size: var(--t-xs); color: var(--ink-muted); }
 .mfd-bg { fill: var(--chart-bg); stroke: var(--glass-border); }
 .mfd-axis { stroke: var(--chart-axis); }
 .mfd-kc { stroke: var(--signal-red); stroke-dasharray: 4 3; }
@@ -142,8 +171,18 @@ dd code { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted
 .gating-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gating-polygon { fill: var(--gating-fill); stroke: var(--gating-idle); stroke-width: 2; stroke-dasharray: 8 5; }
 .gating-polygon.is-active { fill: var(--success-soft); stroke: var(--gating-active); }
-.gating-badge { position: absolute; transform: translate(-50%, -50%); width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; background: var(--panel-strong); border: 1px solid var(--glass-border-strong); color: var(--ink); box-shadow: var(--shadow-pop); }
-.gating-badge.active { background: var(--success); color: var(--bg-deep); border-color: var(--success); box-shadow: 0 0 0 3px var(--success-soft); }
+.gating-badge, .gating-meter { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: auto; box-shadow: var(--shadow-pop); }
+.gating-badge { min-width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; font-style: normal; background: var(--panel-strong); border: 2px solid var(--accent-strong); color: var(--ink); }
+.gating-badge.active { background: var(--accent-strong); color: var(--accent-ink); }
+.gating-meter { border-radius: 4px; width: 14px; height: 14px; background: var(--panel-strong); border: 2px solid var(--glass-border-strong); }
+.gating-meter.green { background: var(--signal-green); border-color: var(--bg-deep); }
+.gating-meter.red { background: var(--signal-red); border-color: var(--bg-deep); }
+.gating-legend { position: absolute; top: 44px; left: var(--s2); display: grid; gap: var(--s1); padding: var(--s2) 10px; border-radius: var(--r-md); background: var(--map-pill); border: 1px solid var(--glass-border); font-size: var(--t-xs); color: var(--ink); }
+.gating-legend span { display: flex; align-items: center; gap: var(--s2); }
+.gating-legend i { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+.gating-legend .signal { border-radius: 50%; background: var(--accent-strong); }
+.gating-legend .open { background: var(--signal-green); }
+.gating-legend .hold { background: var(--signal-red); }
 .violation-marker { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--violation-dot); border: 2px solid var(--marker-stroke); transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--danger-soft); }
 .heat-legend { position: absolute; left: var(--s3); bottom: 34px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; max-width: min(380px, calc(100% - 24px)); padding: 6px 10px; border-radius: var(--r-md); background: var(--map-pill); border: 1px solid var(--glass-border); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); font-size: 11px; color: var(--ink); pointer-events: none; box-shadow: var(--shadow-pop); }
 .heat-legend-note { flex-basis: 100%; margin: 0; font-size: 10px; color: var(--ink-muted); }

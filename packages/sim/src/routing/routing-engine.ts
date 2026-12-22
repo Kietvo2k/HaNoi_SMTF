@@ -92,6 +92,9 @@ export class RoutingEngine {
     if (app === 1) this.chooseInitialRoute(st, slot, dest);
   }
 
+  /** Các đường rẻ nhất từ đầu cạnh `edge` tới nút đích theo chi phí hiện tại (có bộ đệm). */
+  pathsFrom(edge: number, dest: number): readonly KPath[] { return this.kPathsFor(edge, dest); }
+
   private kPathsFor(edge: number, dest: number): KPath[] {
     const cacheKey = edge * this.graph.nodeCount + dest;
     let paths = this.initCache.get(cacheKey);

@@ -5,7 +5,8 @@ import regionJson from '../../../../data/hoan-kiem/gating-region.json';
 import { fmtSo } from './format.ts';
 import { nodeDisplayName } from './node-label.ts';
 
-// Lớp viền vùng điều tiết + biểu tượng nút cửa ngõ (đậm khi đang gating) trên bản đồ (spec 5.3, 6).
+// Lớp viền vùng điều tiết + biểu tượng nút cửa ngõ (đậm khi đang gating) trên bản đồ (spec 5.3, 6),
+// cộng điểm meter (lối vào không đèn có đèn điều tiết lắp thêm, M8): xanh/đỏ theo trạng thái thật.
 type Props = { map: MapLibreMap | null; network: NetworkData; mfd: MfdView | null };
 type Pt = [number, number];
 
@@ -62,6 +63,12 @@ export function GatingLayer({ map, network, mfd }: Props) {
     return network.nodes.filter((n) => gw.has(n.id) || (mfd?.gatewayNodeIds.includes(n.id) ?? false));
   }, [network, mfd]);
 
+  const meterNodes = useMemo(() => {
+    const ids = new Set<string>((regionJson as { meters?: Array<{ nodeId: string }> }).meters?.map((m) => m.nodeId) ?? []);
+    for (const id of mfd?.meterNodeIds ?? []) ids.add(id);
+    return network.nodes.filter((n) => ids.has(n.id));
+  }, [network, mfd]);
+
   const projected = useMemo(() => {
     if (!map) return [];
     void tick;
@@ -73,6 +80,12 @@ export function GatingLayer({ map, network, mfd }: Props) {
     void tick;
     return gatewayNodes.map((n) => ({ node: n, p: map.project([n.lon, n.lat]) }));
   }, [map, gatewayNodes, tick]);
+
+  const meters = useMemo(() => {
+    if (!map) return [];
+    void tick;
+    return meterNodes.map((n) => ({ node: n, p: map.project([n.lon, n.lat]) }));
+  }, [map, meterNodes, tick]);
 
   return (
     <div className="gating-layer" data-testid="gating-layer" data-active={String(mfd?.active ?? false)}>
@@ -96,12 +109,31 @@ export function GatingLayer({ map, network, mfd }: Props) {
             data-testid={`gating-badge-${node.id}`}
             data-active={String(active)}
             style={{ left: p.x, top: p.y }}
-            title={active ? `Cửa ngõ ${name} đang gating: xanh vào ${fmtSo(green ?? 0, 1)} s` : `Cửa ngõ ${name}`}
+            title={active ? `${name}: đèn xanh vào ${fmtSo(green ?? 0)} giây` : `${name}: chưa giữ xe`}
           >
-            {active ? '⇄' : '○'}
+            {active ? fmtSo(green ?? 0) : ''}
           </div>
         );
       })}
+      {meters.map(({ node, p }) => {
+        const green = mfd?.active ? mfd.meterGreenS?.[node.id] : undefined;
+        const state = green === undefined ? 'off' : mfd?.meterOpen?.[node.id] ? 'green' : 'red';
+        return (
+          <div
+            key={node.id}
+            className={`gating-meter ${state}`}
+            data-testid={`gating-meter-${node.id}`}
+            data-state={state}
+            style={{ left: p.x, top: p.y }}
+            title={`${nodeDisplayName(network, node.id)}: ${green === undefined ? 'chưa giữ xe' : green < 1 ? 'gần như đóng' : `đèn xanh ${fmtSo(green)} giây mỗi 30 giây`}`}
+          />
+        );
+      })}
+      <div className="gating-legend">
+        <span><i className="signal" />Đèn có sẵn, số giây xanh</span>
+        <span><i className="open" />Cho vào</span>
+        <span><i className="hold" />Đang giữ</span>
+      </div>
     </div>
   );
 }

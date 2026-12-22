@@ -166,6 +166,7 @@ export interface MfdView {
   k: number; q: number; kc: number; active: boolean; enabled: boolean;
   u: number; uMin: number; uMax: number; areaKm: number; method: string;
   gatewayNodeIds: string[]; greenByNode: Record<string, number> | null;
+  meterNodeIds: string[]; meterGreenS: Record<string, number> | null; meterOpen: Record<string, boolean> | null; // M8: đèn điều tiết lối không đèn
   history: MfdHistoryPoint[];
 }
 

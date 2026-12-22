@@ -1,6 +1,7 @@
 import { describeDecision, makeNodeLabel } from '@smtf/sim';
-import type { DecisionRecord, MfdView, NetworkData, ViolationRecord } from '@smtf/shared';
+import type { DecisionRecord, MfdView, NetworkData, SimCommand, ViolationRecord } from '@smtf/shared';
 import { useMemo, type KeyboardEvent } from 'react';
+import { DispatchPanel } from './DispatchPanel.tsx';
 import { fmtSo, mmss } from './format.ts';
 import { KpiPanel } from './KpiPanel.tsx';
 import { LayersPanel } from './LayersPanel.tsx';
@@ -13,13 +14,15 @@ type Props = {
   decisions: DecisionRecord[];
   violations: ViolationRecord[];
   explainMeta: { dropped: number; suppressed: number; nextSeq: number };
+  send: (cmd: SimCommand) => Promise<void>;
+  onDispatchDemo: () => Promise<void>;
   tab: InfoTab;
   onTabChange: (tab: InfoTab) => void;
 };
 
 const TABS: ReadonlyArray<{ id: Tab; label: string; testId: string }> = [
   { id: 'kpi', label: 'KPI', testId: 'tab-kpi' },
-  { id: 'mfd', label: 'MFD', testId: 'tab-mfd' },
+  { id: 'mfd', label: 'Điều phối', testId: 'tab-mfd' },
   { id: 'explain', label: 'Vì sao', testId: 'tab-explain' },
   { id: 'violations', label: 'Vi phạm', testId: 'tab-violations' },
   { id: 'layers', label: 'Lớp hiển thị', testId: 'tab-layers' },
@@ -27,41 +30,7 @@ const TABS: ReadonlyArray<{ id: Tab; label: string; testId: string }> = [
 const KIND_LABEL: Record<string, string> = { red_light: 'Vượt đèn đỏ', wrong_way: 'Đi sai chiều', banned_left_turn: 'Rẽ trái cấm' };
 const CLASS_LABEL: Record<string, string> = { motorbike: 'Xe máy', car: 'Ô tô', bus: 'Buýt' };
 
-export function mfdKcLabelProps(kcX: number, width: number): { x: number; anchor: 'start' | 'end' } {
-  return kcX > width - 58 ? { x: kcX - 4, anchor: 'end' } : { x: kcX + 3, anchor: 'start' };
-}
-
-function MfdChart({ mfd }: { mfd: MfdView }) {
-  const pts = mfd.history;
-  const W = 276;
-  const H = 150;
-  const pad = 30;
-  const maxK = Math.max(mfd.kc, mfd.k, ...pts.map((p) => p.k), 1) * 1.1;
-  const maxQ = Math.max(mfd.q, ...pts.map((p) => p.q), 1) * 1.1;
-  const sx = (k: number): number => pad + (k / maxK) * (W - pad - 8);
-  const sy = (q: number): number => H - 20 - (q / maxQ) * (H - pad - 8);
-  const poly = pts.map((p) => `${sx(p.k).toFixed(1)},${sy(p.q).toFixed(1)}`).join(' ');
-  const kcX = sx(mfd.kc);
-  const kcLabel = mfdKcLabelProps(kcX, W);
-  return (
-    <svg className="mfd-chart" data-testid="mfd-chart" width={W} height={H} role="img" aria-label="Đồ thị MFD vùng">
-      <rect className="mfd-bg" x={0} y={0} width={W} height={H} />
-      <line className="mfd-axis" x1={pad} y1={H - 20} x2={W - 4} y2={H - 20} />
-      <line className="mfd-axis" x1={pad} y1={8} x2={pad} y2={H - 20} />
-      <line className="mfd-kc" data-testid="mfd-kc-line" x1={kcX} y1={8} x2={kcX} y2={H - 20} />
-      <text className="mfd-kc-label" x={kcLabel.x} y={16} textAnchor={kcLabel.anchor}>k_c {fmtSo(mfd.kc, 1)}</text>
-      <polyline className="mfd-line" points={poly} />
-      <circle
-        className={`mfd-current${mfd.active ? ' is-active' : ''}`}
-        data-testid="mfd-current" data-k={mfd.k} data-q={mfd.q} cx={sx(mfd.k)} cy={sy(mfd.q)} r={4.5}
-      />
-      <text className="mfd-label" x={W / 2} y={H - 4} textAnchor="middle">k (PCU/km/làn)</text>
-      <text className="mfd-label" x={10} y={14}>q (PCU/giờ/làn)</text>
-    </svg>
-  );
-}
-
-export function InfoTabs({ network, mfd, decisions, violations, explainMeta, tab, onTabChange }: Props) {
+export function InfoTabs({ network, mfd, decisions, violations, explainMeta, send, onDispatchDemo, tab, onTabChange }: Props) {
   const nodeLabel = useMemo(() => makeNodeLabel(network), [network]);
   const recentDecisions = useMemo(() => decisions.slice(-80).reverse(), [decisions]);
   const recentViolations = useMemo(() => violations.slice(-100).reverse(), [violations]);
@@ -109,28 +78,8 @@ export function InfoTabs({ network, mfd, decisions, violations, explainMeta, tab
       )}
       {tab === 'mfd' && (
         <div {...panelProps('mfd', 'panel-mfd')}>
-          <h3>MFD vùng quanh hồ</h3>
-          {!mfd ? <p className="empty-state">Chưa cấu hình vùng điều tiết.</p> : (
-            <>
-              <dl>
-                <dt>Mật độ k (PCU/km/làn)</dt><dd data-testid="mfd-k" data-value={mfd.k}>{fmtSo(mfd.k, 2)}</dd>
-                <dt>Mục tiêu k_c</dt><dd data-testid="mfd-kc" data-value={mfd.kc}>{fmtSo(mfd.kc, 2)}</dd>
-                <dt>Lưu lượng q (PCU/giờ/làn)</dt><dd data-testid="mfd-q" data-value={mfd.q}>{fmtSo(mfd.q, 0)}</dd>
-                <dt>Điều tiết</dt><dd data-testid="mfd-active" data-value={String(mfd.active)}>{mfd.enabled ? (mfd.active ? 'Đang bật (PI)' : 'Chờ ngưỡng 70% k_c') : 'Đã tắt'}</dd>
-                <dt>u cho phép</dt><dd data-testid="mfd-u" data-value={mfd.u}>{fmtSo(mfd.u, 1)} PCU/chu kỳ ({fmtSo(mfd.uMin, 1)}–{fmtSo(mfd.uMax, 1)})</dd>
-                <dt>Dung tích vùng</dt><dd>{fmtSo(mfd.areaKm, 2)} km·làn</dd>
-              </dl>
-              <MfdChart mfd={mfd} />
-              <p className="hint">Phương pháp k_c: {mfd.method}</p>
-              {mfd.active && mfd.greenByNode && (
-                <ul className="gating-greens">
-                  {Object.entries(mfd.greenByNode).map(([node, green]) => (
-                    <li key={node}>Cửa ngõ {nodeLabel(node)}: xanh vào {fmtSo(green, 1)} s</li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
+          <h3>Điều phối xe vào trung tâm</h3>
+          <DispatchPanel network={network} mfd={mfd} send={send} onDemo={onDispatchDemo} />
         </div>
       )}
       {tab === 'explain' && (
