@@ -32,7 +32,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(e.message));
 
 const t0 = Date.now();
-await page.goto(`${base}/?debug=1&full=1&quality=${quality}&city3d=1`);
+await page.goto(`${base}/?debug=1&full=1&quality=${quality}`);
 await page.locator('[data-map-ready="true"]').waitFor({ timeout: 60_000 });
 if (!process.env.NO_SIM) {
   // Trang tự nạp kịch bản mặc định ngay sau 'ready' nên trạng thái có thể đã là 'paused': chờ worker sẵn sàng.

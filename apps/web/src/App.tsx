@@ -36,9 +36,8 @@ import { SCENES, sceneCommands, type SceneDef } from './present/scenes.ts';
 
 const stats = networkStats(network);
 
-// M8: cảnh thành phố 3D mới bật bằng ?city3d=1. CHƯA là mặc định: e2e m7-3d (3.000 xe ≥ 20 FPS) chưa đạt ổn định trên cảnh mới
-// (số đo thật ghi trong plan M8), nên "Chế độ 3D" mặc định vẫn là cảnh bản đồ nghiêng M7.
-const CITY3D = new URLSearchParams(window.location.search).has('city3d');
+// "Chế độ 3D" mở cảnh thành phố M8 (người dùng duyệt 21/12). Cảnh bản đồ nghiêng M7 giữ ở ?map3d=old.
+const CITY3D = new URLSearchParams(window.location.search).get('map3d') !== 'old';
 const NO_IDS: readonly number[] = [];
 const City3D = lazy(() => import('./city3d/City3D.tsx').then((m) => ({ default: m.City3D })));
 
