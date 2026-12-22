@@ -16,6 +16,7 @@ import { addStopMarks, stopMarkSpecs, type NetLite } from './stoplines.ts';
 import { addLakeKerb } from './lake-kerb.ts';
 import { isRiverPoly } from './river.ts';
 import { findIsland, makeHeritageHide, towerSites } from './heritage.ts';
+import { labelAnchors } from './label-anchors.ts';
 import { addInkStand, addIslandTemple, addPenTower, INK_STAND_OFFSET } from './temple-model.ts';
 
 // Dựng hình thành phố ngoài luồng chính: tải JSON, tam giác hoá đường/nước/nhà, rải cây và đèn.
@@ -85,6 +86,9 @@ async function run(msg: WorkerIn): Promise<void> {
 
   progress(0.35, 'Dựng mặt đường và cầu');
   const elev = makeBridgeElevation(roads);
+  const ngocSon = meta.landmarks.find((l) => l.id === 'den-ngoc-son');
+  const island = ngocSon ? findIsland(water, [ngocSon.x, ngocSon.y]) : null;
+  post({ t: 'anchors', anchors: labelAnchors({ landmarks: meta.landmarks, buildings, roads, island, elev }) });
   const byChunk = new Map<string, CityRoad[]>();
   for (const r of roads) {
     const m = (r.p.length >> 2) << 1;
@@ -115,8 +119,6 @@ async function run(msg: WorkerIn): Promise<void> {
   progress(0.5, 'Dựng nhà');
   const chunks = new Map<string, CityBuilding[]>();
   const keep = makeBuildingKeep(roads, waterIdx, { x0: bx0, y0: by0, x1: bx1, y1: by1 });
-  const ngocSon = meta.landmarks.find((l) => l.id === 'den-ngoc-son');
-  const island = ngocSon ? findIsland(water, [ngocSon.x, ngocSon.y]) : null;
   const hide = island ? makeHeritageHide(buildings, island) : () => false;
   for (const b of buildings) {
     if (!keep(b) || hide(b)) continue;

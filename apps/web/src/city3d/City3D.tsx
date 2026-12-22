@@ -152,6 +152,7 @@ export function City3D({ enabled, network, frames, signals, emergencyIds, showVe
           if (m.t === 'progress') setProgress({ p: m.p, label: m.label });
           else if (m.t === 'mesh') s.addMesh(m);
           else if (m.t === 'meta') { s.setMeta(m.meta); debug.meta = m.meta; }
+          else if (m.t === 'anchors') s.setAnchors(m.anchors);
           else if (m.t === 'trees') s.setTrees(m.pts);
           else if (m.t === 'lamps') s.setLamps(m.pts);
           else if (m.t === 'df') s.setRiverField(m.nx, m.ny, m.data, m.box);

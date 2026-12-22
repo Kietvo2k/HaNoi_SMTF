@@ -4,7 +4,7 @@ import type { CityBuilding, CityMeta, CityPoly } from './city-types.ts';
 import { findIsland, towerSites } from './heritage.ts';
 import { MeshBuilder } from './mesh-builder.ts';
 import { inRing } from './spatial.ts';
-import { addInkStand, addIslandTemple, addPenTower, PEN_TIERS } from './temple-model.ts';
+import { addInkStand, addIslandTemple, addPenTower, HALL_TOP_M, PEN_TIERS } from './temple-model.ts';
 
 const load = <T>(name: string): T => JSON.parse(readFileSync(new URL(`../../../../data/hoan-kiem/city/${name}`, import.meta.url), 'utf8')) as T;
 const water = load<CityPoly[]>('water.json');
@@ -66,5 +66,13 @@ describe('Tháp Bút và Đài Nghiên', () => {
     expect(d.triangles).toBeGreaterThan(20);
     expect(b.maxY).toBeGreaterThan(2.5);
     expect(b.maxY).toBeLessThan(4.5);
+  });
+});
+
+describe('cao độ nóc đền khớp hằng số dùng để neo nhãn', () => {
+  it('đỉnh mô hình đảo = HALL_TOP_M', () => {
+    const mb = new MeshBuilder(true);
+    addIslandTemple(mb, island);
+    expect(Math.max(...Array.from({ length: mb.pos.length / 3 }, (_, i) => mb.pos[i * 3 + 1]!))).toBeCloseTo(HALL_TOP_M, 2);
   });
 });

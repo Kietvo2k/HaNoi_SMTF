@@ -50,6 +50,7 @@ export class CityScene {
   private labels: Labels | null = null;
   private bounds: [number, number, number, number] = [-900, -1700, 3900, 2700];
   private landmarks = new Map<string, [number, number]>();
+  private names = new Map<string, string>();
   private heightAt: (x: number, north: number) => number = () => 0;
   private raf = 0;
   private last = performance.now();
@@ -128,8 +129,15 @@ export class CityScene {
     shared.edge.value = new Vector4(meta.boundsM[0], -meta.boundsM[3], meta.boundsM[2], -meta.boundsM[1]);
     this.landmarks = new Map(meta.landmarks.map((l) => [l.id, [l.x, l.y]]));
     this.labels?.dispose();
-    this.labels = new Labels(this.host, meta.landmarks.map((l) => ({ id: l.id, name: l.name, x: l.x, z: -l.y, y: 28 })));
+    this.names = new Map(meta.landmarks.map((l) => [l.id, l.name]));
+    this.setAnchors(meta.landmarks.map((l) => ({ id: l.id, x: l.x, y: l.y, h: 12 })));
     this.setView('mac-dinh');
+  }
+
+  /** Nhãn địa danh neo đúng tâm đối tượng (label-anchors.ts); trước khi worker gửi neo thì dùng toạ độ OSM thô. */
+  setAnchors(anchors: ReadonlyArray<{ id: string; x: number; y: number; h: number }>): void {
+    this.labels?.dispose();
+    this.labels = new Labels(this.host, anchors.map((a) => ({ id: a.id, name: this.names.get(a.id) ?? a.id, x: a.x, z: -a.y, y: a.h })));
   }
 
   addMesh(m: MeshMsg): void {

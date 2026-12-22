@@ -4,6 +4,8 @@ import { hipTier, pillar, pyramid, slab, TEMPLE_COLORS as C, type Pt } from './t
 // Cụm Ngọc Sơn dựng tay: đền thấp một tầng thân + hai tầng mái ngói đỏ sẫm, cổng Đắc Nguyệt lâu đầu cầu Thê Húc,
 // đình Trấn Ba ở đầu bắc đảo; Tháp Bút và Đài Nghiên ở bờ đông. Vị trí tính theo hộp bao vòng đảo nên bám dữ liệu.
 export const PEN_TIERS = 5;
+/** Cao độ nóc đền chính (m) — nhãn neo cao hơn ~3 m. */
+export const HALL_TOP_M = 6.9;
 /** Đài Nghiên đứng trên lối đi đầu cầu, lệch so với Tháp Bút (m, [Đông, Bắc]). */
 export const INK_STAND_OFFSET: Pt = [-20.5, 3.5];
 
@@ -47,13 +49,19 @@ function pavilion(mb: MeshBuilder, c: Pt): void {
   hipTier(mb, c, 3.0, 3.0, 3.0, 1.7, 0.14, 0.14, 0.4, C.roof);
 }
 
+/** Tâm đền chính trên đảo (m, [Đông, Bắc]). */
+export function hallCenter(island: readonly number[]): Pt {
+  const b = bbox(island);
+  return [b.x0 + (b.x1 - b.x0) * 0.395, b.n0 + (b.n1 - b.n0) * 0.613];
+}
+
 /** Toàn bộ công trình trên đảo Ngọc (đỉnh cao nhất ≤ 8 m). */
 export function addIslandTemple(mb: MeshBuilder, island: readonly number[]): void {
   const b = bbox(island);
   const w = b.x1 - b.x0;
   const h = b.n1 - b.n0;
   slab(mb, [b.x0 + w * 0.564, b.n0 + h * 0.594], 0, w * 0.307, h * 0.145, 0.14, C.yard);
-  mainHall(mb, [b.x0 + w * 0.395, b.n0 + h * 0.613]);
+  mainHall(mb, hallCenter(island));
   moonGate(mb, [b.x0 + w * 0.837, b.n0 + h * 0.767]);
   pavilion(mb, [b.x0 + w * 0.586, b.n0 + h * 0.178]);
 }
