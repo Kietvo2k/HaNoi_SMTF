@@ -1,11 +1,9 @@
 import { SNAPSHOT_STRIDE } from '@smtf/shared';
-import type { FramePair } from '../sim/frames.ts';
+import { framesAt, type FramePair } from '../sim/frames.ts';
 import { shiftToDisplay, type RoadMap } from './road-map.ts';
 
 // Vị trí vẽ của xe: lấy từ ảnh chụp sim, ánh xạ qua bản đồ nút giao (xe dừng sau vạch, qua nút mượt) rồi nội suy
 // giữa ảnh trước và ảnh mới nhất như lớp 2D; toàn bộ là hàm thuần để kiểm thử.
-const MIN_PERIOD_MS = 100;
-const MAX_PERIOD_MS = 600;
 
 const lerpAngle = (a: number, b: number, t: number): number => {
   let d = b - a;
@@ -31,12 +29,9 @@ function mapOne(map: RoadMap | null, x: number, north: number, heading: number, 
 export function sampleVehicles(
   frames: FramePair, now: number, map: RoadMap | null, cache: Map<number, string>, out: Float32Array,
 ): number {
-  const curr = frames.curr;
-  if (!curr) return 0;
-  const prev = frames.prev;
-  const measured = prev ? curr.receivedAt - prev.receivedAt : MIN_PERIOD_MS;
-  const periodMs = Math.min(MAX_PERIOD_MS, Math.max(MIN_PERIOD_MS, measured));
-  const t = Math.min(1, Math.max(0, (now - curr.receivedAt) / periodMs));
+  const at = framesAt(frames, now);
+  if (!at) return 0;
+  const { prev, curr, t } = at;
   if (cache.size > 12000) cache.clear();
   for (let k = 0; k < curr.count; k++) {
     const o = k * SNAPSHOT_STRIDE;

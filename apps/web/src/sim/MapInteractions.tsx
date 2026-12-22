@@ -3,7 +3,7 @@ import type { Map as MapLibreMap, MapMouseEvent } from 'maplibre-gl';
 import { useEffect, useMemo, useState } from 'react';
 import { useClosedEdges } from './closed-store.ts';
 import { setEdgeClosed } from './edge-commands.ts';
-import type { FramePair } from './frames.ts';
+import { displayedFrame, type FramePair } from './frames.ts';
 import { buildHeatIndex } from './heat.ts';
 import type { EdgeProps } from '../map/network-geojson.ts';
 import { makeProjector, toScreen } from './projector.ts';
@@ -32,7 +32,7 @@ export function MapInteractions({ map, frames, origin, network, send, onSelectEd
     const onClick = (ev: MapMouseEvent): void => {
       setMenu(null);
       if (!origin || !index) { onSelectVehicle(null); return; }
-      const p = pickVehicle(frames.curr, (ll) => map.project(ll), origin, ev.point.x, ev.point.y, 16);
+      const p = pickVehicle(displayedFrame(frames, performance.now()), (ll) => map.project(ll), origin, ev.point.x, ev.point.y, 16);
       onSelectVehicle(p ? describeVehicle(network, index, p) : null);
     };
     const onContext = (ev: MapMouseEvent): void => {
@@ -68,7 +68,7 @@ export function MapInteractions({ map, frames, origin, network, send, onSelectEd
         return { x: p.x, y: p.y };
       },
       firstVehicle: () => {
-        const f = frames.curr;
+        const f = displayedFrame(frames, performance.now());
         if (!f || !origin || f.count === 0) return null;
         const proj = makeProjector(origin, (ll) => map.project(ll));
         const [x, y] = toScreen(proj, f.buf[1]!, f.buf[2]!);

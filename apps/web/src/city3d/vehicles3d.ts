@@ -2,7 +2,7 @@ import { SNAPSHOT_STRIDE } from '@smtf/shared';
 import {
   BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial,
 } from 'three';
-import type { FramePair } from '../sim/frames.ts';
+import { bufferNeed, type FramePair } from '../sim/frames.ts';
 import { patchVehicle } from './shaders.ts';
 import { buildBeacon, buildVehicleModel, VARIANTS, type VehicleModel } from './vehicle-models.ts';
 import type { RoadMap } from './road-map.ts';
@@ -101,12 +101,12 @@ export class Vehicles3D {
     this.beacon.visible = false;
     if (!o.show || !frame) return { vehicles: 0, byClass };
 
-    const need = frame.count * SNAPSHOT_STRIDE;
+    const need = bufferNeed(frames);
     if (this.scratch.length < need) {
       this.scratch = new Float32Array(need * 2);
-      this.slot = new Int16Array(frame.count * 2);
+      this.slot = new Int16Array((need / SNAPSHOT_STRIDE) * 2);
     }
-    if (this.slot.length < frame.count) this.slot = new Int16Array(frame.count * 2);
+    if (this.slot.length < need / SNAPSHOT_STRIDE) this.slot = new Int16Array((need / SNAPSHOT_STRIDE) * 2);
     if (this.counts.length !== this.entries.length) this.counts = new Int32Array(this.entries.length);
     this.counts.fill(0);
     const n = sampleVehicles(frames, o.now, o.roadMap ?? null, this.edgeCache, this.scratch);

@@ -8,30 +8,17 @@ import { buildHeatIndex, HEAT_TAU_S, sampleHeat, type HeatIndex, type HeatSmooth
 // Lớp nhiệt kẹt trên bản đồ (spec mục 6): tô màu từng cạnh theo v/c đã làm mượt 10 s.
 const REFRESH_MS = 400;
 const LANE_WIDTH_M = 3.2;
-type HeatFC = {
-  type: 'FeatureCollection';
-  features: Array<{
-    type: 'Feature';
-    properties: { id: string; lanes: number; widthM: number; offsetM: number; vc: number };
-    geometry: { type: 'LineString'; coordinates: Array<[number, number]> };
-  }>;
-};
+const LEVELS = 20; // chỉ cập nhật cạnh đổi ít nhất 1/20 thang, khỏi dựng lại cả lớp mỗi nhịp
 
-function heatData(network: NetworkData, twoWay: Set<string>, values: Float32Array): HeatFC {
+function heatShape(network: NetworkData, twoWay: Set<string>) {
   return {
-    type: 'FeatureCollection',
-    features: network.edges.map((e, i) => {
+    type: 'FeatureCollection' as const,
+    features: network.edges.map((e) => {
       const lanes = Math.max(1, e.lanes);
       return {
-        type: 'Feature',
-        properties: {
-          id: e.id,
-          lanes: e.lanes,
-          widthM: lanes * LANE_WIDTH_M + 0.6,
-          offsetM: twoWay.has(e.id) ? (lanes * LANE_WIDTH_M) / 2 : 0,
-          vc: Math.min(1, Math.max(0, values[i] ?? 0)),
-        },
-        geometry: { type: 'LineString', coordinates: e.coords },
+        type: 'Feature' as const,
+        properties: { id: e.id, widthM: lanes * LANE_WIDTH_M, offsetM: twoWay.has(e.id) ? (lanes * LANE_WIDTH_M) / 2 : 0 },
+        geometry: { type: 'LineString' as const, coordinates: e.coords },
       };
     }),
   };
@@ -50,19 +37,20 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
     if (!map || !index) return;
     const container = map.getContainer();
     if (!map.getSource('nhiet')) {
-      map.addSource('nhiet', { type: 'geojson', data: heatData(network, twoWay, new Float32Array(index.edges.length)) });
+      map.addSource('nhiet', { type: 'geojson', promoteId: 'id', data: heatShape(network, twoWay) });
     }
     if (!map.getLayer('nhiet')) {
       const css = getComputedStyle(document.documentElement);
       const col = (name: string): string => css.getPropertyValue(name).trim();
       map.addLayer({
         id: 'nhiet', type: 'line', source: 'nhiet',
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        layout: { 'line-join': 'round', 'line-cap': 'butt' },
         paint: {
-          'line-color': ['interpolate', ['linear'], ['get', 'vc'], 0, col('--heat-free'), 0.5, col('--heat-mid'), 1, col('--heat-busy')],
+          'line-color': ['interpolate', ['linear'], ['coalesce', ['feature-state', 'vc'], 0], 0.3, col('--heat-free'), 0.55, col('--heat-mid'), 0.9, col('--heat-busy')],
           'line-width': roadWidthExpression('widthM', 2.5),
           'line-offset': roadOffsetExpression('offsetM'),
-          'line-opacity': 0.72,
+          // Đường thông thì để nguyên màu mặt đường; chỉ đoạn đang chậm mới tô.
+          'line-opacity': ['interpolate', ['linear'], ['coalesce', ['feature-state', 'vc'], 0], 0.18, 0, 0.35, 0.85],
         },
       }, map.getLayer('pho-di-bo') ? 'pho-di-bo' : undefined);
     }
@@ -75,6 +63,7 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
     let timer: ReturnType<typeof setInterval> | null = null;
     if (visible) {
       let smoothed: HeatSmoothState | null = null;
+      const shown = new Int8Array(index.edges.length).fill(-1);
       const sample = (): void => {
         const f = frames.curr;
         if (!f) return;
@@ -82,8 +71,13 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
         const next = sampleHeat(index, f.buf, f.count, f.simTimeS, smoothed, HEAT_TAU_S);
         if (next === smoothed) return;
         smoothed = next;
-        const src = map.getSource('nhiet') as unknown as { setData(d: unknown): void } | undefined;
-        src?.setData(heatData(network, twoWay, smoothed.values));
+        if (!map.getSource('nhiet')) return;
+        smoothed.values.forEach((v, i) => {
+          const level = Math.round(Math.min(1, Math.max(0, v)) * LEVELS);
+          if (shown[i] === level) return;
+          shown[i] = level;
+          map.setFeatureState({ source: 'nhiet', id: network.edges[i]!.id }, { vc: level / LEVELS });
+        });
         let max = 0;
         let sum = 0;
         for (const v of smoothed.values) { if (v > max) max = v; sum += v; }
@@ -109,13 +103,10 @@ export function HeatLayer({ map, frames, origin, network, visible }: Props) {
 
   if (!visible) return null;
   return (
-    <div className="heat-legend" data-testid="heat-legend" aria-label="Thang nhiệt kẹt">
-      <span>Thông thoáng</span>
+    <div className="heat-legend" data-testid="heat-legend" aria-label="Thang mức kẹt" title="Mật độ xe so với mật độ kẹt giả định 0,14 PCU/m/làn">
+      <span>Chậm</span>
       <span className="heat-scale" aria-hidden="true" />
       <span>Kẹt</span>
-      <p className="heat-legend-note" data-testid="heat-proxy-note">
-        v/c là proxy: mật độ PCU / mật độ kẹt giả định 0,14 PCU/m/làn.
-      </p>
     </div>
   );
 }
