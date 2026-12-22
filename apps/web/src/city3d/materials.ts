@@ -2,6 +2,7 @@ import { DoubleSide, MeshStandardMaterial, Vector4, type MeshStandardMaterialPar
 import { LAYER_COLORS as C, WATER_COLORS as W } from './palette.ts';
 import type { LayerId } from './protocol.ts';
 import { patchBuilding, patchEdgeFog, patchGround, patchWater, riverDistanceTexture, type GroundUniforms, type WaterUniforms } from './shaders.ts';
+import { bankStyle, type BankStyle } from './water-look.ts';
 import { groundTexture, waterNormalTexture, windowAtlas } from './textures.ts';
 
 export interface CityMaterials {
@@ -26,13 +27,13 @@ export function createMaterials(maxAnisotropy = 8): CityMaterials {
   const building = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, map: atlas.map });
   patchBuilding(building, atlas.pane);
   const waterUniforms: WaterUniforms = { bank: { value: riverDistanceTexture(null) }, box: { value: new Vector4(0, 0, 1, 1) } };
-  const water = (color: string, wave: number, rough: number, env: number, bankWidth: number): MeshStandardMaterial => {
+  const water = (color: string, wave: number, rough: number, env: number, bank: BankStyle): MeshStandardMaterial => {
     const m = std({
       color, roughness: rough, metalness: 0.02, normalMap: waterNormal, envMapIntensity: env,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     m.normalScale.set(wave, wave);
-    patchWater(m, waterUniforms, bankWidth);
+    patchWater(m, waterUniforms, bank);
     return m;
   };
   const ground = new MeshStandardMaterial({ color: C.ground, roughness: 1, map: groundTexture() });
@@ -41,8 +42,8 @@ export function createMaterials(maxAnisotropy = 8): CityMaterials {
   patchGround(ground, groundUniforms);
   const layers: Record<LayerId, MeshStandardMaterial> = {
     green: flat(C.green, -1),
-    lake: water(W.lake, 0.36, 0.16, 0.7, 8),
-    river: water(W.river, 0.48, 0.2, 0.5, 14),
+    lake: water(W.lake, 0.36, 0.16, 0.7, bankStyle('lake')),
+    river: water(W.river, 0.48, 0.2, 0.5, bankStyle('river')),
     sidewalk: flat(C.sidewalk, -2),
     curb: flat(C.curb, -3),
     asphalt: flat(C.asphalt, -4),

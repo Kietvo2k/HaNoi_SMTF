@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-// M8: cảnh thành phố 3D mới (bật bằng ?city3d=1, chưa là mặc định). Kiểm: nạp xong, có xe sim, đèn giao thông, nút thời điểm, không lỗi console, có đủ nhà/đường/cây,
+// M8: cảnh thành phố 3D mới (mặc định của nút Chế độ 3D; cảnh cũ ở ?map3d=old). Kiểm: nạp xong, có xe sim, đèn giao thông, nút thời điểm, không lỗi console, có đủ nhà/đường/cây,
 // nằm trong ngân sách hiển thị (draw call, tam giác) và không gọi ra ngoài origin.
 const ORIGIN = 'http://127.0.0.1:4173';
 const MAX_CALLS = 300;
@@ -16,7 +16,7 @@ test('M8 thành phố 3D: nạp xong ở nấc Nhẹ, đủ dữ liệu, trong n
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('request', (r) => requests.push(r.url()));
 
-  await page.goto('/?debug=1&city3d=1&quality=nhe');
+  await page.goto('/?debug=1&quality=nhe');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('toggle-3d').click();
   await expect(page.getByTestId('city3d')).toBeVisible();

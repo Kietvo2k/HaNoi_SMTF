@@ -43,6 +43,8 @@ export type WorkerOut =
   /** Trường khoảng cách trong nước tới bờ (Uint8, 1 m/đơn vị) phủ hộp [x0, Bắc0, x1, Bắc1]. */
   | { t: 'bank'; nx: number; ny: number; data: Uint8Array; box: [number, number, number, number] }
   | { t: 'meta'; meta: CityMetaLite }
+  /** Điểm neo nhãn địa danh: toạ độ [Đông, Bắc] và độ cao (m) — xem label-anchors.ts. */
+  | { t: 'anchors'; anchors: Array<{ id: string; x: number; y: number; h: number }> }
   | { t: 'done'; ms: number }
   | { t: 'error'; message: string };
 

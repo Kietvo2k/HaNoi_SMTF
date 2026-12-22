@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MAP_THEME } from '../src/map/map-theme.ts';
 
+// Cảnh bản đồ nghiêng M7 không còn là mặc định (người dùng duyệt 21/12), mở bằng ?map3d=old. Ngưỡng giữ nguyên.
 const ORIGIN = 'http://127.0.0.1:4173';
 // Ngưỡng chốt TRƯỚC khi đo (ghi số thật vào log; không nới nếu trượt).
 const OPEN_3D_LIMIT_MS = 3_000;
@@ -50,7 +51,7 @@ async function nonBackgroundPixels(page: Page): Promise<number> {
 
 test('M7 3D: bật từ nút 3D, đo thời gian khung đầu có xe, instance ≈ xe đang chạy, tắt về 2D', async ({ page }) => {
   const w = watch(page);
-  await page.goto('/?debug=1');
+  await page.goto('/?debug=1&map3d=old');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
 
@@ -128,7 +129,7 @@ test('M7 3D: bật từ nút 3D, đo thời gian khung đầu có xe, instance �
 
 test('M7 3D hiệu năng: ≥ 3.000 xe, đo FPS khung 3D trên headless', async ({ page }) => {
   const w = watch(page);
-  await page.goto('/?debug=1');
+  await page.goto('/?debug=1&map3d=old');
   await page.waitForFunction(() => window.__smtfSim?.state().status === 'ready', null, { timeout: 15_000 });
   await page.evaluate(async () => {
     const sim = window.__smtfSim!;

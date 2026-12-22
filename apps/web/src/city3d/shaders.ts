@@ -2,7 +2,8 @@ import {
   ClampToEdgeWrapping, Color, DataTexture, LinearFilter, RedFormat, UnsignedByteType, Vector2, Vector3, Vector4,
   type MeshStandardMaterial, type Texture, type WebGLProgramParametersWithUniforms,
 } from 'three';
-import { LIT_MAX, LIT_MIN, TONE_NEUTRAL_MAX, TONE_WARM_MAX, WINDOW_DIST, WINDOW_FOOTPRINT } from './windows.ts';
+import type { BankStyle } from './water-look.ts';
+import { GLASS_NIGHT, LIT_MAX, LIT_MIN, TONE_NEUTRAL_MAX, TONE_WARM_MAX, WINDOW_DIST, WINDOW_FOOTPRINT } from './windows.ts';
 
 // Mảnh shader dùng chung: sương che mép dữ liệu, cửa sổ atlas + ánh sáng đêm, màu bãi sông cho mặt đất.
 export const shared = {
@@ -20,6 +21,10 @@ export const shared = {
   sunDir: { value: new Vector3(-0.62, 0.36, 0.7).normalize() },
   sunTint: { value: new Color('#ffc98a') },
   sunGlow: { value: 3.4 },
+  /** Hệ số nhân phần phản xạ trực tiếp của đèn trời trên nước: ngày 1, đêm ≈ 0 (không loá trắng khi không có nắng). */
+  waterSun: { value: 1 },
+  /** Hệ số nhân phản xạ môi trường trên nước (đêm thấp để đĩa trăng không thành mảng loá). */
+  waterEnv: { value: 1 },
 };
 
 const FOG_EDGE = `
@@ -59,6 +64,8 @@ const MAP_FRAGMENT = `
     vec2 f = fract(vMapUv);
     vec2 auv = vec2((f.x + wKind - 1.0) / 3.0, f.y);
     diffuseColor.rgb *= textureGrad(map, auv, gdx, gdy).rgb;
+    // Tường kính ban đêm: nền kính xanh đen (phản chiếu trời tối), không còn màu be của ban ngày.
+    if (wKind > 2.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${glf(GLASS_NIGHT.dark[0])}, ${glf(GLASS_NIGHT.dark[1])}, ${glf(GLASS_NIGHT.dark[2])}), uNight * ${glf(GLASS_NIGHT.darkMix)});
     gPane = textureGrad(paneMap, auv, gdx, gdy).r;
     gCell = floor(vMapUv);
     // Bề rộng một ô cửa trên điểm ảnh (ô/px): ở xa hoặc góc nghiêng thì gộp ô thô rồi về tỉ lệ
@@ -77,22 +84,34 @@ const EMISSIVE_FRAGMENT = `#include <emissivemap_fragment>
   // Mặt nạ ô kính: gần cắt sắc theo mip gốc; tường kính ở xa (ô đã trộn về trung bình) phủ kín ô để hết vân lưới.
   float paneMask = wKind > 2.5 ? mix(smoothstep(0.4, 0.6, gPane), 0.6, gFar2) : smoothstep(0.4, 0.6, gPane);
   if (uNight > 0.01 && paneMask > 0.01) {
-    float seed = fract(vWin);
+    // Lượng tử hạt giống 1/256: nội suy biến win lệch ~1e-7 giữa các điểm ảnh, hash21 khuếch đại thành nhiễu hạt trong ô cửa.
+    float seed = floor(fract(vWin) * 256.0 + 0.5) / 256.0;
     float fracLit = ${LIT_MIN} + (${LIT_MAX} - ${LIT_MIN}) * clamp((seed - 0.05) / 0.85, 0.0, 1.0);
     vec2 coarse = floor(gCell / 3.0);
-    float litNear = step(hash21(gCell + seed * 91.7), fracLit);
-    float litCoarse = step(hash21(coarse + seed * 37.3), fracLit);
+    // Kính: chỉ một phần tầng bật đèn (tầng sáng thì phần lớn ô sáng); nhà thường: tỉ lệ ô sáng như cũ.
+    float gl = wKind > 2.5 ? 1.0 : 0.0;
+    float fracUse = mix(fracLit, ${glf(GLASS_NIGHT.pane)}, gl);
+    float litNear = step(hash21(gCell + seed * 91.7), fracUse);
+    float litCoarse = step(hash21(coarse + seed * 37.3), fracUse);
+    float rowNear = step(hash21(vec2(gCell.y * 0.73, seed * 53.7)), ${glf(GLASS_NIGHT.floorOn)});
+    float rowCoarse = step(hash21(vec2(coarse.y * 0.73, seed * 53.7 + 7.1)), ${glf(GLASS_NIGHT.floorOn)});
+    float floorMask = mix(1.0, mix(rowNear, rowCoarse, gFar1), gl);
     float h2Near = hash21(gCell * 1.37 + 5.1);
     float h2Coarse = hash21(coarse * 1.37 + 9.3);
     // Gần: từng ô cửa; xa/nghiêng: ô thô 3×3 rồi trộn về tỉ lệ sáng trung bình của toà (giảm tần số, hết moiré).
-    float lit = mix(mix(litNear, litCoarse, gFar1), fracLit, gFar2);
+    // Xa: nhà thường về tỉ lệ sáng trung bình; kính về mức rất thấp có dải tầng (6 tầng/dải) để toà vẫn tối, không phẳng một màu.
+    float band = 0.35 + 0.65 * hash21(vec2(floor(gCell.y / 6.0) * 0.73, seed * 53.7 + 3.3));
+    float farLit = mix(fracUse, ${glf(GLASS_NIGHT.farAvg)} * band, gl);
+    float lit = mix(mix(litNear, litCoarse, gFar1) * floorMask, farLit, gFar2);
     float h2 = mix(mix(h2Near, h2Coarse, gFar1), 0.42, gFar2);
     vec3 warm = vec3(1.0, 0.68, 0.34);
     vec3 neutral = vec3(1.0, 0.86, 0.66);
     vec3 cool = vec3(0.68, 0.82, 1.0);
     vec3 tone = h2 < ${TONE_WARM_MAX} ? warm : (h2 < ${TONE_NEUTRAL_MAX} ? neutral : cool);
+    tone = mix(tone, cool, gl * 0.3);
     float bright = 0.55 + 0.55 * fract(h2 * 13.7);
-    totalEmissiveRadiance += tone * lit * paneMask * uNight * bright;
+    totalEmissiveRadiance += tone * lit * paneMask * uNight * bright * mix(1.0, 0.6, gl);
+    totalEmissiveRadiance += gl * paneMask * uNight * vec3(0.012, 0.024, 0.05);
   }`;
 
 /** Nhà: màu đỉnh × ô cửa sổ trong atlas (kiểu theo thuộc tính win), cửa sổ sáng đèn ban đêm. */
@@ -193,7 +212,9 @@ const WATER_MAP = `#include <map_fragment>
     float bd = texture2D(uBank, clamp(q, 0.0, 1.0)).r * 255.0;
     float edge = 1.0 - smoothstep(0.0, uBankWidth, bd);
     vec3 sand = vec3(0.6, 0.47, 0.3) * (0.84 + 0.32 * vnoise(w * 0.09 + 3.1));
-    diffuseColor.rgb = mix(diffuseColor.rgb, sand, edge * 0.82);
+    diffuseColor.rgb = mix(diffuseColor.rgb, sand, edge * uSand);
+    // Hồ: nước sẫm dần sát kè đá (không có cát).
+    diffuseColor.rgb *= 1.0 - uDarken * edge;
   }`;
 
 const WATER_FRESNEL = `#include <opaque_fragment>
@@ -204,7 +225,7 @@ const WATER_FRESNEL = `#include <opaque_fragment>
     vec3 reflectC = uSkyReflect * 0.78;
     gl_FragColor.rgb = mix(gl_FragColor.rgb, reflectC, clamp(fres * 0.32, 0.0, 0.14) * (1.0 - uNight * 0.78));
     float spec = pow(max(dot(reflect(-vd, nW), normalize(uSunDir)), 0.0), 90.0);
-    gl_FragColor.rgb += uSunTint * spec * uSunGlow * 0.5 * (1.0 - uNight * 0.6);
+    gl_FragColor.rgb += uSunTint * spec * uSunGlow * 0.5;
   }`;
 
 export interface WaterUniforms { bank: { value: Texture }; box: { value: Vector4 } }
@@ -213,12 +234,16 @@ export interface WaterUniforms { bank: { value: Texture }; box: { value: Vector4
  * Nước: biến thiên phù sa/sâu-nông theo vị trí (nhiễu rẻ, dòng chảy trôi nhẹ), mép bờ chuyển màu cát theo trường
  * khoảng cách tới bờ, phản chiếu bầu trời ở góc nghiêng; gợn sóng và specular dùng normal map động + đèn mặt trời.
  */
-export function patchWater(m: MeshStandardMaterial, u: WaterUniforms, bankWidth: number): void {
+export function patchWater(m: MeshStandardMaterial, u: WaterUniforms, style: BankStyle): void {
   m.onBeforeCompile = (shader) => {
     patchEdgeFog(shader);
     shader.uniforms.uBank = u.bank;
     shader.uniforms.uBankBox = u.box;
-    shader.uniforms.uBankWidth = { value: bankWidth };
+    shader.uniforms.uBankWidth = { value: style.widthM };
+    shader.uniforms.uSand = { value: style.sand };
+    shader.uniforms.uDarken = { value: style.darken };
+    shader.uniforms.uWaterSun = shared.waterSun;
+    shader.uniforms.uWaterEnv = shared.waterEnv;
     shader.uniforms.uTime = shared.time;
     shader.uniforms.uSkyReflect = shared.skyReflect;
     shader.uniforms.uNight = shared.night;
@@ -229,8 +254,10 @@ export function patchWater(m: MeshStandardMaterial, u: WaterUniforms, bankWidth:
       .replace('#include <common>', '#include <common>\nvarying vec3 vGw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vGw;\nuniform sampler2D uBank;\nuniform vec4 uBankBox;\nuniform float uBankWidth;\nuniform float uTime;\nuniform vec3 uSkyReflect;\nuniform float uNight;\nuniform vec3 uSunDir;\nuniform vec3 uSunTint;\nuniform float uSunGlow;\n${HASH}\nfloat vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);\n  return mix(mix(hash21(i), hash21(i+vec2(1.0,0.0)), f.x), mix(hash21(i+vec2(0.0,1.0)), hash21(i+vec2(1.0,1.0)), f.x), f.y); }`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vGw;\nuniform sampler2D uBank;\nuniform vec4 uBankBox;\nuniform float uBankWidth;\nuniform float uSand;\nuniform float uDarken;\nuniform float uWaterSun;\nuniform float uWaterEnv;\nuniform float uTime;\nuniform vec3 uSkyReflect;\nuniform float uNight;\nuniform vec3 uSunDir;\nuniform vec3 uSunTint;\nuniform float uSunGlow;\n${HASH}\nfloat vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);\n  return mix(mix(hash21(i), hash21(i+vec2(1.0,0.0)), f.x), mix(hash21(i+vec2(0.0,1.0)), hash21(i+vec2(1.0,1.0)), f.x), f.y); }`)
       .replace('#include <map_fragment>', WATER_MAP)
+      // Nắng/trăng trực tiếp trên nước theo thời điểm: đêm không còn vệt trắng không có nguồn sáng.
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= uWaterSun;\n  reflectedLight.indirectSpecular *= uWaterEnv;')
       .replace('#include <opaque_fragment>', WATER_FRESNEL);
   };
 }

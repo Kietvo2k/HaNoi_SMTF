@@ -1,6 +1,7 @@
 import type { CityPoly, CityRoad } from './city-types.ts';
 import { sampleDistanceField, type DistanceField } from './distance-field.ts';
 import { rand01 } from './rand.ts';
+import { maxScaleAt, MIN_TREE_SCALE, RoadEdgeIndex, treeClearanceM } from './road-edge.ts';
 import { PolyIndex, RoadMask } from './spatial.ts';
 
 // Rải cây và cột đèn tất định: cây OSM + dọc vỉa hè + trong công viên + quanh hồ; cột đèn dọc đường lớn.
@@ -54,8 +55,14 @@ export function walkLine(p: readonly number[], step: number, start = 0): Array<[
   return out;
 }
 
+/** Tỉ lệ cây thường theo hạt giống (0,8–1,3). */
+const treeScale = (seed: number): number => 0.8 + rand01(seed, 1) * 0.5;
+/** Dư an toàn khi thu nhỏ cây sát đường (làm tròn float32 không làm tán chìa quá giới hạn). */
+const FIT_MARGIN = 0.01;
+
 export function scatterTrees(inp: ScatterInput): Float32Array {
   const out: number[] = [];
+  const edges = new RoadEdgeIndex(inp.roads);
   const taken = new Set<string>();
   const free = (x: number, y: number, minDist: number): boolean => {
     const cx = Math.floor(x / minDist);
@@ -65,8 +72,11 @@ export function scatterTrees(inp: ScatterInput): Float32Array {
   };
   const add = (x: number, y: number, seed: number, minDist = 3, bush = false): void => {
     if (!free(x, y, minDist)) return;
+    // Cây sát lòng đường: thu nhỏ tán cho vừa (tán phủ vào đường ≤ 1 m), quá sát thì không đặt.
+    const scale = bush ? 0.5 + rand01(seed, 1) * 0.6 : Math.min(treeScale(seed), maxScaleAt(edges.edgeDistance(x, y)) - FIT_MARGIN);
+    if (!bush && scale < MIN_TREE_SCALE) return;
     taken.add(`${minDist}:${Math.floor(x / minDist)},${Math.floor(y / minDist)}`);
-    out.push(x, -y, bush ? 0.5 + rand01(seed, 1) * 0.6 : 0.8 + rand01(seed, 1) * 0.5, bush ? (rand01(seed, 3) < 0.12 ? 2 : 3) : Math.floor(rand01(seed, 2) * 3));
+    out.push(x, -y, scale, bush ? (rand01(seed, 3) < 0.12 ? 2 : 3) : Math.floor(rand01(seed, 2) * 3));
   };
   const ok = (x: number, y: number): boolean => !inp.buildings.has(x, y) && !inp.water.has(x, y) && !inp.roadMask.has(x, y);
 
@@ -81,7 +91,8 @@ export function scatterTrees(inp: ScatterInput): Float32Array {
     for (const [x, y, dx, dy, k] of walkLine(r.p, rule.every, rule.every * rand01(r.i, 9))) {
       const sign = k % 2 === 0 ? 1 : -1;
       if (rand01(r.i, k + 100) > rule.p * inp.density) continue;
-      const off = r.w / 2 + 0.35 + rule.side;
+      // Cách mép lòng đường đủ để tán (theo tỉ lệ của chính cây này) không chìa ra đường.
+      const off = r.w / 2 + Math.max(0.35 + rule.side, treeClearanceM(treeScale(r.i * 131 + k)) + 0.05);
       const px = x - dy * off * sign;
       const py = y + dx * off * sign;
       if (ok(px, py)) add(px, py, r.i * 131 + k);

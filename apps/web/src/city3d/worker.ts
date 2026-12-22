@@ -13,7 +13,11 @@ import { buildRoadLayers } from './roads-mesh.ts';
 import { scatterLamps, scatterTrees } from './scatter.ts';
 import { PolyIndex, RoadMask } from './spatial.ts';
 import { addStopMarks, stopMarkSpecs, type NetLite } from './stoplines.ts';
+import { addLakeKerb } from './lake-kerb.ts';
 import { isRiverPoly } from './river.ts';
+import { findIsland, makeHeritageHide, towerSites } from './heritage.ts';
+import { labelAnchors } from './label-anchors.ts';
+import { addInkStand, addIslandTemple, addPenTower, INK_STAND_OFFSET } from './temple-model.ts';
 
 // Dựng hình thành phố ngoài luồng chính: tải JSON, tam giác hoá đường/nước/nhà, rải cây và đèn.
 const CHUNK_M = 500;
@@ -67,6 +71,9 @@ async function run(msg: WorkerIn): Promise<void> {
   }
   for (const g of green) addFlatPolygon(grass, g.p, 0.02);
   send('lake', 'all', lake);
+  const kerb = new MeshBuilder();
+  addLakeKerb(kerb, water);
+  send('pier', 'kerb', kerb);
   send('river', 'all', river);
   send('green', 'all', grass);
 
@@ -79,6 +86,9 @@ async function run(msg: WorkerIn): Promise<void> {
 
   progress(0.35, 'Dựng mặt đường và cầu');
   const elev = makeBridgeElevation(roads);
+  const ngocSon = meta.landmarks.find((l) => l.id === 'den-ngoc-son');
+  const island = ngocSon ? findIsland(water, [ngocSon.x, ngocSon.y]) : null;
+  post({ t: 'anchors', anchors: labelAnchors({ landmarks: meta.landmarks, buildings, roads, island, elev }) });
   const byChunk = new Map<string, CityRoad[]>();
   for (const r of roads) {
     const m = (r.p.length >> 2) << 1;
@@ -109,8 +119,9 @@ async function run(msg: WorkerIn): Promise<void> {
   progress(0.5, 'Dựng nhà');
   const chunks = new Map<string, CityBuilding[]>();
   const keep = makeBuildingKeep(roads, waterIdx, { x0: bx0, y0: by0, x1: bx1, y1: by1 });
+  const hide = island ? makeHeritageHide(buildings, island) : () => false;
   for (const b of buildings) {
-    if (!keep(b)) continue;
+    if (!keep(b) || hide(b)) continue;
     const o = b.p[0]!;
     const key = chunkKey(o[0]!, o[1]!, CHUNK_M);
     const list = chunks.get(key);
@@ -124,6 +135,17 @@ async function run(msg: WorkerIn): Promise<void> {
     for (const b of chunks.get(key)!) addBuilding(mb, b, msg.detail);
     send('building', key, mb);
     progress(0.5 + (0.4 * ++done) / keys.length, 'Dựng nhà');
+  }
+  if (island) {
+    // Cụm Ngọc Sơn dựng tay thay cho các khối OSM đã ẩn (xem heritage.ts).
+    const mb = new MeshBuilder(true);
+    addIslandTemple(mb, island);
+    const pen = towerSites(buildings).pen;
+    if (pen) {
+      addPenTower(mb, pen);
+      addInkStand(mb, [pen[0] + INK_STAND_OFFSET[0], pen[1] + INK_STAND_OFFSET[1]]);
+    }
+    send('building', 'ngoc-son', mb);
   }
 
   progress(0.92, 'Rải cây và cột đèn');
