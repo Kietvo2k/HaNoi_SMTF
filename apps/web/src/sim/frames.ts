@@ -6,13 +6,13 @@ import { newClock, playhead, resetsPlayback, type PlayClock } from './playback.t
 const MIN_PERIOD_MS = 100;
 const MAX_PERIOD_MS = 600;
 const QUEUE_MAX = 8;
-export interface Frame { simTimeS: number; count: number; buf: Float32Array; receivedAt: number; index: Map<number, number> }
+export interface Frame { simTimeS: number; count: number; buf: Float32Array; receivedAt: number; index: Map<number, number>; path?: Float32Array }
 export interface FramePair { prev: Frame | null; curr: Frame | null; queue?: Frame[]; clock?: PlayClock }
 
-export function makeFrame(simTimeS: number, count: number, buf: Float32Array, receivedAt: number): Frame {
+export function makeFrame(simTimeS: number, count: number, buf: Float32Array, receivedAt: number, path?: Float32Array): Frame {
   const index = new Map<number, number>();
   for (let k = 0; k < count; k++) index.set(buf[k * SNAPSHOT_STRIDE]!, k);
-  return { simTimeS, count, buf, receivedAt, index };
+  return { simTimeS, count, buf, receivedAt, index, ...(path ? { path } : {}) };
 }
 
 export function pushFrame(p: FramePair, f: Frame): void {

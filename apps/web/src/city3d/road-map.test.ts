@@ -1,6 +1,5 @@
-import { lonLatToLocal } from '@smtf/shared';
 import { describe, expect, it } from 'vitest';
-import { edgeAt, displayArc, buildRoadMap, STOP_SETBACK_M } from './road-map.ts';
+import { edgeAt, buildRoadMap } from './road-map.ts';
 
 // Khung cục bộ quanh (105.8, 21.0); pháp tuyến phải của hướng Đông là phía Nam (y giảm).
 const origin: [number, number] = [105.8, 21.0];
@@ -44,27 +43,12 @@ describe('rút ngắn cạnh ở nút và ánh xạ vị trí xe (lớp hiển t
     expect(bc.s0).toBeCloseTo(4.2, 2);
   });
 
-  it('xe ở s = chiều dài cạnh tại nút đèn vẽ cách tâm nút ≥ khoảng rút + bề rộng vạch (đứng sau vạch dừng)', () => {
-    const s = ab.s1!;
-    const sd = displayArc(ab, ab.length);
-    const p = edgeAt(ab, sd);
-    const b = lonLatToLocal(origin, lon(100), lat(0));
-    expect(Math.hypot(p.x - b[0], p.y - b[1])).toBeGreaterThanOrEqual(s + STOP_SETBACK_M - 0.05);
-    expect(p.x).toBeCloseTo(100 - s - STOP_SETBACK_M, 2);
-  });
-
-  it('xe ở s = 0 cạnh sau nối liền với xe ở cuối cạnh trước (cùng tuyến thẳng)', () => {
-    const endA = edgeAt(ab, displayArc(ab, ab.length));
-    const startB = edgeAt(bc, displayArc(bc, 0));
-    expect(Math.hypot(endA.x - startB.x, endA.y - startB.y)).toBeLessThan(1e-6);
-  });
-
   it('đường một chiều rộng hơn (2 làn): khoảng rút theo bề rộng đường cắt ngang, không âm, không NaN', () => {
     const m = buildRoadMap(crossNet({ oneWayAB: true }));
     const e = m.byId.get('ab')!;
     expect(e.s1).toBeCloseTo(4.2, 2);
     for (const s of [-5, 0, e.length / 2, e.length, e.length + 5, Number.NaN]) {
-      const p = edgeAt(e, displayArc(e, s));
+      const p = edgeAt(e, s);
       expect(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.hx) && Number.isFinite(p.hy)).toBe(true);
     }
   });

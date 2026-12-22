@@ -142,7 +142,7 @@ describe('sim-state (reducer của store)', () => {
   it('error giữ mã và thông báo; ảnh chụp không đổi trạng thái; crash thì báo', () => {
     const s = reduceSimEvent(INITIAL_SIM_STATE, { type: 'error', reqId: 1, cmd: 'play', code: 'NO_SCENARIO', message: 'Chưa nạp kịch bản' });
     expect(s.lastError).toEqual({ code: 'NO_SCENARIO', message: 'Chưa nạp kịch bản' });
-    expect(reduceSimEvent(s, { type: 'snapshot', simTimeS: 0, count: 0, buf: new Float32Array(0) })).toBe(s);
+    expect(reduceSimEvent(s, { type: 'snapshot', simTimeS: 0, count: 0, buf: new Float32Array(0), path: new Float32Array(0) })).toBe(s);
     expect(reduceCrash(s, 'chết')).toMatchObject({ status: 'crashed', crashMessage: 'chết' });
   });
 });

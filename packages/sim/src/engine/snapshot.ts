@@ -51,3 +51,18 @@ export function writeSnapshot(sn: SimNetwork, st: SimState): Float32Array {
   }
   return buf;
 }
+
+/** Mỗi xe [chỉ số cạnh, mét dọc hình học cạnh], cùng thứ tự với writeSnapshot, để lớp vẽ khỏi đoán xe đang ở đoạn nào. */
+export function writePath(sn: SimNetwork, st: SimState): Float32Array {
+  const s = st.store;
+  const out = new Float32Array(s.count * 2);
+  let k = 0;
+  for (let i = 0; i < s.cap; i++) {
+    if (!s.alive[i]) continue;
+    const e = s.edge[i]!;
+    const cum = sn.geom[e]!.cum;
+    out[k++] = e;
+    out[k++] = (s.pos[i]! / sn.edgeLength[e]!) * cum[cum.length - 1]!;
+  }
+  return out;
+}

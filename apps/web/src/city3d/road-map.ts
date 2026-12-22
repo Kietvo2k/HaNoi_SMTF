@@ -29,6 +29,8 @@ export interface CutEdge {
 export interface LocateResult { edge: CutEdge; s: number; dist: number; cos: number }
 export interface RoadMap {
   edges: CutEdge[];
+  /** Bản đảo chiều của các cạnh một chiều, cùng thứ tự với cạnh bóng của mô phỏng (xe cứu thương, xe đi ngược chiều). */
+  shadows: CutEdge[];
   byId: Map<string, CutEdge>;
   locate(x: number, north: number, heading: number, preferId?: string): LocateResult | null;
 }
@@ -170,8 +172,10 @@ export function buildRoadMap(net: MapNet): RoadMap {
     return { edge: e, s: bestS, dist: bestDist, cos: bestCos };
   };
 
+  const shadows = edges.filter((e) => !pairs.has(`${e.to}|${e.from}`)).map(reversed);
   return {
     edges,
+    shadows,
     byId,
     locate(x, north, heading, preferId) {
       if (!Number.isFinite(x) || !Number.isFinite(north)) return null;
@@ -212,6 +216,12 @@ export function buildRoadMap(net: MapNet): RoadMap {
   };
 }
 
+function reversed(e: CutEdge): CutEdge {
+  return {
+    ...e, id: `sh:${e.id}`, from: e.to, to: e.from, pts: [...e.pts].reverse(), cum: e.cum.map((c) => e.length - c).reverse(), s0: e.s1, s1: e.s0,
+  };
+}
+
 /** Vị trí trên tim cạnh tại chiều dài cung `s` (cho phép ngoại suy thẳng ra trước đầu cạnh khi s < 0). */
 export function edgeAt(e: CutEdge, s: number): { x: number; y: number; hx: number; hy: number } {
   const pts = e.pts;
@@ -243,23 +253,4 @@ export function edgeAt(e: CutEdge, s: number): { x: number; y: number; hx: numbe
   const dx = (b[0] - a[0]) / seg;
   const dy = (b[1] - a[1]) / seg;
   return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, hx: dx, hy: dy };
-}
-
-/**
- * Ánh xạ vị trí dọc cạnh sim `s` (0…L) vào đoạn đã rút: s=0 → −s0 (sau nút đầu, nối liền cạnh trước),
- * s=L → L−s1−STOP_SETBACK (toàn bộ xe dừng sau dải vạch dừng ở nút cuối). Không nén khoảng cách dọc cạnh
- * khi hai đầu cùng bề rộng nút.
- */
-export function displayArc(e: CutEdge, s: number): number {
-  const L = e.length || 1;
-  const sc = clamp(Number.isFinite(s) ? s : 0, 0, L);
-  return -(e.s0 + STOP_SETBACK_M) + (sc / L) * (L + e.s0 - e.s1);
-}
-
-/** Dời đầu xe (đã có lệch làn) theo vectơ tiếp tuyến để bám đoạn đã rút mà vẫn giữ độ lệch ngang. */
-export function shiftToDisplay(e: CutEdge, s: number, x: number, north: number): { x: number; north: number } {
-  const sc = clamp(Number.isFinite(s) ? s : 0, 0, e.length);
-  const d = displayArc(e, sc) - sc;
-  const p = edgeAt(e, sc);
-  return { x: x + p.hx * d, north: north + p.hy * d };
 }

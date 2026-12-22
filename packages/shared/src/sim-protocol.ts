@@ -151,7 +151,7 @@ export type SimEvent =
   | { type: 'error'; reqId: number | null; cmd: SimCommandType | null; code: SimErrorCode; message: string }
   | { type: 'ready'; scenarios: ScenarioSummary[] }
   | { type: 'scenarioLoaded'; info: ScenarioInfo }
-  | { type: 'snapshot'; simTimeS: number; count: number; buf: Float32Array }
+  | { type: 'snapshot'; simTimeS: number; count: number; buf: Float32Array; path: Float32Array } // path: mỗi xe [chỉ số cạnh, mét dọc cạnh]
   | { type: 'stats'; stats: SimStats }
   | { type: 'routing'; report: RoutingReport }
   | { type: 'signals'; view: SignalView } // M4: trạng thái đèn, gửi kèm mỗi lần gửi stats

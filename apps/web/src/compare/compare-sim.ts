@@ -48,7 +48,7 @@ export function useCompareWorkers(): CompareWorkers {
       return createSimClient(workerPort(worker), {
         onEvent: (ev) => {
           if (ev.type === 'snapshot') {
-            pushFrame(frames, makeFrame(ev.simTimeS, ev.count, ev.buf, performance.now()));
+            pushFrame(frames, makeFrame(ev.simTimeS, ev.count, ev.buf, performance.now(), ev.path));
             return;
           }
           if (ev.type === 'scenarioLoaded') clearFrames(frames);
