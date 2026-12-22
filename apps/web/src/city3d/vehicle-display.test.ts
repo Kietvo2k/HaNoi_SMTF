@@ -82,10 +82,16 @@ describe('ánh xạ vị trí xe khi vẽ qua nút giao (thuần)', () => {
       && Math.abs(m.a[0] - m.b[0]) < 0.1
       && (m.a[0] + m.b[0]) / 2 < nodeB[0] - 1)!;
     expect(line).toBeDefined();
-    // Hướng cạnh ab: Đông (1, 0); mép xa (phía xe) của dải vạch = giữa dải + nửa bề rộng dải.
+    // Hướng cạnh ab: Đông (1, 0); dải vạch dừng rộng 2·halfW quanh x = midX.
+    // Xe đi về phía Đông nên mép gần (phía xe) của dải là midX − halfW; toàn thân xe phải cách mép đó ≥ 0,5 m.
     const midX = (line.a[0] + line.b[0]) / 2;
-    const farEdge = nodeB[0] - midX + line.halfW;
-    expect(farEdge).toBeGreaterThan(4.2);
+    const nearEdge = midX - line.halfW;
+    expect(midX).toBeLessThan(nodeB[0] - 4.2);
+    // Những vạch đi bộ (zebra) phía trước vạch dừng, về phía nút.
+    const zebra = marks.filter((m) => m.kind === 'zebra' && Math.abs(m.a[0] - m.b[0]) < 0.2 && Math.abs(m.a[1] - m.b[1]) > 1);
+    expect(zebra.length).toBeGreaterThan(0);
+    const zebraNearX = Math.max(...zebra.map((m) => Math.max(m.a[0], m.b[0])));
+    expect(zebraNearX).toBeGreaterThan(nearEdge);
 
     const kinds: VehicleKind[] = ['moto', 'car', 'bus', 'truck', 'ambulance'];
     const findId = (k: VehicleKind): { id: number; cls: number; amb: Set<number> } => {
@@ -115,8 +121,10 @@ describe('ánh xạ vị trí xe khi vẽ qua nút giao (thuần)', () => {
           const half = (MODEL_LENGTH_M[kind] * scale) / 2;
           const frontX = pose.x + Math.cos(out[3]!) * half;
           const frontN = -pose.z + Math.sin(out[3]!) * half;
-          const dist = Math.hypot(frontX - nodeB[0], frontN - nodeB[1]);
-          expect(dist, `${kind} lệch ${north} tỉ lệ ${scale}`).toBeGreaterThanOrEqual(farEdge - 1e-3);
+          const gap = nearEdge - frontX;
+          expect(gap, `${kind} lệch ${north} tỉ lệ ${scale}: hở mép gần vạch ${gap.toFixed(2)} m`).toBeGreaterThanOrEqual(0.5 - 1e-6);
+          expect(frontX, `${kind} không đè vạch đi bộ`).toBeLessThan(zebraNearX - 0.5);
+          expect(gap + 0.4, `${kind} không đè thân lên dải vạch`).toBeGreaterThan(0.9);
           expect(Number.isFinite(frontX) && Number.isFinite(frontN)).toBe(true);
         }
       }

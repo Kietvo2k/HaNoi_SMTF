@@ -8,7 +8,7 @@ import { buildBeacon, buildVehicleModel, VARIANTS, type VehicleModel } from './v
 import type { RoadMap } from './road-map.ts';
 import { sampleVehicles } from './vehicle-display.ts';
 import { resolveSpacing, type SpacingItem } from './vehicle-spacing.ts';
-import { kindOf, MODEL_LENGTH_M, variantOf, vehiclePose, type VehicleKind } from './vehicle-pose.ts';
+import { centerFromHead, kindOf, MODEL_LENGTH_M, poseFromCenter, variantOf, type VehicleKind } from './vehicle-pose.ts';
 
 // Xe sim trong cảnh thành phố: mỗi (loại, biến thể màu) một InstancedMesh. Vị trí lấy từ ảnh chụp sim, ánh xạ cho
 // nút giao (dừng sau vạch), nội suy giữa hai khung, rồi tách chồng hình tất định theo id.
@@ -130,9 +130,10 @@ export class Vehicles3D {
       const it = this.spacingPool[m] ?? (this.spacingPool[m] = { id: 0, kind: 'moto', x: 0, north: 0, heading: 0, scale: 1 });
       it.id = id;
       it.kind = kind;
-      it.x = this.scratch[b + 1]!;
-      it.north = this.scratch[b + 2]!;
-      it.heading = this.scratch[b + 3]!;
+      const [cx, cn] = centerFromHead(this.scratch[b + 1]!, this.scratch[b + 2]!, this.scratch[b + 3]!, kind, o.scale);
+      it.x = cx;
+      it.north = cn;
+      it.heading = Number.isFinite(this.scratch[b + 3]!) ? this.scratch[b + 3]! : 0;
       it.scale = o.scale;
       this.spacing.push(it);
       this.spacingSlot[m] = k;
@@ -154,7 +155,7 @@ export class Vehicles3D {
       const idx = this.slot[this.spacingSlot[m]!]!;
       if (idx < 0) continue;
       const e = this.entries[idx]!;
-      const p = vehiclePose(it.x, it.north, it.heading, e.kind, o.scale);
+      const p = poseFromCenter(it.x, it.north, it.heading);
       const y = o.heightAt(it.x, it.north) + ROAD_Y;
       const arr = e.mesh.instanceMatrix.array as Float32Array;
       writeMatrix(arr, cursor[idx]!++, p.x, y, p.z, p.rotY, o.scale);

@@ -29,23 +29,98 @@ function overlap(a: SpacingItem, b: SpacingItem): boolean {
 const item = (id: number, kind: VehicleKind, x: number, north: number, heading = 0, scale = 1): SpacingItem =>
   ({ id, kind, x, north, heading, scale });
 
+const gapAlong = (ahead: SpacingItem, behind: SpacingItem): number => {
+  const tx = Math.cos(behind.heading);
+  const ty = Math.sin(behind.heading);
+  const fwd = (ahead.x - behind.x) * tx + (ahead.north - behind.north) * ty;
+  return fwd - (MODEL_LENGTH_M[ahead.kind] * ahead.scale) / 2 - (MODEL_LENGTH_M[behind.kind] * behind.scale) / 2;
+};
+
 describe('không để hai xe khác nhau vẽ chồng hình', () => {
-  it('hai xe máy trùng vị trí: tách ngang trong làn, tất định theo id, không phụ thuộc thứ tự đầu vào', () => {
+  it('hai xe máy trùng vị trí: đẩy lùi xe sau theo id (tất định, không phụ thuộc thứ tự đầu vào), có khoảng hở ≥ 0,5 m', () => {
     const run = (order: number[]): Map<number, SpacingItem> => {
-      const items = order.map((id) => item(id, 'moto', 10, -5));
+      const items = order.map((id) => item(id, 'moto', 10, -5, 0.4));
       resolveSpacing(items);
       return new Map(items.map((v) => [v.id, v]));
     };
     const a = run([10, 11]);
     const b = run([11, 10]);
-    expect(a.get(10)!.x).toBeCloseTo(b.get(10)!.x, 6);
-    expect(a.get(10)!.north).toBeCloseTo(b.get(10)!.north, 6);
-    expect(a.get(11)!.north).toBeCloseTo(b.get(11)!.north, 6);
+    for (const id of [10, 11]) {
+      expect(a.get(id)!.x).toBeCloseTo(b.get(id)!.x, 6);
+      expect(a.get(id)!.north).toBeCloseTo(b.get(id)!.north, 6);
+    }
+    // id nhỏ ở trước giữ nguyên, id lớn lùi lại phía sau.
+    expect(a.get(10)!.x).toBeCloseTo(10, 6);
+    expect(a.get(10)!.north).toBeCloseTo(-5, 6);
+    expect(gapAlong(a.get(10)!, a.get(11)!)).toBeGreaterThanOrEqual(0.5 - 1e-4);
     expect(overlap(a.get(10)!, a.get(11)!)).toBe(false);
-    // Lệch ngang trong làn: không đẩy quá nửa làn (1,6 m) khỏi tâm hàng.
-    const lat = Math.abs(a.get(10)!.north - a.get(11)!.north);
-    expect(lat).toBeGreaterThanOrEqual(VEHICLE_WIDTH_M.moto);
-    expect(lat).toBeLessThanOrEqual(1.6 * 2);
+    // Gọi lại trên cùng vị trí đã tách thì không nhảy thêm.
+    const again = [...a.values()].map((v) => ({ ...v }));
+    resolveSpacing(again);
+    expect(again.find((v) => v.id === 11)!.x).toBeCloseTo(a.get(11)!.x, 6);
+    expect(again.find((v) => v.id === 10)!.x).toBeCloseTo(a.get(10)!.x, 6);
+  });
+
+  it('khoảng hở hàng chờ trong làn: đẩy lùi xe sau, giữ ≥ 1,0 m (xe máy ≥ 0,5 m), theo chiều dài thật từng loại', () => {
+    const pairs: Array<[VehicleKind, VehicleKind, number]> = [
+      ['car', 'car', 1.0], ['car', 'truck', 1.0], ['bus', 'car', 1.0], ['ambulance', 'car', 1.0], ['truck', 'bus', 1.0],
+      ['moto', 'moto', 0.5], ['car', 'moto', 0.5], ['moto', 'car', 0.5],
+    ];
+    for (const [frontKind, backKind, minGap] of pairs) {
+      for (const scale of [1, 1.6]) {
+        for (const heading of [0, 0.7, Math.PI / 2, Math.PI]) {
+          const items = [item(1, frontKind, 20, -5, heading, scale), item(2, backKind, 20, -5, heading, scale)];
+          resolveSpacing(items);
+          const [front, back] = items;
+          expect(front!.x, `${frontKind} đứng yên`).toBeCloseTo(20, 6);
+          expect(front!.north, `${frontKind} đứng yên`).toBeCloseTo(-5, 6);
+          expect(gapAlong(front!, back!), `${frontKind}→${backKind} tỉ lệ ${scale}`).toBeGreaterThanOrEqual(minGap - 1e-4);
+          const rev = [item(2, backKind, 20, -5, heading, scale), item(1, frontKind, 20, -5, heading, scale)];
+          resolveSpacing(rev);
+          const b2 = rev.find((v) => v.id === 2)!;
+          const f2 = rev.find((v) => v.id === 1)!;
+          expect(b2.x).toBeCloseTo(back!.x, 5);
+          expect(b2.north).toBeCloseTo(back!.north, 5);
+          expect(f2.x).toBeCloseTo(front!.x, 5);
+        }
+      }
+    }
+  });
+
+  it('hàng chờ nhiều xe sát nhau: mọi cặp liên tiếp đủ khoảng hở, xe đầu không bị đẩy, gọi lại không nhảy', () => {
+    const kinds: VehicleKind[] = ['car', 'moto', 'car', 'truck', 'bus'];
+    const items = kinds.map((k, i) => item(i + 1, k, 50, 10, 1.1, 1));
+    resolveSpacing(items);
+    expect(items[0]!.x).toBeCloseTo(50, 6);
+    for (let i = 1; i < items.length; i++) {
+      const minGap = items[i - 1]!.kind === 'moto' || items[i]!.kind === 'moto' ? 0.5 : 1.0;
+      expect(gapAlong(items[i - 1]!, items[i]!), `cặp ${i}`).toBeGreaterThanOrEqual(minGap - 1e-4);
+    }
+    for (let i = 1; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) expect(overlap(items[i]!, items[j]!), `cặp ${i}/${j}`).toBe(false);
+    }
+    const copy = items.map((v) => ({ ...v }));
+    resolveSpacing(copy);
+    for (let i = 0; i < items.length; i++) {
+      expect(copy[i]!.x).toBeCloseTo(items[i]!.x, 5);
+      expect(copy[i]!.north).toBeCloseTo(items[i]!.north, 5);
+    }
+  });
+
+  it('xe sau gần xe trước (chưa chồng thân) vẫn được nới tới khoảng hở tối thiểu; khác làn thì không đẩy', () => {
+    // Hai ô tô cùng hướng Đông (+x): id1 ở trước (x=10), id2 ở sau (x=5), hở = 5,0 − 4,4 = 0,6 m < 1,0 m → nới xe sau.
+    const items = [item(1, 'car', 10, 0), item(2, 'car', 5, 0)];
+    resolveSpacing(items);
+    expect(items[0]!.x).toBeCloseTo(10, 6);
+    expect(items[1]!.x).toBeCloseTo(10 - 4.4 - 1.0, 5);
+    expect(gapAlong(items[0]!, items[1]!)).toBeGreaterThanOrEqual(1.0 - 1e-4);
+    // Cùng tiến độ nhưng lệch làn ngang 3,2 m: giữ nguyên.
+    const lanes = [item(3, 'car', 0, 0), item(4, 'car', 0, 3.2)];
+    resolveSpacing(lanes);
+    expect(lanes[0]!.north).toBeCloseTo(0, 6);
+    expect(lanes[1]!.north).toBeCloseTo(3.2, 6);
+    expect(lanes[0]!.x).toBeCloseTo(0, 6);
+    expect(lanes[1]!.x).toBeCloseTo(0, 6);
   });
 
   it('hai ô tô cùng làn quá gần: khoảng cách tâm theo hướng đi ≥ chiều dài xe', () => {

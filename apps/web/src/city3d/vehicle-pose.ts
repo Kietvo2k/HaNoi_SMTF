@@ -30,3 +30,16 @@ export function vehiclePose(headX: number, headNorth: number, heading: number, k
   const half = (MODEL_LENGTH_M[kind] * scale) / 2;
   return { x: headX - Math.cos(h) * half, z: -headNorth + Math.sin(h) * half, rotY: h };
 }
+
+/** Tư thế từ TÂM xe (dùng sau khi xếp khoảng hở hàng chờ). Mô hình có gốc ở tâm. */
+export function poseFromCenter(centerX: number, centerNorth: number, heading: number): Pose {
+  const h = Number.isFinite(heading) ? heading : 0;
+  return { x: centerX, z: -centerNorth, rotY: h };
+}
+
+/** Toạ độ tâm xe từ toạ độ đầu xe của sim (đơn vị [Đông, Bắc]). */
+export function centerFromHead(headX: number, headNorth: number, heading: number, kind: VehicleKind, scale: number): [number, number] {
+  const h = Number.isFinite(heading) ? heading : 0;
+  const half = (MODEL_LENGTH_M[kind] * scale) / 2;
+  return [headX - Math.cos(h) * half, headNorth - Math.sin(h) * half];
+}
