@@ -51,7 +51,7 @@ export function createSimHost(deps: HostDeps): SimHost {
   };
   const postSnapshot = (s: Sim): void => {
     const buf = writeSnapshot(s.net, s.state);
-    const path = writePath(s.net, s.state);
+    const path = writePath(s.net, s.state, s.demand.routes);
     deps.post({ type: 'snapshot', simTimeS: s.state.time, count: s.state.store.count, buf, path }, [buf.buffer as ArrayBuffer, path.buffer as ArrayBuffer]);
   };
   const postStats = (s: Sim): void => {

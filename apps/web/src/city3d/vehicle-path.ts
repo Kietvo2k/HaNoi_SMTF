@@ -1,164 +1,231 @@
 import { SNAPSHOT_STRIDE } from '@smtf/shared';
 import type { Frame } from '../sim/frames.ts';
-import { STOP_SETBACK_M, type CutEdge, type RoadMap } from './road-map.ts';
+import { bends, bodyEnd, bodyStart, makeLink, offsetFrom, onLane, onLink, type Link, type PathPoint } from './lane-curve.ts';
+import type { CutEdge, RoadMap } from './road-map.ts';
+import { obstacles, room, type Obstacles } from './vehicle-gap.ts';
 
-// Đường đi khi vẽ: mỗi xe là một điểm chạy dọc làn của đoạn đường (cung `arc`, lệch phải `lat`). Sang đoạn mới thì đi
-// theo đường cong nối điểm cuối làn cũ với làn mới; đổi làn thì lệch dần. Nhờ vậy xe không bao giờ nhảy cóc.
-// Mô phỏng cho xe dừng ở đúng tâm nút, còn khi vẽ phải dừng sau vạch, nên điểm vẽ đi sau điểm mô phỏng một khoảng `lag`.
-// Khoảng này chỉ tăng giảm dần dọc đoạn đường, không bù một lần lúc qua nút.
-const SMOOTH_M = 2.5;            // lấy hướng trên đoạn ±2,5 m để chỗ gập của tim đường không làm xe giật
-const LINK_PAST_M = 2;           // đường cong kết thúc sau mép nút phía ra
-const LANE_RATE_MS = 1.6;        // đổi làn khi đang chạy: khoảng 2 giây một làn
-const LANE_RATE_STOPPED_MS = 0.2;
-const CATCH_UP = 0.35;           // khi bù khoảng tụt, xe vẽ nhanh hơn mô phỏng tối đa 35%
-const FALL_BACK = 0.6;
-const RESET_S = 6;               // hai ảnh cách nhau quá lâu (vừa tua) thì đặt lại, không nối
+// Xe khi vẽ là một tài xế bám theo xe trong mô phỏng. Mô phỏng coi giao lộ là một điểm: xe dừng đúng tâm nút và rẽ không giảm tốc.
+// Lớp vẽ cho xe dừng sau vạch, phanh trước khi rẽ, ôm cua chậm rồi đuổi kịp dần; gia tốc luôn trong mức xe thật làm được.
+const BLEND_M = 45;       // khoảng chuyển giữa chạy sát mô phỏng và chạy tụt sau để dừng đúng vạch
+const ACC = 2.6;
+const DEC = 4;
+const DEC_TURN = 2.5;
+const FOLLOW_S = 1.1;     // thời gian bù sai lệch với mô phỏng
+const LOST_M = 70;        // tụt xa hơn thì coi như vừa tua, đặt lại
+const RESET_S = 6;
+const BEND_M = 5;
+const DEC_HARD = 6;       // phanh gấp vì xe khác chen vào
+const LANE_SLOPE = 0.16;  // đổi làn: lệch ngang tối đa 0,16 m mỗi mét đi tới
+const LANE_EASE_M = 10;   // lệch chậm dần khi gần tới làn mới
+const LANE_STEER = 0.06;  // mỗi nhịp chỉ đánh lái thêm chừng này
+const SIDE_M = 0.6;       // không lấn sang nửa đường bên kia
 
-interface Link { x: number; y: number; hx: number; hy: number; from: number }
-export interface Track { edge: Array<CutEdge | null>; arc: Float64Array; lat: Float64Array; from: Float64Array; to: Float64Array; link: Array<Link | null> }
-export interface PathPoint { x: number; y: number; h: number }
+/** Một đoạn đường trên hành trình: thân làn từ mốc `w`, đường cong `link` nằm ngay trước nó. */
+export interface Seg { edge: CutEdge; a0: number; a1: number; w: number; lat: number; latWas: number; slope: number; slopeWas: number; link: Link | null }
+/** Chuyển động của một xe trong một nhịp: từ (w0, v0) tới (w1, v1) với gia tốc đều. `at` là đoạn mô phỏng đang ở. */
+export interface Motion { segs: readonly Seg[]; at: number; w0: number; v0: number; w1: number; v1: number; goal: number; ahead: number }
+export type Track = Array<Motion | null>;
 
-/** Khoảng tụt ở cuối đoạn: đủ để dừng sau vạch, nhưng không đổi nhanh quá mức cho phép trên đoạn ngắn. */
-const lagAtEnd = (e: CutEdge, lag0: number): number =>
-  Math.min(lag0 + FALL_BACK * e.length, Math.max(lag0 - CATCH_UP * e.length, e.s1 + STOP_SETBACK_M));
+const LANE_SHIFT_M = 6;
+const SQUEEZE_M = 30;
+const P: PathPoint = { x: 0, y: 0, h: 0 };
 
-const A = { x: 0, y: 0 };
-const B = { x: 0, y: 0 };
+const segEnd = (g: Seg): number => g.w + g.a1 - g.a0;
+const linkStart = (g: Seg): number => g.w - (g.link?.total ?? 0);
+const smooth = (t: number): number => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 
-/** Điểm trên tim đường, kéo thẳng ra ngoài hai đầu. */
-function centre(e: CutEdge, s: number, out: { x: number; y: number }): void {
-  const n = e.pts.length;
-  let k = 1;
-  while (k < n - 1 && e.cum[k]! < s) k++;
-  const a = e.pts[k - 1]!;
-  const b = e.pts[k]!;
-  const t = (s - e.cum[k - 1]!) / (e.cum[k]! - e.cum[k - 1]! || 1);
-  out.x = a[0] + (b[0] - a[0]) * t;
-  out.y = a[1] + (b[1] - a[1]) * t;
+function firstSeg(edge: CutEdge, lat: number): Seg {
+  return { edge, a0: bodyStart(edge), a1: bodyEnd(edge), w: 0, lat, latWas: lat, slope: 0, slopeWas: 0, link: null };
 }
-
-function onLane(e: CutEdge, arc: number, lat: number, out: PathPoint): void {
-  centre(e, arc - SMOOTH_M, A);
-  centre(e, arc + SMOOTH_M, B);
-  const h = Math.atan2(B.y - A.y, B.x - A.x);
-  centre(e, arc, A);
-  out.x = A.x + Math.sin(h) * lat;
-  out.y = A.y - Math.cos(h) * lat;
-  out.h = h;
-}
-
-/** Vị trí và hướng của xe tại cung `arc`; đang trong đường cong nối thì đi theo đường cong. */
-export function pathPoint(e: CutEdge, arc: number, lat: number, link: Link | null, out: PathPoint): void {
-  const to = e.s0 + STOP_SETBACK_M + LINK_PAST_M;
-  if (!link || arc >= to) {
-    onLane(e, arc, lat, out);
-    return;
+/** Đi thẳng qua nút thì giữ nguyên vệt bánh, sang bên kia mới chuyển dần vào làn; rẽ thì vào thẳng làn mới. */
+function nextSeg(g: Seg, edge: CutEdge, laneLat: number): Seg {
+  let lat = laneLat;
+  let link = makeLink(g.edge, g.lat, edge, lat);
+  if (link.vMax === Infinity) {
+    onLane(g.edge, g.a1, g.lat, P);
+    const [x, y] = [P.x, P.y];
+    const h = P.h;
+    onLane(edge, bodyStart(edge), 0, P);
+    const d = Math.hypot(P.x - x, P.y - y);
+    const straight = offsetFrom(edge, bodyStart(edge), x + Math.cos(h) * d, y + Math.sin(h) * d);
+    lat = Math.max(Math.min(laneLat, SIDE_M), laneLat - LANE_SHIFT_M, Math.min(laneLat + LANE_SHIFT_M, straight));
+    link = makeLink(g.edge, g.lat, edge, lat);
   }
-  onLane(e, to, lat, out);
-  const k = Math.hypot(out.x - link.x, out.y - link.y) * 0.36;
-  const ex = Math.cos(out.h);
-  const ey = Math.sin(out.h);
-  const c: Curve = [link.x, link.y, link.x + link.hx * k, link.y + link.hy * k, out.x - ex * k, out.y - ey * k, out.x, out.y];
-  bezier(c, evenParam(c, Math.max(0, (arc - link.from) / (to - link.from))), out);
+  return { edge, a0: bodyStart(edge), a1: bodyEnd(edge), w: segEnd(g) + link.total, lat, latWas: lat, slope: 0, slopeWas: 0, link };
 }
 
-type Curve = readonly [number, number, number, number, number, number, number, number];
-
-function bezier(c: Curve, u: number, out: PathPoint): void {
-  const w = 1 - u;
-  const [a, b, d, e] = [w * w * w, 3 * w * w * u, 3 * w * u * u, u * u * u];
-  out.x = a * c[0] + b * c[2] + d * c[4] + e * c[6];
-  out.y = a * c[1] + b * c[3] + d * c[5] + e * c[7];
-  const dx = w * w * (c[2] - c[0]) + 2 * w * u * (c[4] - c[2]) + u * u * (c[6] - c[4]);
-  const dy = w * w * (c[3] - c[1]) + 2 * w * u * (c[5] - c[3]) + u * u * (c[7] - c[5]);
-  if (Math.hypot(dx, dy) > 1e-6) out.h = Math.atan2(dy, dx);
+/** Đổi vị trí mô phỏng (cung `s` trên đoạn `i`, có thể âm) sang mốc hành trình. */
+function toPath(segs: readonly Seg[], i: number, s: number): number {
+  const g = segs[i]!;
+  if (s >= g.a0) return g.w + Math.min(s, g.a1) - g.a0;
+  const p = segs[i - 1];
+  if (!p || !g.link) return g.w + s - g.a0;
+  const before = p.edge.length - p.a1; // phần nút thuộc đoạn trước
+  if (s >= -before) return linkStart(g) + ((s + before) / (before + g.a0 || 1)) * g.link.total;
+  return toPath(segs, i - 1, p.edge.length + s);
 }
 
-const STEPS = 10;
-const LEN = new Float64Array(STEPS + 1);
-const Q: PathPoint = { x: 0, y: 0, h: 0 };
+/** Đích bám theo: sát mô phỏng giữa đoạn, tụt dần để tới vạch dừng đúng lúc mô phỏng tới tâm nút. */
+function goalOf(segs: readonly Seg[], i: number, s: number): number {
+  const e = segs[i]!.edge;
+  const out = e.length - segs[i]!.a1;
+  const p = segs[i - 1];
+  const into = p ? p.edge.length - p.a1 : 0;
+  const r = Math.min(BLEND_M, e.length);
+  const lag = into * (1 - smooth(s / (r || 1))) + out * smooth((s - e.length + r) / (r || 1));
+  return toPath(segs, i, s - lag);
+}
 
-/** Tham số Bezier ứng với tỉ lệ quãng đường `share`, để xe chạy đều trong khúc cua. */
-function evenParam(c: Curve, share: number): number {
-  let [px, py] = [c[0], c[1]];
-  for (let i = 1; i <= STEPS; i++) {
-    bezier(c, i / STEPS, Q);
-    LEN[i] = LEN[i - 1]! + Math.hypot(Q.x - px, Q.y - py);
-    [px, py] = [Q.x, Q.y];
+/** Tốc độ cao nhất ở cuối nhịp để vẫn kịp phanh trước mọi khúc cua phía trước. */
+function turnLimit(segs: readonly Seg[], w: number): number {
+  let v = Infinity;
+  for (const g of segs) {
+    for (const b of bends(g.edge)) {
+      const d = g.w + b.arc - g.a0 - w;
+      if (d > -BEND_M) v = Math.min(v, Math.sqrt(b.vMax ** 2 + 2 * DEC_TURN * Math.max(0, d - BEND_M)));
+    }
+    if (!g.link || g.link.vMax === Infinity || w >= g.w) continue;
+    const d = Math.max(0, linkStart(g) - w);
+    v = Math.min(v, Math.sqrt(g.link.vMax ** 2 + 2 * DEC_TURN * d));
   }
-  const want = share * LEN[STEPS]!;
-  let i = 1;
-  while (i < STEPS && LEN[i]! < want) i++;
-  return Math.min(1, (i - 1 + (want - LEN[i - 1]!) / (LEN[i]! - LEN[i - 1]! || 1)) / STEPS);
+  return v;
 }
 
-const PT: PathPoint = { x: 0, y: 0, h: 0 };
+function simEdge(map: RoadMap, i: number | undefined): CutEdge | null {
+  return i === undefined || i < 0 ? null : map.edges[i] ?? map.shadows[i - map.edges.length] ?? null;
+}
 
-/** Đặt mọi xe của ảnh `f` lên đường đi, nối tiếp từ ảnh liền trước. */
+interface Now { edge: CutEdge; s: number; lat: number; v: number; next: CutEdge | null }
+
+function readSim(f: Frame, k: number, map: RoadMap, hint: string | undefined): Now | null {
+  const o = k * SNAPSHOT_STRIDE;
+  const x = f.buf[o + 1]!;
+  const y = f.buf[o + 2]!;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  let edge: CutEdge | null;
+  let s: number;
+  if (f.path) {
+    edge = simEdge(map, f.path[k * 3]);
+    s = f.path[k * 3 + 1]!;
+  } else {
+    const hit = map.locate(x, y, f.buf[o + 3]!, hint);
+    edge = hit?.edge ?? null;
+    s = hit?.s ?? 0;
+  }
+  if (!edge) return null;
+  const v = f.buf[o + 5]!;
+  return { edge, s, lat: offsetFrom(edge, s, x, y), v: Number.isFinite(v) ? v : 0, next: f.path ? simEdge(map, f.path[k * 3 + 2]) : null };
+}
+
+/** Hành trình tới lúc này: bỏ đoạn đã qua, thêm đoạn mới, nối sẵn đoạn sắp tới để biết trước khúc cua. */
+function extend(m: Motion, n: Now): { segs: Seg[]; at: number } {
+  let segs = m.segs.slice(0, m.at + 1);
+  const old = segs[m.at]!;
+  if (old.edge !== n.edge) {
+    const planned = m.segs[m.at + 1];
+    segs.push(planned?.edge === n.edge && m.w1 > linkStart(planned) ? planned : nextSeg(old, n.edge, n.lat));
+  }
+  let at = segs.length - 1;
+  const g = segs[at]!;
+  // Đổi làn bằng cách đánh lái từ từ: độ xiên đổi dần nên xe không trượt ngang, không lắc đầu.
+  const go = m.w1 - Math.max(m.w0, g.w);
+  if (go > 0 || g.slope !== g.slopeWas || g.lat !== g.latWas) {
+    const want = Math.max(-LANE_SLOPE, Math.min(LANE_SLOPE, (n.lat - g.lat) / LANE_EASE_M));
+    const slope = g.slope + Math.max(-LANE_STEER, Math.min(LANE_STEER, want - g.slope));
+    segs[at] = { ...g, latWas: g.lat, slopeWas: g.slope, slope };
+  }
+  const drop = segs.findIndex((q) => segEnd(q) > m.w1 - 1);
+  if (drop > 0) { segs = segs.slice(drop); at -= drop; }
+  if (n.next) {
+    const planned = m.segs[m.at + 1];
+    const last = segs[at]!;
+    segs.push(planned?.edge === n.next && planned.link && last === old ? planned : nextSeg(last, n.next, last.lat));
+  }
+  return { segs, at };
+}
+
+/** Xe mới hiện ra: coi như vừa chạy đều tới chỗ này. */
+function begin(n: Now, dt: number): Motion {
+  const segs = [firstSeg(n.edge, n.lat)];
+  if (n.next) segs.push(nextSeg(segs[0]!, n.next, n.lat));
+  const w = goalOf(segs, 0, n.s);
+  return { segs, at: 0, w0: w - n.v * dt, v0: n.v, w1: w, v1: n.v, goal: w, ahead: n.s };
+}
+
+function drive(m: Motion, n: Now, dt: number, obs: Obstacles, id: number, cls: number): Motion {
+  const { segs, at } = extend(m, n);
+  const goal = goalOf(segs, at, n.s);
+  const w0 = m.w1;
+  const v0 = m.v1;
+  if (Math.abs(goal - w0) > LOST_M) return begin(n, dt);
+  const vg = Math.max(0, (goal - m.goal) / dt);
+  let v1 = vg + (goal - w0 - ((v0 + vg) / 2) * dt) / FOLLOW_S;
+  v1 = Math.max(v0 - DEC * dt, Math.min(v0 + ACC * dt, v1, turnLimit(segs, w0 + v0 * dt)));
+  // Đuổi kịp mô phỏng thì chỉ nhanh hơn chút ít, không phóng.
+  v1 = Math.min(v1, Math.max(n.v, vg) * 1.2 + 1.5);
+  // Giữ khoảng cách với đuôi xe trước, phanh gấp tới mức xe thật phanh được.
+  const gap = Math.max(0, room(obs, segs, w0, id, cls));
+  v1 = Math.max(Math.min(v1, Math.sqrt(2 * DEC * gap)), v0 - DEC_HARD * dt, 0);
+  let go = ((v0 + v1) / 2) * dt;
+  // Vạch dừng thì không vượt, trừ khi mô phỏng đang chạy và nhịp sau đã qua nút: khi đó đi thẳng luôn, khỏi phanh hờ.
+  const crossing = n.v > 2 && n.edge.length - n.s < n.v * dt;
+  const line = crossing ? Infinity : Math.max(0, segEnd(segs[at]!) - w0);
+  v1 = Math.min(v1, Math.sqrt(n.v * n.v + 2 * DEC * line));
+  if (go > line) { go = line; v1 = Math.max(0, Math.min(v1, (2 * go) / dt - v0)); }
+  else go = ((v0 + v1) / 2) * dt;
+  const g = segs[at]!;
+  if (g.slope !== 0 || g.slopeWas !== 0) segs[at] = { ...g, lat: g.lat + ((g.slope + g.slopeWas) / 2) * Math.max(0, w0 + go - Math.max(w0, g.w)) };
+  return { segs, at, w0, v0, w1: w0 + go, v1, goal, ahead: n.s };
+}
+
+/** Lái mọi xe thêm một nhịp tới ảnh `f`, xe đi trước tính trước. */
 export function trackFrame(f: Frame, map: RoadMap, before: { frame: Frame; track: Track } | null): Track {
-  const n = f.count;
-  const t: Track = {
-    edge: new Array<CutEdge | null>(n).fill(null), arc: new Float64Array(n), lat: new Float64Array(n), from: new Float64Array(n), to: new Float64Array(n), link: new Array<Link | null>(n).fill(null),
-  };
+  const track: Track = new Array<Motion | null>(f.count).fill(null);
   const dt = before ? f.simTimeS - before.frame.simTimeS : 0;
   const joined = before !== null && dt > 0 && dt <= RESET_S;
-  for (let k = 0; k < n; k++) {
-    const o = k * SNAPSHOT_STRIDE;
-    const x = f.buf[o + 1]!;
-    const y = f.buf[o + 2]!;
-    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    const j = joined ? before.frame.index.get(f.buf[o]!) : undefined;
-    const was = j === undefined ? null : before!.track.edge[j]!;
-    let e: CutEdge | null;
-    let s: number;
-    if (f.path) {
-      const i = f.path[k * 2]!;
-      e = map.edges[i] ?? map.shadows[i - map.edges.length] ?? null;
-      s = f.path[k * 2 + 1]!;
-    } else {
-      const hit = map.locate(x, y, f.buf[o + 3]!, was?.id);
-      e = hit?.edge ?? null;
-      s = hit?.s ?? 0;
-    }
-    if (!e) continue;
-    centre(e, s, A);
-    centre(e, s - 0.01, B);
-    const l = Math.hypot(A.x - B.x, A.y - B.y) || 1;
-    const lat = ((x - A.x) * (A.y - B.y) - (y - A.y) * (A.x - B.x)) / l;
-    const place = (lag0: number): void => {
-      const lag1 = lagAtEnd(e, lag0);
-      t.from[k] = -lag0;
-      t.to[k] = e.length - lag1;
-      t.arc[k] = s - lag0 - (s / (e.length || 1)) * (lag1 - lag0);
-    };
-    t.edge[k] = e;
-    t.lat[k] = lat;
-    if (j === undefined || !was) {
-      place(e.s0 + STOP_SETBACK_M);
-      continue;
-    }
-    const prev = before!.track;
-    if (was === e) {
-      place(-prev.from[j]!);
-      const v = f.buf[o + 5]!;
-      const step = Math.min(LANE_RATE_MS, LANE_RATE_STOPPED_MS + 0.3 * (Number.isFinite(v) ? v : 0)) * dt;
-      t.lat[k] = prev.lat[j]! + Math.max(-step, Math.min(step, lat - prev.lat[j]!));
-      t.link[k] = prev.link[j]!;
-      continue;
-    }
-    place(was.length - prev.to[j]!);
-    pathPoint(was, prev.to[j]!, prev.lat[j]!, prev.link[j]!, PT);
-    t.link[k] = { x: PT.x, y: PT.y, hx: Math.cos(PT.h), hy: Math.sin(PT.h), from: t.from[k]! };
+  const moving: Array<{ k: number; m: Motion; n: Now; fresh: boolean }> = [];
+  for (let k = 0; k < f.count; k++) {
+    const j = joined ? before.frame.index.get(f.buf[k * SNAPSHOT_STRIDE]!) : undefined;
+    const m = j === undefined ? null : before!.track[j]!;
+    const n = readSim(f, k, map, m?.segs[m.at]!.edge.id);
+    if (!n) continue;
+    moving.push({ k, m: m ?? begin(n, joined ? dt : 0), n, fresh: !m });
   }
-  return t;
+  const left = (q: { m: Motion }): number => segEnd(q.m.segs[q.m.at]!) - q.m.w1;
+  moving.sort((a, b) => left(a) - left(b));
+  const obs = obstacles(moving.map(({ k, m, n }) => ({ id: f.buf[k * SNAPSHOT_STRIDE]!, cls: f.buf[k * SNAPSHOT_STRIDE + 4]!, m, s: n.s, edge: n.edge })));
+  for (const { k, m, n, fresh } of moving) {
+    const o = k * SNAPSHOT_STRIDE;
+    if (fresh) {
+      // Xe vừa hiện ra (mới vào khu, vừa tua): lùi lại nếu chỗ đó đã có đuôi xe trước.
+      const back = Math.min(0, Math.max(-SQUEEZE_M, room(obs, m.segs, m.w1, f.buf[o]!, f.buf[o + 4]!)));
+      obs.moved(f.buf[o]!, back);
+      track[k] = { ...m, w0: m.w0 + back, w1: m.w1 + back };
+      continue;
+    }
+    const next = drive(m, n, dt, obs, f.buf[o]!, f.buf[o + 4]!);
+    obs.moved(f.buf[o]!, next.w1 - m.w1);
+    track[k] = next;
+  }
+  return track;
 }
 
-/** Quãng đường đã đi sau tỉ lệ `t` của nhịp, khớp vận tốc hai đầu nên tốc độ đổi êm và không lùi. */
-export function easeTravel(total: number, v0: number, v1: number, dt: number, t: number): number {
-  if (total <= 0) return total * t;
-  const m0 = Math.min(3 * total, Math.max(0, v0 * dt));
-  const m1 = Math.min(3 * total, Math.max(0, v1 * dt));
-  const t2 = t * t;
-  const t3 = t2 * t;
-  return (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * total + (t3 - t2) * m1;
+/** Vị trí, hướng và tốc độ của xe sau tỉ lệ `t` của nhịp dài `dt`; trả tốc độ. */
+export function motionAt(m: Motion, dt: number, t: number, out: PathPoint): number {
+  const total = m.w1 - m.w0;
+  // Dừng hẳn giữa nhịp: phanh đều rồi đứng yên, không nhích tới cuối nhịp.
+  const span = m.v1 === 0 && m.v0 > 0 ? Math.min(dt, (2 * total) / m.v0) : dt;
+  const x = Math.min(1, span > 0 ? (t * dt) / span : 1);
+  const w = m.w0 + (m.v0 * x + ((m.v1 - m.v0) * x * x) / 2) * span;
+  let i = m.segs.length - 1;
+  while (i > 0 && linkStart(m.segs[i]!) > w) i--;
+  const g = m.segs[i]!;
+  if (g.link && w < g.w) onLink(g.link, w - linkStart(g), out);
+  else {
+    const u = total > 0.01 ? (w - m.w0) / total : 1;
+    const slope = g.slopeWas + (g.slope - g.slopeWas) * u;
+    onLane(g.edge, g.a0 + w - g.w, g.latWas + ((g.slopeWas + slope) / 2) * (w - Math.max(m.w0, g.w)), out);
+    out.h -= Math.atan(slope);
+  }
+  return m.v0 + (m.v1 - m.v0) * x;
 }

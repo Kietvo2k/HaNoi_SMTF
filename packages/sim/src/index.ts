@@ -6,6 +6,7 @@ export * from './engine/state.ts';
 export * from './engine/sim.ts';
 export * from './engine/invariants.ts';
 export * from './engine/snapshot.ts';
+export { cornerSpeed } from './engine/turn-speed.ts';
 export * from './demand/scenario.ts';
 export * from './demand/demand.ts';
 export * from './signals/webster.ts';

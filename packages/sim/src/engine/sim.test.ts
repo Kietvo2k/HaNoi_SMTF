@@ -69,7 +69,7 @@ describe('createSim trên lưới tổng hợp', () => {
     // lưới đối xứng nên offset làn sóng xanh bằng 0, hash trùng bản M3.
     // M3 sửa + M5: ENGINE_ON bật shuffle tất định theo seed (khớp DEFAULT_REROUTE_CONFIG, spec 5.1),
     // thu hồi/tái dùng chỉ số tuyến động, thêm xe liều mặc định (2%) và trường emg/reckless trong hash.
-    expect(a).toBe('1f4563d6');
+    expect(a).toBe('afa337ef');
   });
 
   it('đèn Webster tính từ OD: chu kỳ trong [30, 120] s, mọi chuyển động ở nút có đèn đều có nhóm pha', () => {
@@ -95,7 +95,7 @@ describe('createSim trên mạng Hồ Gươm, 3 kịch bản', () => {
   // M3+M4: định tuyến động + offset làn sóng xanh (offset khác 0 tại c:n75618029) cho chế độ cố định (spec mục 5.2).
   // M3 sửa + M5: ENGINE_ON bật shuffle tất định theo seed (khớp DEFAULT_REROUTE_CONFIG), thu hồi/tái dùng
   // chỉ số tuyến động, thêm xe liều mặc định (2%, chỉ sinh vi phạm) và trường emg/reckless trong hash.
-  const HK_HASH: Record<string, string> = { 'sang-cao-diem': 'fe024c0b', trua: 'cd972fc0', 'toi-cuoi-tuan': '4f848f68' };
+  const HK_HASH: Record<string, string> = { 'sang-cao-diem': '767f801f', trua: 'a168191c', 'toi-cuoi-tuan': 'c7c68db6' };
 
   // M3: mỗi kịch bản chạy 2 lần 3.600 bước kèm kiểm bất biến từng bước; định tuyến A* + Yen mỗi 30 s
   // làm test dài hơn 5 s mặc định của Vitest nên đặt hạn tường minh.

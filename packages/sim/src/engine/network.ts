@@ -1,6 +1,7 @@
 import {
   bearingDeg, lonLatToLocal, turnOf, type BannedTurnRule, type NetworkData, type Origin, type Turn,
 } from '@smtf/shared';
+import { edgeBends, movementSpeeds, type SlowPoint } from './turn-speed.ts';
 
 // Mạng đường đã "biên dịch" sang chỉ số và mảng gõ để sim chạy nhanh.
 // Chỉ số cạnh/chuyển động = vị trí trong NetworkData (ổn định, dùng để phá hoà).
@@ -35,6 +36,8 @@ export interface SimNetwork {
   moveFrom: Int32Array;
   moveTo: Int32Array;
   moveTurn: Turn[];
+  moveSpeed: Float64Array;     // tốc độ tối đa khi qua nút theo lượt rẽ (m/s)
+  edgeSlow: SlowPoint[][];     // chỗ gập gắt giữa cạnh
   outMoves: Int32Array[];      // theo cạnh vào: các chuyển động đi ra
   entryEdges: Int32Array;      // cạnh từ nút biên vào trong khu
   exitEdges: Int32Array;       // cạnh từ trong khu ra nút biên
@@ -195,6 +198,7 @@ export function compileNetwork(net: NetworkData, opts: CompileOptions = {}): Sim
     edgeIds, edgeIndex, edgeName, edgeFrom, edgeTo, edgeLength, edgeSpeed, edgeLanes, edgeLaneStart, edgeTwoWay,
     edgeShadow, shadowReal, laneCount, laneEdge,
     movementIds, movementIndex, moveFrom, moveTo, moveTurn,
+    moveSpeed: movementSpeeds(geom, moveFrom, moveTo), edgeSlow: geom.map((g, e) => edgeBends(g, edgeLength[e]!)),
     outMoves: outLists.map((l) => Int32Array.from(l)),
     entryEdges: Int32Array.from(entry), exitEdges: Int32Array.from(exit), geom,
   };

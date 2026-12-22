@@ -88,7 +88,7 @@ describe('sim host', () => {
     for (const e of snaps) {
       const ev = e.ev as Extract<SimEvent, { type: 'snapshot' }>;
       expect(e.transfer).toEqual([ev.buf.buffer, ev.path.buffer]);
-      expect(ev.path).toHaveLength(ev.count * 2); // mỗi xe: chỉ số cạnh, quãng đã đi trên cạnh
+      expect(ev.path).toHaveLength(ev.count * 3); // mỗi xe: chỉ số cạnh, quãng đã đi trên cạnh, cạnh kế tiếp
     }
     const stats = of('stats').at(-1)!.stats;
     expect(stats.simTimeS).toBe(10);

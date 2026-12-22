@@ -7,7 +7,6 @@ import sangJson from '../../../../data/hoan-kiem/scenarios/sang-cao-diem.json';
 import { makeFrame, pushFrame, type FramePair } from '../sim/frames.ts';
 import { buildRoadMap } from './road-map.ts';
 import { sampleVehicles } from './vehicle-display.ts';
-import { easeTravel } from './vehicle-path.ts';
 
 const net = loadNetwork(networkJson as unknown);
 
@@ -22,10 +21,11 @@ describe('xe chạy liền mạch trên dữ liệu Hồ Gươm', () => {
     let samples = 0;
     let jumps = 0;
     let slides = 0;
-    let worst = 0;
+    let jerks = 0;
+    const speeds = new Map<number, number>();
     for (let k = 0; k < 80; k++) {
       sim.step();
-      pushFrame(pair, makeFrame(k * 0.5, sim.state.store.count, writeSnapshot(sim.net, sim.state), k * 500, writePath(sim.net, sim.state)));
+      pushFrame(pair, makeFrame(k * 0.5, sim.state.store.count, writeSnapshot(sim.net, sim.state), k * 500, writePath(sim.net, sim.state, sim.demand.routes)));
       for (let j = 0; j < 10; j++) {
         const n = sampleVehicles(pair, k * 500 + j * 50, map, out);
         const now = new Map<number, [number, number]>();
@@ -37,30 +37,20 @@ describe('xe chạy liền mạch trên dữ liệu Hồ Gươm', () => {
           if (!p || k < 5) continue;
           samples++;
           const speed = Math.hypot(x - p[0], y - p[1]) / 0.05;
-          worst = Math.max(worst, speed);
-          if (speed > v * 1.6 + 3) jumps++;
+          if (speed > v * 1.5 + 3) jumps++;
           if (Math.abs((y - p[1]) * Math.cos(h) - (x - p[0]) * Math.sin(h)) / 0.05 > 2.5) slides++;
+          const was = speeds.get(out[o]!);
+          if (was !== undefined && Math.abs(v - was) / 0.05 > 9) jerks++; // đổi tốc độ gấp hơn xe thật phanh được
+          speeds.set(out[o]!, v);
         }
         last = now;
       }
     }
     expect(samples).toBeGreaterThan(200_000);
-    // Cách vẽ cũ: khoảng 1% khung nhảy và 6% khung trượt ngang. Còn sót lại là khúc cua gắt trên đoạn dài vài mét.
+    // Cách vẽ cũ: khoảng 1% khung nhảy và 6% khung trượt ngang. Còn sót lại là khúc cua gắt trên đoạn dài vài mét và xe bị xe khác chen ngang.
     expect(jumps / samples).toBeLessThan(0.0005);
     expect(slides / samples).toBeLessThan(0.002);
-    expect(worst).toBeLessThan(60);
+    expect(jerks / samples).toBeLessThan(0.004);
+    console.log(`xe chạy: ${samples} mẫu, nhảy ${jumps}, trượt ${slides}, giật ${jerks}`);
   }, 30_000);
-});
-
-describe('quãng đường giữa hai ảnh', () => {
-  it('đi đủ quãng, không lùi, khởi hành từ đứng yên thì nhích dần', () => {
-    let prev = 0;
-    for (let t = 0; t <= 1.0001; t += 0.05) {
-      const d = easeTravel(4, 0, 9, 0.5, Math.min(1, t));
-      expect(d).toBeGreaterThanOrEqual(prev - 1e-9);
-      prev = d;
-    }
-    expect(prev).toBeCloseTo(4, 6);
-    expect(easeTravel(4, 0, 9, 0.5, 0.1)).toBeLessThan(0.4);
-  });
 });

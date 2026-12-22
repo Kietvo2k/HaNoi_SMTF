@@ -1,7 +1,8 @@
 import { SNAPSHOT_STRIDE } from '@smtf/shared';
 import { framesAt, type Frame, type FramePair } from '../sim/frames.ts';
 import type { RoadMap } from './road-map.ts';
-import { easeTravel, pathPoint, trackFrame, type PathPoint, type Track } from './vehicle-path.ts';
+import type { PathPoint } from './lane-curve.ts';
+import { motionAt, trackFrame, type Track } from './vehicle-path.ts';
 
 // Vị trí vẽ của xe tại một thời điểm bất kỳ: xe chạy dọc đường đi (vehicle-path.ts) giữa hai ảnh chụp liền nhau.
 // Hàm thuần để kiểm thử; bản đồ 2D, cảnh 3D và camera giao lộ dùng chung.
@@ -34,7 +35,6 @@ export function sampleVehicles(frames: FramePair, now: number, map: RoadMap | nu
   const at = framesAt(frames, now);
   if (!at) return 0;
   const { prev, curr, t } = at;
-  let a: Track | null = null;
   let b: Track | null = null;
   if (map) {
     // Đặt lần lượt theo thứ tự ảnh tới, kể cả ảnh bị bỏ qua lúc trình duyệt chậm, để không đứt mạch.
@@ -44,7 +44,7 @@ export function sampleVehicles(frames: FramePair, now: number, map: RoadMap | nu
       last = f;
       if (f === curr) break;
     }
-    a = prev ? tracked(prev, map, null) : null;
+    if (prev) tracked(prev, map, null);
     b = tracked(curr, map, prev);
   }
   const dt = prev ? curr.simTimeS - prev.simTimeS : 0;
@@ -55,39 +55,20 @@ export function sampleVehicles(frames: FramePair, now: number, map: RoadMap | nu
     const x = curr.buf[o + 1]!;
     const y = curr.buf[o + 2]!;
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    const eb = b?.edge[k] ?? null;
-    const j = prev?.index.get(curr.buf[o]!);
-    const q = (j ?? 0) * SNAPSHOT_STRIDE;
-    const near = prev && j !== undefined && Math.hypot(x - prev.buf[q + 1]!, y - prev.buf[q + 2]!) <= FAR_M;
-    const ea = near && a ? a.edge[j]! : null;
-    if (eb && b) {
-      if (ea && a && near) {
-        const v0 = num(prev.buf[q + 5]!);
-        const v1 = num(curr.buf[o + 5]!);
-        out[o + 5] = v0 + (v1 - v0) * t;
-        if (ea === eb) {
-          const go = easeTravel(b.arc[k]! - a.arc[j]!, v0, v1, dt, t);
-          pathPoint(eb, a.arc[j]! + go, a.lat[j]! + (b.lat[k]! - a.lat[j]!) * t, b.link[k]!, P);
-        } else {
-          const rest = Math.max(0, a.to[j]! - a.arc[j]!);
-          const go = easeTravel(rest + b.arc[k]! - b.from[k]!, v0, v1, dt, t);
-          if (go < rest) pathPoint(ea, a.arc[j]! + go, a.lat[j]!, a.link[j]!, P);
-          else pathPoint(eb, b.from[k]! + go - rest, b.lat[k]!, b.link[k]!, P);
-        }
-      } else pathPoint(eb, b.arc[k]!, b.lat[k]!, b.link[k]!, P);
+    const m = b?.[k] ?? null;
+    if (m) {
+      out[o + 5] = motionAt(m, dt, prev ? t : 1, P);
       out[o + 1] = P.x;
       out[o + 2] = P.y;
       out[o + 3] = P.h;
-    } else if (near) {
-      let [px, py] = [prev.buf[q + 1]!, prev.buf[q + 2]!];
-      if (ea && a) {
-        pathPoint(ea, a.arc[j]!, a.lat[j]!, a.link[j]!, P);
-        [px, py] = [P.x, P.y];
-      }
-      out[o + 1] = px + (x - px) * t;
-      out[o + 2] = py + (y - py) * t;
-      out[o + 3] = lerpAngle(num(prev.buf[q + 3]!), out[o + 3]!, t);
+      continue;
     }
+    // Không tìm được đoạn đường (chưa dựng bản đồ, xe ngoài mạng): trượt thẳng giữa hai ảnh.
+    const q = (prev?.index.get(curr.buf[o]!) ?? -1) * SNAPSHOT_STRIDE;
+    if (!prev || q < 0 || Math.hypot(x - prev.buf[q + 1]!, y - prev.buf[q + 2]!) > FAR_M) continue;
+    out[o + 1] = prev.buf[q + 1]! + (x - prev.buf[q + 1]!) * t;
+    out[o + 2] = prev.buf[q + 2]! + (y - prev.buf[q + 2]!) * t;
+    out[o + 3] = lerpAngle(num(prev.buf[q + 3]!), out[o + 3]!, t);
   }
   return curr.count;
 }

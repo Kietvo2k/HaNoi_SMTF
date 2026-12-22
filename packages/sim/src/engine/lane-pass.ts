@@ -7,6 +7,7 @@ import { insertSorted } from './lanes.ts';
 import type { SimNetwork } from './network.ts';
 import { CLASS_PARAMS, DT, LIGHT_CLOSED, LIGHT_GREEN, LIGHT_YELLOW, MIN_GAP_M, STOP_EPS_M } from './params.ts';
 import type { SimState } from './state.ts';
+import { slowForTurns } from './turn-speed.ts';
 import { RECKLESS_RED } from '../violations/reckless.ts';
 
 // Cập nhật dọc (bám xe IDM + qua nút) cho mọi xe, từng làn, xe dẫn đầu trước (Gauss–Seidel, xác định).
@@ -45,10 +46,11 @@ function moveVehicle(sn: SimNetwork, st: SimState, routes: RouteTable, moveState
   const p = CLASS_PARAMS[s.cls[i]!]!;
   const v = s.speed[i]!;
   const pos = s.pos[i]!;
-  const v0 = sn.edgeSpeed[e]! * p.speedFactor * s.v0f[i]!;
   const route = routes.list[s.route[i]!]!;
   const stepIdx = s.step[i]!;
   const last = stepIdx >= route.edges.length - 1;
+  const turnV = last ? Infinity : sn.moveSpeed[route.moves[stepIdx]!]!;
+  const v0 = slowForTurns(sn.edgeSpeed[e]! * p.speedFactor * s.v0f[i]!, pos, sn.edgeSlow[e]!, edgeLen - pos, turnV);
   let gap = Infinity;
   let dv = 0;
   let limit = Infinity;
