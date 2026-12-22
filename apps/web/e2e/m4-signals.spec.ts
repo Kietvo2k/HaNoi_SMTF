@@ -27,7 +27,8 @@ test('đèn thông minh: vòng pha, hover áp lực, đổi chế độ, ép pha
   await page.getByTestId('layer-green-wave').check();
   const chart = page.getByTestId('green-wave-chart');
   await expect(chart).toBeVisible();
-  await expect(chart.locator('rect[fill="#22c55e"]').first()).toBeVisible();
+  // M9: dải xanh tô màu bằng biến CSS (.wave-band) thay cho thuộc tính fill cứng; vẫn là rect cùng testid.
+  await expect(chart.locator('[data-testid^="wave-band-"]').first()).toBeVisible();
   await expect(chart).toContainText('c:n75617751');
   await expect(chart).toContainText('c:n75618029');
 

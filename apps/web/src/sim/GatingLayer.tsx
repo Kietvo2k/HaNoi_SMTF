@@ -1,8 +1,9 @@
-import { fmtVi } from '@smtf/sim';
 import type { MfdView, NetworkData } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useMemo, useState } from 'react';
 import regionJson from '../../../../data/hoan-kiem/gating-region.json';
+import { fmtSo } from './format.ts';
+import { nodeDisplayName } from './node-label.ts';
 
 // Lớp viền vùng điều tiết + biểu tượng nút cửa ngõ (đậm khi đang gating) trên bản đồ (spec 5.3, 6),
 // cộng điểm meter (lối vào không đèn có đèn điều tiết lắp thêm, M8): xanh/đỏ theo trạng thái thật.
@@ -92,17 +93,15 @@ export function GatingLayer({ map, network, mfd }: Props) {
         {projected.length >= 3 && (
           <polygon
             data-testid="gating-region"
+            className={`gating-polygon${mfd?.active ? ' is-active' : ''}`}
             points={projected.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}
-            fill={mfd?.active ? 'rgba(22,163,74,0.12)' : 'rgba(37,99,235,0.07)'}
-            stroke={mfd?.active ? '#16a34a' : '#2563eb'}
-            strokeWidth={2}
-            strokeDasharray="8 5"
           />
         )}
       </svg>
       {gateways.map(({ node, p }) => {
         const active = Boolean(mfd?.active && mfd.greenByNode && node.id in mfd.greenByNode);
         const green = active && mfd?.greenByNode ? mfd.greenByNode[node.id] : null;
+        const name = nodeDisplayName(network, node.id);
         return (
           <div
             key={node.id}
@@ -110,7 +109,7 @@ export function GatingLayer({ map, network, mfd }: Props) {
             data-testid={`gating-badge-${node.id}`}
             data-active={String(active)}
             style={{ left: p.x, top: p.y }}
-            title={active ? `Cửa ngõ ${node.id} đang gating: xanh vào ${fmtVi(green ?? 0, 1)} s` : `Cửa ngõ ${node.id}`}
+            title={active ? `Cửa ngõ ${name} đang gating: xanh vào ${fmtSo(green ?? 0, 1)} s` : `Cửa ngõ ${name}`}
           >
             {active ? '⇄' : '○'}
           </div>
@@ -126,7 +125,7 @@ export function GatingLayer({ map, network, mfd }: Props) {
             data-testid={`gating-meter-${node.id}`}
             data-state={state}
             style={{ left: p.x, top: p.y }}
-            title={green === undefined ? `Lối vào không đèn ${node.id} (chưa điều tiết)` : `Đèn điều tiết ${node.id}: xanh ${fmtVi(green, 1)} s/30 s`}
+            title={green === undefined ? `Lối vào không đèn ${node.id} (chưa điều tiết)` : `Đèn điều tiết ${node.id}: xanh ${fmtSo(green, 1)} s/30 s`}
           />
         );
       })}

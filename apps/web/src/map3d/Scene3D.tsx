@@ -3,11 +3,12 @@ import type { CustomLayerInterface, Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Smtf3dDebug } from '../sim/debug-hook.ts';
 import type { FramePair } from '../sim/frames.ts';
+import { CameraPresets } from './CameraPresets.tsx';
 import type { Live3DState } from './scene-types.ts';
 
 // Cảnh 3D (M7): nạp three.js lười bằng import() chỉ khi bật; tắt thì gỡ lớp, trả camera + lớp 2D y nguyên.
 const PITCH_3D_DEG = 58;
-const HIDDEN_2D_LAYERS = ['nuoc', 'duong', 'den', 'nhiet', 'dong', 'chon'] as const;
+const HIDDEN_2D_LAYERS = ['nuoc', 'dao', 'duong', 'cau-vien', 'cau', 'pho-di-bo', 'den', 'nhiet', 'dong', 'chon'] as const;
 
 type Props = {
   enabled: boolean;
@@ -128,5 +129,5 @@ export function Scene3D({ enabled, map, network, basemap, frames, signals, showV
   if (status === 'loading') {
     return <div className="map3d-status" role="status" data-testid="mode-3d-status">Đang dựng cảnh 3D…</div>;
   }
-  return null;
+  return <CameraPresets map={map} />;
 }

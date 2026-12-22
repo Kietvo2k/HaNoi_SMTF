@@ -43,6 +43,9 @@ test('So sánh: chia đôi bản đồ, hai Worker cùng seed, KPI cạnh nhau k
   // Hai bên phải nạp từ cùng seed (đọc từ DOM) để so công bằng từ cùng điểm xuất phát.
   await expect(page.getByTestId('compare-pane-left')).toHaveAttribute('data-seed', '9');
   await expect(page.getByTestId('compare-pane-right')).toHaveAttribute('data-seed', '9');
+  // Tiêu đề dùng tên kịch bản như ô chọn, không hiện slug.
+  await expect(page.locator('.compare-kpis h2')).toContainText('Sáng cao điểm');
+  await expect(page.locator('.compare-kpis h2')).not.toContainText('sang-cao-diem');
   for (const key of ['active', 'arrived', 'trip', 'wait', 'queue', 'throughput', 'avoided']) {
     await expect.poll(async () => await page.getByTestId(`compare-kpi-${key}-left`).getAttribute('data-value'), { timeout: 10_000 }).not.toBe('');
     await expect.poll(async () => await page.getByTestId(`compare-kpi-${key}-right`).getAttribute('data-value'), { timeout: 10_000 }).not.toBe('');

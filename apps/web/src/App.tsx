@@ -1,6 +1,6 @@
 import { PCU } from '@smtf/shared';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { CompareView } from './compare/CompareView.tsx';
 import { basemap, network } from './data/hoan-kiem.ts';
 import { NetworkMap } from './map/NetworkMap.tsx';
@@ -14,6 +14,7 @@ import { networkStats, type EdgeProps } from './map/network-geojson.ts';
 import { installDebugHook } from './sim/debug-hook.ts';
 import { useClosedEdges } from './sim/closed-store.ts';
 import { setEdgeClosed } from './sim/edge-commands.ts';
+import { fmtSo } from './sim/format.ts';
 import { MapInteractions } from './sim/MapInteractions.tsx';
 import { MapOverlays } from './sim/MapOverlays.tsx';
 import { RoutingControls } from './sim/RoutingControls.tsx';
@@ -33,8 +34,12 @@ import { ViolationLayer } from './sim/ViolationLayer.tsx';
 import { PresentationBar } from './present/PresentationBar.tsx';
 import { SCENES, sceneCommands, type SceneDef } from './present/scenes.ts';
 
-const vi = new Intl.NumberFormat('vi-VN');
 const stats = networkStats(network);
+
+// "Chế độ 3D" mở cảnh thành phố M8 (người dùng duyệt 21/12). Cảnh bản đồ nghiêng M7 giữ ở ?map3d=old.
+const CITY3D = new URLSearchParams(window.location.search).get('map3d') !== 'old';
+const NO_IDS: readonly number[] = [];
+const City3D = lazy(() => import('./city3d/City3D.tsx').then((m) => ({ default: m.City3D })));
 
 export function App() {
   const [edge, setEdge] = useState<EdgeProps | null>(null);
@@ -49,8 +54,10 @@ export function App() {
   const [presenting, setPresenting] = useState(false);
   const [sceneIndex, setSceneIndex] = useState(0);
   const [sceneReady, setSceneReady] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
   const sim = useSim();
   const origin = useSimStore((s) => s.scenario?.origin ?? null);
+  const scenarioId = useSimStore((s) => s.scenario?.id ?? '');
   const hasScenario = useSimStore((s) => s.scenario !== null);
   const scenarioKey = useSimStore((s) => (s.scenario ? `${s.scenario.id}:${s.scenario.seed}` : ''));
   const edgeClosed = useClosedEdges((s) => (edge ? s.closed[edge.id] === true : false));
@@ -123,10 +130,13 @@ export function App() {
 
   return (
     <div className="app">
-      <header>
+      <header className="app-header">
         <div className="header-main">
-          <h1>SMTF Hà Nội — Trung tâm mô phỏng</h1>
-          <div className="header-actions">
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true" />
+            <h1>SMTF Hà Nội<span className="brand-long"> — Trung tâm mô phỏng</span></h1>
+          </div>
+          <div className="header-actions" role="group" aria-label="Chế độ xem">
             <button
               type="button" data-testid="present-toggle" aria-pressed={presenting}
               onClick={() => (presenting ? exitPresentation() : startPresentation())}
@@ -147,7 +157,7 @@ export function App() {
             </button>
           </div>
         </div>
-        <TopBar send={sim.send} />
+        {!compare && <TopBar send={sim.send} />}
       </header>
       {compare ? (
         <div className="compare-wrap">
@@ -167,7 +177,7 @@ export function App() {
         )}
         <div className="body">
           <div className="map-wrap">
-            <NetworkMap network={network} basemap={basemap} onSelectEdge={onSelectEdge} onMapReady={setMap} />
+            <NetworkMap network={network} basemap={basemap} scenarioId={scenarioId} hidePedestrianLegend={mode3d} onSelectEdge={onSelectEdge} onMapReady={setMap} />
             {!mode3d && <HeatLayer map={map} frames={sim.frames} origin={origin} network={network} visible={showHeat} />}
             <RoutingLayer map={map} origin={origin} network={network} />
             {showVehicles && !mode3d && <VehicleLayer map={map} frames={sim.frames} origin={origin} />}
@@ -179,51 +189,86 @@ export function App() {
               map={map} frames={sim.frames} origin={origin} network={network} send={sim.send}
               onSelectEdge={onSelectEdge} onSelectVehicle={onSelectVehicle}
             />
-            <Scene3D
-              enabled={mode3d} map={map} network={network} basemap={basemap} frames={sim.frames}
-              signals={signals} showVehicles={showVehicles} showHeat={showHeat}
-            />
+            {!CITY3D ? (
+              <Scene3D
+                enabled={mode3d} map={map} network={network} basemap={basemap} frames={sim.frames}
+                signals={signals} showVehicles={showVehicles} showHeat={showHeat}
+              />
+            ) : (
+              mode3d && (
+                <Suspense fallback={null}>
+                  <City3D
+                    enabled network={network} frames={sim.frames} signals={signals}
+                    emergencyIds={emergency?.activeIds ?? NO_IDS} showVehicles={showVehicles}
+                  />
+                </Suspense>
+              )
+            )}
           </div>
-          <aside>
-            <h2>Mô phỏng</h2>
-            <SimControls restart={sim.restart} />
-            <EmergencyPanel network={network} emergency={emergency} send={sim.send} />
-            <RoutingControls send={sim.send} />
-            <SignalPanel
-              send={sim.send} signals={signals} selectedId={selectedCtrl} onSelect={setSelectedCtrl} simTimeS={simTimeS}
-            />
-            <InfoTabs
-              network={network} mfd={mfd} decisions={decisions} violations={violations} explainMeta={explainMeta}
-              tab={infoTab} onTabChange={setInfoTab}
-            />
-            <SelectedVehiclePanel vehicle={selectedVehicle} onClear={() => setSelectedVehicle(null)} />
-            <h2>Mạng đường khu Hồ Gươm</h2>
-            <dl>
-              <dt>Nút giao</dt><dd data-testid="stat-nodes">{vi.format(stats.interiorNodes)}</dd>
-              <dt>Nút có đèn</dt><dd data-testid="stat-signals">{stats.signals}</dd>
-              <dt>Cạnh có hướng</dt><dd data-testid="stat-edges">{vi.format(stats.edges)}</dd>
-              <dt>Tổng chiều dài</dt><dd data-testid="stat-length">{vi.format(stats.lengthKm)} km</dd>
-            </dl>
-            <h2>Đoạn đang chọn</h2>
-            {edge ? (
-              <>
+          <aside className={`side-panel${panelOpen ? '' : ' collapsed'}`} aria-label="Bảng điều khiển mô phỏng">
+            <div className="panel-head">
+              <div className="panel-title">
+                <span className="eyebrow">Hồ Gươm · Hà Nội</span>
+                <h2>Bảng điều khiển</h2>
+              </div>
+              <button
+                type="button" className="panel-toggle" data-testid="panel-toggle"
+                aria-expanded={panelOpen} aria-controls="panel-body"
+                onClick={() => setPanelOpen((o) => !o)}
+              >
+                {panelOpen ? 'Thu gọn' : 'Mở rộng'}
+              </button>
+            </div>
+            <div className="panel-body" id="panel-body" hidden={!panelOpen}>
+              <div className="panel-section">
+                <h2>Mô phỏng</h2>
+                <SimControls restart={sim.restart} />
+              </div>
+              <EmergencyPanel network={network} emergency={emergency} send={sim.send} />
+              <RoutingControls send={sim.send} />
+              <SignalPanel
+                network={network} send={sim.send} signals={signals} selectedId={selectedCtrl}
+                onSelect={setSelectedCtrl} simTimeS={simTimeS}
+              />
+              <div className="panel-section">
+                <InfoTabs
+                  network={network} mfd={mfd} decisions={decisions} violations={violations} explainMeta={explainMeta}
+                  tab={infoTab} onTabChange={setInfoTab}
+                />
+              </div>
+              <SelectedVehiclePanel vehicle={selectedVehicle} onClear={() => setSelectedVehicle(null)} />
+              <div className="panel-section">
+                <h2>Mạng đường khu Hồ Gươm</h2>
                 <dl>
-                  <dt>Tên</dt><dd data-testid="selected-edge-name">{edge.name || '(không tên)'}</dd>
-                  <dt>Cấp đường</dt><dd>{edge.highway}</dd>
-                  <dt>Số làn</dt><dd>{edge.lanes}</dd>
-                  <dt>Tốc độ</dt><dd>{edge.speedKmh} km/h</dd>
-                  <dt>Dài</dt><dd>{vi.format(Math.round(edge.lengthM))} m</dd>
-                  <dt>Trạng thái</dt><dd data-testid="selected-edge-state">{edgeClosed ? 'Đang chặn' : 'Đang mở'}</dd>
+                  <dt>Nút giao</dt><dd data-testid="stat-nodes">{fmtSo(stats.interiorNodes)}</dd>
+                  <dt>Nút có đèn</dt><dd data-testid="stat-signals">{fmtSo(stats.signals)}</dd>
+                  <dt>Cạnh có hướng</dt><dd data-testid="stat-edges">{fmtSo(stats.edges)}</dd>
+                  <dt>Tổng chiều dài</dt><dd data-testid="stat-length">{fmtSo(stats.lengthKm, 1)} km</dd>
                 </dl>
-                <button
-                  type="button" data-testid="edge-toggle-panel" disabled={!hasScenario}
-                  onClick={() => { void setEdgeClosed(sim.send, edge.id, !edgeClosed).catch(() => {}); }}
-                >
-                  {edgeClosed ? 'Mở đường' : 'Chặn đường'}
-                </button>
-              </>
-            ) : <p>Bấm vào một đoạn đường để xem chi tiết; chuột phải để chặn hoặc mở đường.</p>}
-            <p>Xe máy = {vi.format(PCU.motorbike)} PCU</p>
+              </div>
+              <div className="panel-section">
+                <h2>Đoạn đang chọn</h2>
+                {edge ? (
+                  <>
+                    <dl>
+                      <dt>Tên</dt><dd className="wrap" data-testid="selected-edge-name">{edge.name || '(không tên)'}</dd>
+                      <dt>Cấp đường</dt><dd>{edge.highway}</dd>
+                      <dt>Số làn</dt><dd>{fmtSo(edge.lanes)}</dd>
+                      <dt>Tốc độ</dt><dd>{fmtSo(edge.speedKmh)} km/h</dd>
+                      <dt>Dài</dt><dd>{fmtSo(Math.round(edge.lengthM))} m</dd>
+                      <dt>Trạng thái</dt><dd data-testid="selected-edge-state">{edgeClosed ? 'Đang chặn' : 'Đang mở'}</dd>
+                    </dl>
+                    <button
+                      type="button" data-testid="edge-toggle-panel" disabled={!hasScenario}
+                      onClick={() => { void setEdgeClosed(sim.send, edge.id, !edgeClosed).catch(() => {}); }}
+                    >
+                      {edgeClosed ? 'Mở đường' : 'Chặn đường'}
+                    </button>
+                  </>
+                ) : <p className="empty-state">Bấm vào một đoạn đường để xem chi tiết; chuột phải để chặn hoặc mở đường.</p>}
+              </div>
+              <p className="panel-note">Xe máy = {fmtSo(PCU.motorbike, 1)} PCU</p>
+            </div>
           </aside>
         </div>
         <Timeline />
