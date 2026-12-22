@@ -3,6 +3,7 @@ import {
 } from 'three';
 import { TIMES, type LightingPreset, type TimeOfDay } from './lighting.ts';
 import { shared } from './shaders.ts';
+import { waterEnvFactor, waterSunFactor, waterSunGlow } from './water-look.ts';
 import { createSky, createSkyEnvironment, type SkyHandle } from './sky.ts';
 
 // Bộ đèn của cảnh: mặt trời/trăng có bóng, đèn bán cầu, sương, bầu trời, môi trường phản chiếu; đổi theo giờ trong ngày.
@@ -64,7 +65,9 @@ export class LightRig {
     shared.skyReflect.value.copy(this.skyRef.set(p.skyMid).lerp(new Color(p.skyTop), 0.2));
     shared.sunDir.value.set(...p.sunDir).normalize();
     shared.sunTint.value.set(p.sunColor);
-    shared.sunGlow.value = p.sunIntensity;
+    shared.sunGlow.value = waterSunGlow(time);
+    shared.waterSun.value = waterSunFactor(time);
+    shared.waterEnv.value = waterEnvFactor(time);
     let env = this.envs.get(time);
     if (!env) {
       env = createSkyEnvironment(this.renderer, p);

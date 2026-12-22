@@ -2,6 +2,7 @@ import {
   ClampToEdgeWrapping, Color, DataTexture, LinearFilter, RedFormat, UnsignedByteType, Vector2, Vector3, Vector4,
   type MeshStandardMaterial, type Texture, type WebGLProgramParametersWithUniforms,
 } from 'three';
+import type { BankStyle } from './water-look.ts';
 import { LIT_MAX, LIT_MIN, TONE_NEUTRAL_MAX, TONE_WARM_MAX, WINDOW_DIST, WINDOW_FOOTPRINT } from './windows.ts';
 
 // Mảnh shader dùng chung: sương che mép dữ liệu, cửa sổ atlas + ánh sáng đêm, màu bãi sông cho mặt đất.
@@ -20,6 +21,10 @@ export const shared = {
   sunDir: { value: new Vector3(-0.62, 0.36, 0.7).normalize() },
   sunTint: { value: new Color('#ffc98a') },
   sunGlow: { value: 3.4 },
+  /** Hệ số nhân phần phản xạ trực tiếp của đèn trời trên nước: ngày 1, đêm ≈ 0 (không loá trắng khi không có nắng). */
+  waterSun: { value: 1 },
+  /** Hệ số nhân phản xạ môi trường trên nước (đêm thấp để đĩa trăng không thành mảng loá). */
+  waterEnv: { value: 1 },
 };
 
 const FOG_EDGE = `
@@ -193,7 +198,9 @@ const WATER_MAP = `#include <map_fragment>
     float bd = texture2D(uBank, clamp(q, 0.0, 1.0)).r * 255.0;
     float edge = 1.0 - smoothstep(0.0, uBankWidth, bd);
     vec3 sand = vec3(0.6, 0.47, 0.3) * (0.84 + 0.32 * vnoise(w * 0.09 + 3.1));
-    diffuseColor.rgb = mix(diffuseColor.rgb, sand, edge * 0.82);
+    diffuseColor.rgb = mix(diffuseColor.rgb, sand, edge * uSand);
+    // Hồ: nước sẫm dần sát kè đá (không có cát).
+    diffuseColor.rgb *= 1.0 - uDarken * edge;
   }`;
 
 const WATER_FRESNEL = `#include <opaque_fragment>
@@ -204,7 +211,7 @@ const WATER_FRESNEL = `#include <opaque_fragment>
     vec3 reflectC = uSkyReflect * 0.78;
     gl_FragColor.rgb = mix(gl_FragColor.rgb, reflectC, clamp(fres * 0.32, 0.0, 0.14) * (1.0 - uNight * 0.78));
     float spec = pow(max(dot(reflect(-vd, nW), normalize(uSunDir)), 0.0), 90.0);
-    gl_FragColor.rgb += uSunTint * spec * uSunGlow * 0.5 * (1.0 - uNight * 0.6);
+    gl_FragColor.rgb += uSunTint * spec * uSunGlow * 0.5;
   }`;
 
 export interface WaterUniforms { bank: { value: Texture }; box: { value: Vector4 } }
@@ -213,12 +220,16 @@ export interface WaterUniforms { bank: { value: Texture }; box: { value: Vector4
  * Nước: biến thiên phù sa/sâu-nông theo vị trí (nhiễu rẻ, dòng chảy trôi nhẹ), mép bờ chuyển màu cát theo trường
  * khoảng cách tới bờ, phản chiếu bầu trời ở góc nghiêng; gợn sóng và specular dùng normal map động + đèn mặt trời.
  */
-export function patchWater(m: MeshStandardMaterial, u: WaterUniforms, bankWidth: number): void {
+export function patchWater(m: MeshStandardMaterial, u: WaterUniforms, style: BankStyle): void {
   m.onBeforeCompile = (shader) => {
     patchEdgeFog(shader);
     shader.uniforms.uBank = u.bank;
     shader.uniforms.uBankBox = u.box;
-    shader.uniforms.uBankWidth = { value: bankWidth };
+    shader.uniforms.uBankWidth = { value: style.widthM };
+    shader.uniforms.uSand = { value: style.sand };
+    shader.uniforms.uDarken = { value: style.darken };
+    shader.uniforms.uWaterSun = shared.waterSun;
+    shader.uniforms.uWaterEnv = shared.waterEnv;
     shader.uniforms.uTime = shared.time;
     shader.uniforms.uSkyReflect = shared.skyReflect;
     shader.uniforms.uNight = shared.night;
@@ -229,8 +240,10 @@ export function patchWater(m: MeshStandardMaterial, u: WaterUniforms, bankWidth:
       .replace('#include <common>', '#include <common>\nvarying vec3 vGw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vGw;\nuniform sampler2D uBank;\nuniform vec4 uBankBox;\nuniform float uBankWidth;\nuniform float uTime;\nuniform vec3 uSkyReflect;\nuniform float uNight;\nuniform vec3 uSunDir;\nuniform vec3 uSunTint;\nuniform float uSunGlow;\n${HASH}\nfloat vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);\n  return mix(mix(hash21(i), hash21(i+vec2(1.0,0.0)), f.x), mix(hash21(i+vec2(0.0,1.0)), hash21(i+vec2(1.0,1.0)), f.x), f.y); }`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vGw;\nuniform sampler2D uBank;\nuniform vec4 uBankBox;\nuniform float uBankWidth;\nuniform float uSand;\nuniform float uDarken;\nuniform float uWaterSun;\nuniform float uWaterEnv;\nuniform float uTime;\nuniform vec3 uSkyReflect;\nuniform float uNight;\nuniform vec3 uSunDir;\nuniform vec3 uSunTint;\nuniform float uSunGlow;\n${HASH}\nfloat vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);\n  return mix(mix(hash21(i), hash21(i+vec2(1.0,0.0)), f.x), mix(hash21(i+vec2(0.0,1.0)), hash21(i+vec2(1.0,1.0)), f.x), f.y); }`)
       .replace('#include <map_fragment>', WATER_MAP)
+      // Nắng/trăng trực tiếp trên nước theo thời điểm: đêm không còn vệt trắng không có nguồn sáng.
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directSpecular *= uWaterSun;\n  reflectedLight.indirectSpecular *= uWaterEnv;')
       .replace('#include <opaque_fragment>', WATER_FRESNEL);
   };
 }

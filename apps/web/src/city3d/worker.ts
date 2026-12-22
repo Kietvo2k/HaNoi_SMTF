@@ -13,6 +13,7 @@ import { buildRoadLayers } from './roads-mesh.ts';
 import { scatterLamps, scatterTrees } from './scatter.ts';
 import { PolyIndex, RoadMask } from './spatial.ts';
 import { addStopMarks, stopMarkSpecs, type NetLite } from './stoplines.ts';
+import { addLakeKerb } from './lake-kerb.ts';
 import { isRiverPoly } from './river.ts';
 import { findIsland, makeHeritageHide, towerSites } from './heritage.ts';
 import { addInkStand, addIslandTemple, addPenTower, INK_STAND_OFFSET } from './temple-model.ts';
@@ -69,6 +70,9 @@ async function run(msg: WorkerIn): Promise<void> {
   }
   for (const g of green) addFlatPolygon(grass, g.p, 0.02);
   send('lake', 'all', lake);
+  const kerb = new MeshBuilder();
+  addLakeKerb(kerb, water);
+  send('pier', 'kerb', kerb);
   send('river', 'all', river);
   send('green', 'all', grass);
 
