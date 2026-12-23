@@ -6,7 +6,7 @@ import type { Scenario } from '../demand/scenario.ts';
 import { totalVehPerHour } from '../demand/scenario.ts';
 import { DT } from '../engine/params.ts';
 import { createSim, type Sim } from '../engine/sim.ts';
-import { writeSnapshot } from '../engine/snapshot.ts';
+import { writePath, writeSnapshot } from '../engine/snapshot.ts';
 
 // Lõi của sim.worker, không phụ thuộc Worker hay DOM: nhận thông điệp thô, trả sự kiện qua `post`.
 // Mọi lệnh đều có đúng một phản hồi `ack` hoặc `error` có mã (spec mục 3.3, 11).
@@ -51,7 +51,8 @@ export function createSimHost(deps: HostDeps): SimHost {
   };
   const postSnapshot = (s: Sim): void => {
     const buf = writeSnapshot(s.net, s.state);
-    deps.post({ type: 'snapshot', simTimeS: s.state.time, count: s.state.store.count, buf }, [buf.buffer as ArrayBuffer]);
+    const path = writePath(s.net, s.state, s.demand.routes);
+    deps.post({ type: 'snapshot', simTimeS: s.state.time, count: s.state.store.count, buf, path }, [buf.buffer as ArrayBuffer, path.buffer as ArrayBuffer]);
   };
   const postStats = (s: Sim): void => {
     const c = s.counters();

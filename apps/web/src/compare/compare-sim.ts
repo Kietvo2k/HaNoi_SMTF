@@ -1,4 +1,4 @@
-import type { SignalMode, SimCommand } from '@smtf/shared';
+import type { SignalMode, SimCommand, SimSpeed } from '@smtf/shared';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { clearFrames, makeFrame, pushFrame, type FramePair } from '../sim/frames.ts';
 import { createSimClient, workerPort, type SimClient } from '../sim/sim-client.ts';
@@ -24,14 +24,30 @@ export interface CompareLoadOptions {
   leftMode: SignalMode;
   rightMode: SignalMode;
   play: boolean;
+  speed?: SimSpeed;
+  /** Chạy nhanh trước chừng này bước để mở ra là có số liệu mà so. */
+  warmSteps?: number;
+  onWarm?(done: number): void;
+  /** Trả true khi đã có lần nạp mới hơn: lần này bỏ dở. */
+  stale?(): boolean;
 }
+
+const WARM_CHUNK = 50;
 
 /** Nạp lại cả hai Worker từ cùng kịch bản và cùng seed rồi đặt chế độ đèn riêng từng bên (cùng điểm xuất phát). */
 export async function loadCompare(cmp: CompareLoader, o: CompareLoadOptions): Promise<void> {
   await cmp.sendBoth({ type: 'setScenario', scenarioId: o.scenarioId, seed: o.seed });
   await cmp.sendSide('left', { type: 'setSignalMode', mode: o.leftMode });
   await cmp.sendSide('right', { type: 'setSignalMode', mode: o.rightMode });
-  await cmp.sendBoth({ type: 'setSpeed', speed: 10 });
+  const warm = o.warmSteps ?? 0;
+  for (let at = 0; at < warm; at += WARM_CHUNK) {
+    if (o.stale?.()) return;
+    o.onWarm?.(at / warm);
+    await cmp.sendBoth({ type: 'step', count: Math.min(WARM_CHUNK, warm - at) });
+  }
+  if (o.stale?.()) return;
+  o.onWarm?.(1);
+  await cmp.sendBoth({ type: 'setSpeed', speed: o.speed ?? 10 });
   if (o.play) await cmp.sendBoth({ type: 'play' });
 }
 
@@ -48,7 +64,7 @@ export function useCompareWorkers(): CompareWorkers {
       return createSimClient(workerPort(worker), {
         onEvent: (ev) => {
           if (ev.type === 'snapshot') {
-            pushFrame(frames, makeFrame(ev.simTimeS, ev.count, ev.buf, performance.now()));
+            pushFrame(frames, makeFrame(ev.simTimeS, ev.count, ev.buf, performance.now(), ev.path));
             return;
           }
           if (ev.type === 'scenarioLoaded') clearFrames(frames);

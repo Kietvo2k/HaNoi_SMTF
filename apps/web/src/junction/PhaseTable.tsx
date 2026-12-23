@@ -19,10 +19,10 @@ export function PhaseTable({ network, controller, mode, send }: Props) {
       <h3>{whoDecides(mode, controller)}</h3>
       <p className="phase-why" data-testid="junction-why">{explainNow(mode, controller, streets)}</p>
       {mode === 'max-pressure' && controller.manualRemainingS === null && (
-        <p className="hint">Áp lực tính xe trên cả đoạn đường vào, trừ xe ùn ở đường ra, nên có thể khác số xe trong 80 m.</p>
+        <p className="hint">Áp lực là số xe dồn ở đường vào trừ số xe ùn ở đường ra. Hướng nào cao nhất được đi trước.</p>
       )}
       {controller.manualRemainingS !== null && (
-        <p className="hint">Ép tay còn <span data-testid="signal-manual-remaining">{fmtSo(controller.manualRemainingS, 1)} s</span></p>
+        <p className="hint">Bạn đang điều khiển, còn <span data-testid="signal-manual-remaining">{fmtSo(controller.manualRemainingS, 1)} s</span></p>
       )}
       <ul className="phase-list">
         {controller.groups.map((g, i) => {
@@ -31,13 +31,13 @@ export function PhaseTable({ network, controller, mode, send }: Props) {
             <li key={i} data-testid={`signal-group-${i}`} data-state={g.state}>
               <span className="phase-name"><i className={`lamp s${g.state}`} aria-hidden="true" />{String.fromCharCode(65 + i)}. {streets[i]}</span>
               <button
-                type="button" data-testid={`signal-force-${i}`} disabled={!pid} aria-label={`Ép xanh lượt ${String.fromCharCode(65 + i)}`}
+                type="button" data-testid={`signal-force-${i}`} disabled={!pid} aria-label={`Cho đi ngay lượt ${String.fromCharCode(65 + i)}`}
                 onClick={() => {
                   send({ type: 'setPhase', node: pid.split(':')[0] ?? '', phaseId: pid, durationS: duration })
                     .catch((e: unknown) => simStore.getState().fail(e));
                 }}
               >
-                Ép xanh
+                Cho đi ngay
               </button>
               <span className="bar" aria-hidden="true"><i style={{ width: `${(Math.max(0, g.pressure) / peak) * 100}%` }} /></span>
               <span className="phase-num">
@@ -48,7 +48,7 @@ export function PhaseTable({ network, controller, mode, send }: Props) {
         })}
       </ul>
       <label>
-        Thời gian ép (giây)
+        Mỗi lần cho đi (giây)
         <input
           data-testid="signal-duration" type="number" min={1} max={600} value={duration}
           onChange={(e) => {

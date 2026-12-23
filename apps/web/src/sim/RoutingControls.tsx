@@ -1,13 +1,15 @@
 import type { SimCommand } from '@smtf/shared';
 import { useEffect, useState } from 'react';
 import { fmtSo } from './format.ts';
-import { useRoutingStore } from './routing-store.ts';
+import { routingStore, useRoutingStore } from './routing-store.ts';
 import { simStore } from './store.ts';
 
 type Props = { send: (cmd: SimCommand) => Promise<void> };
 
 export function RoutingControls({ send }: Props) {
   const report = useRoutingStore((s) => s.report);
+  const astar = useRoutingStore((s) => s.showAstar);
+  const candidates = useRoutingStore((s) => s.showCandidates);
   const [sharePct, setSharePct] = useState(30);
   const [anti, setAnti] = useState(true);
   const fire = (cmd: SimCommand): void => {
@@ -46,6 +48,14 @@ export function RoutingControls({ send }: Props) {
               fire({ type: 'setAntiHerding', enabled: v });
             }}
           />{' '}Tránh dồn cả đoàn vào một đường
+        </label>
+        <label>
+          <input type="checkbox" data-testid="layer-candidates" checked={candidates} onChange={(e) => routingStore.getState().setLayer('showCandidates', e.target.checked)} />
+          Vẽ đường cũ và đường mới lên bản đồ
+        </label>
+        <label>
+          <input type="checkbox" data-testid="layer-astar" checked={astar} onChange={(e) => routingStore.getState().setLayer('showAstar', e.target.checked)} />
+          Vẽ các đường AI đã xét
         </label>
       </div>
       <dl>

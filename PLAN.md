@@ -14,6 +14,7 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | M7 3D (ngoài lộ trình, theo yêu cầu người dùng 21/12) | Xong: dựng từ đồ thị đã kiểm, three.js InstancedMesh nạp lười (+4,5 kB bản 2D), mở 3D 87 ms (ngưỡng 3 s), 29,9 FPS với > 3.000 xe (ngưỡng 20), 0 request ngoài; ảnh docs/screens/m7-3d.png | — |
 | M9 Giao diện tối kính mờ | Xong (35d625c): token màu `theme.css`, Be Vietnam Pro, bản đồ 2D tối, tên nút giao không trùng, mobile 360 px; ảnh docs/screens/m9-*.png | — |
 | M8 Thành phố 3D (three.js, ~20 km²) | Gộp (eb23129, 6c08ea3), **mặc định** từ M8.1 (cảnh cũ `?map3d=old`): 31.354 nhà, 7.693 đoạn đường, cầu Long Biên/Chương Dương/Thê Húc, nước, ngày/giờ vàng/đêm; 216 draw call, 1,66 triệu tam giác ở nấc Nhẹ; **blocked sau 2 vòng sửa** (xem Blocked) | `docs/superpowers/plans/2026-12-21-m8-thanh-pho-3d.md` |
+| Giao diện mới và xe chạy mượt (22–23/12) | Xong, gộp vào `main`: ba cách xem, bốn tình huống, xe phanh trước khi rẽ; README và `docs/TICH-HOP.md` để bàn giao | `docs/decisions.md` mục 22–23/12 |
 
 ## Giới hạn đã biết (để M2 quyết định)
 - Đường đôi có giải phân cách tạo nhiều nút sát nhau ở một ngã tư → một ngã tư có thể có nhiều nút có đèn (dữ liệu thật: 28 nút đèn, 54 pha).
@@ -27,6 +28,7 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 - **M8.1 soi lại (Haiku + điều phối viên, 22/12, `_dieuphoi/haiku-soi-m8-1/bao-cao.md`).** Hết hẳn: nhãn, dải cát, khối nhà trên đảo. "Xe máy đè vạch / chồng xe van" là phối cảnh (đầu người lái che vạch khi camera chéo); mũi xe cách vạch ≥ 0,5 m theo test. Lấp lánh đêm nhiều khả năng là ánh trăng (đèn hướng `dem` trong `lighting.ts`). Còn nợ: cầu Long Biên/Chương Dương luôn trống xe vì `network.json` không có cạnh cầu; mép bãi cát sông Hồng thẳng, góc nhọn; Nhà thờ Lớn chưa có mô hình riêng (khối OSM 6,3 m); đảo Ngọc ít cây; chưa đo FPS trên GPU thật.
 
 ## Nợ kỹ thuật
+- Xe chạy (22/12): mô phỏng chưa có luật nhường đường ở nút không đèn, nên thỉnh thoảng xe cắt nhau vẫn đi xuyên qua nhau (khoảng 1 cặp mỗi khung trên 525 xe); hàng chờ ở nút nhiều đoạn ngắn còn khoảng 8 cặp chạm nhau. `mfd.json` chưa hiệu chuẩn lại theo luật giảm tốc khi rẽ.
 - M6: Playwright giới hạn 4 tiến trình vì e2e So sánh (hai Worker chạy nhịp riêng) lệch > 2 s khi máy tải nặng; nên đồng bộ hai Worker theo bước. a11y chưa quét menu chuột phải, cảnh 2–6, mobile 360 px. Bấm xe chưa hiện lộ trình đầy đủ; làn sóng xanh chưa là lớp bản đồ. "v/c" của nhiệt kẹt là proxy mật độ (0,14 PCU/m/làn).
 - M5: rẽ trái cấm 0 bản ghi trên mạng thật vì rules.json `bannedTurns: []` (phủ bằng fixture). Sai chiều dùng cạnh bóng (xe sai chiều không tương tác với xe chiều đúng). Cứu thương cặp O–D thứ 2 không có tín hiệu (d = 0). Cảnh báo chunk > 500 kB khi build.
 - M1 t5 movements.ts:25-26: khi mọi lối không quay đầu bị cấm, mã sinh quay đầu mà không kiểm cấm rẽ (kể cả no_u_turn). Lỗi từ kế hoạch; sửa trước M5 (vi phạm rẽ cấm).

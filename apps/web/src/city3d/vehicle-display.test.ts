@@ -36,37 +36,32 @@ describe('ánh xạ vị trí xe khi vẽ qua nút giao (thuần)', () => {
   const map = buildRoadMap(crossNet());
 
   it('xe dừng ở cuối cạnh tại nút đèn được vẽ lùi sau vạch dừng (cách tâm nút ≥ khoảng rút)', () => {
-    const cache = new Map<number, string>();
     const out = new Float32Array(6);
-    const n = sampleVehicles({ prev: null, curr: frame(99.95, -1.6, 0, 0) }, 0, map, cache, out);
+    const n = sampleVehicles({ prev: null, curr: frame(99.95, -1.6, 0, 0) }, 0, map, out);
     expect(n).toBe(1);
     expect(out[1]).toBeLessThan(100 - 4.2 + 0.05);
     expect(out[2]).toBeCloseTo(-1.6, 3); // giữ độ lệch làn sang phải
-    expect(cache.get(7)).toBe('ab');
   });
 
   it('xe đi qua nút sang cạnh sau vẫn đi mượt, không nhảy (nội suy giữa hai ảnh chụp)', () => {
-    const cache = new Map<number, string>();
     const prev = frame(99.95, -1.6, 0, 0);
     const curr = frame(102, -1.6, 0, 100);
     const at0 = new Float32Array(6);
-    sampleVehicles({ prev, curr }, 100, map, cache, at0);
+    sampleVehicles({ prev, curr }, 100, map, at0);
     const at5 = new Float32Array(6);
-    sampleVehicles({ prev, curr }, 150, map, cache, at5);
+    sampleVehicles({ prev, curr }, 150, map, at5);
     const at1 = new Float32Array(6);
-    sampleVehicles({ prev, curr }, 200, map, cache, at1);
+    sampleVehicles({ prev, curr }, 200, map, at1);
     // Đầu xe thô đi 2,05 m; vị trí vẽ tiến đều và không bước nhảy lùi.
     expect(at5[1]!).toBeGreaterThan(at0[1]!);
     expect(at1[1]!).toBeGreaterThan(at5[1]!);
     expect(at1[1]! - at0[1]!).toBeLessThan(3.5);
     expect(Math.abs(at5[1]! - (at0[1]! + at1[1]!) / 2)).toBeLessThan(0.05);
-    expect(cache.get(7)).toBe('bc');
   });
 
   it('xe ngoài mạng hoặc góc NaN vẫn vẽ ở toạ độ thô, không NaN', () => {
-    const cache = new Map<number, string>();
     const out = new Float32Array(6);
-    sampleVehicles({ prev: null, curr: frame(999, 999, Number.NaN, 0) }, 0, map, cache, out);
+    sampleVehicles({ prev: null, curr: frame(999, 999, Number.NaN, 0) }, 0, map, out);
     expect(out[1]).toBe(999);
     expect(out[2]).toBe(999);
     expect(out[3]).toBe(0);
@@ -111,12 +106,10 @@ describe('ánh xạ vị trí xe khi vẽ qua nút giao (thuần)', () => {
       const { id, cls } = findId(kind);
       for (const north of lanes[kind]) {
         for (const scale of [1, 1.6]) {
-          const cache = new Map<number, string>();
           const out = new Float32Array(6);
           // Sim dừng đầu xe cách cuối cạnh STOP_EPS 0,05 m, lệch sang làn phải (phía Nam, y giảm).
           const curr = makeFrame(0, 1, new Float32Array([id, 99.95, north, 0, cls, 0]), 0);
-          sampleVehicles({ prev: null, curr }, 0, map, cache, out);
-          expect(cache.get(id)).toBe('ab');
+          sampleVehicles({ prev: null, curr }, 0, map, out);
           const pose = vehiclePose(out[1]!, out[2]!, out[3]!, kind, scale);
           const half = (MODEL_LENGTH_M[kind] * scale) / 2;
           const frontX = pose.x + Math.cos(out[3]!) * half;
@@ -142,13 +135,12 @@ describe('ánh xạ vị trí xe khi vẽ qua nút giao (thuần)', () => {
         else if (kind === 'ambulance') { cls = 1; if (kindOf(1, id, new Set([id])) === 'ambulance') break; }
         else { cls = 1; if (kindOf(1, id, new Set()) === kind) break; }
       }
-      const cache = new Map<number, string>();
       const prev = makeFrame(0, 1, new Float32Array([id, 99.95, -1.6, 0, cls, 5]), 0);
       const curr = makeFrame(0.1, 1, new Float32Array([id, 102, -1.6, 0, cls, 5]), 100);
       const xs: number[] = [];
       for (const now of [100, 150, 200]) {
         const out = new Float32Array(6);
-        sampleVehicles({ prev, curr }, now, map, cache, out);
+        sampleVehicles({ prev, curr }, now, map, out);
         expect(Array.from(out).every(Number.isFinite)).toBe(true);
         xs.push(out[1]!);
       }

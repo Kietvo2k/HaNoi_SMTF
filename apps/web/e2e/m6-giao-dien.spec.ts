@@ -17,30 +17,26 @@ test('M6 giao diện: lớp hiển thị mặc định, nhiệt kẹt, chuột p
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
 
-  // Tab mặc định là Giao lộ; điều hướng bàn phím mũi tên/Home/End giữa 5 tab.
+  // Tab mặc định là Giao lộ; điều hướng bàn phím mũi tên/Home/End giữa 3 tab.
   await expect(page.getByTestId('tab-junction')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('panel-junction')).toBeVisible();
   await expect(page.getByTestId('timeline')).toBeVisible();
   await page.getByTestId('tab-junction').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByTestId('tab-kpi')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('tab-kpi')).toBeFocused();
+  await expect(page.getByTestId('tab-area')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('tab-area')).toBeFocused();
   await page.keyboard.press('End');
-  await expect(page.getByTestId('tab-layers')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('tab-situation')).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Home');
   await expect(page.getByTestId('tab-junction')).toHaveAttribute('aria-selected', 'true');
 
-  // Tab Lớp hiển thị: mặc định chỉ bật xe và mức kẹt cho bản đồ đỡ rối.
-  await page.getByTestId('tab-layers').click();
+  // Nút Lớp bản đồ: mặc định chỉ bật xe và mức kẹt cho bản đồ đỡ rối.
+  await page.getByTestId('layers-toggle').click();
   await expect(page.getByTestId('layer-vehicles')).toBeChecked();
   await expect(page.getByTestId('layer-heat')).toBeChecked();
   await expect(page.getByTestId('layer-violations')).not.toBeChecked();
-  await expect(page.getByTestId('layer-astar')).not.toBeChecked();
-  await expect(page.getByTestId('layer-candidates')).not.toBeChecked();
-  await expect(page.getByTestId('layer-gating')).not.toBeChecked();
-  await expect(page.getByTestId('layer-green-wave')).not.toBeChecked();
-  // Nhãn Gating thống nhất với layers-store.
-  await expect(page.getByLabel('Vùng điều phối')).toBeVisible();
+  await page.keyboard.press('Escape'); // Esc đóng danh sách lớp
+  await expect(page.getByTestId('layers-panel')).toBeHidden();
 
   await page.getByTestId('sim-scenario').selectOption('sang-cao-diem');
   await page.getByTestId('sim-seed').fill('7');
@@ -50,11 +46,13 @@ test('M6 giao diện: lớp hiển thị mặc định, nhiệt kẹt, chuột p
   const mapEl = page.locator('[data-map-ready="true"]');
   await expect(mapEl).toHaveAttribute('data-heat-visible', 'true');
   await expect.poll(async () => Number(await mapEl.getAttribute('data-heat-edges')), { timeout: 5_000 }).toBeGreaterThan(20);
+  await page.getByTestId('layers-toggle').click();
   await page.getByTestId('layer-heat').uncheck();
   await expect(page.getByTestId('heat-legend')).toBeHidden();
   await expect(mapEl).toHaveAttribute('data-heat-visible', 'false');
   await page.getByTestId('layer-heat').check();
   await expect(page.getByTestId('heat-legend')).toBeVisible();
+  await page.getByTestId('layers-toggle').click();
 
   // Chuột phải vào cạnh Phố Tràng Tiền: menu chặn/mở đường.
   const canvas = page.locator('.maplibregl-canvas');

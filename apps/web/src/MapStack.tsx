@@ -10,6 +10,7 @@ import { Scene3D } from './map3d/Scene3D.tsx';
 import { GatingLayer } from './sim/GatingLayer.tsx';
 import { HeatLayer } from './sim/HeatLayer.tsx';
 import { useLayers } from './sim/layers-store.ts';
+import { MapLayers } from './sim/MapLayers.tsx';
 import { MapInteractions } from './sim/MapInteractions.tsx';
 import { MapOverlays } from './sim/MapOverlays.tsx';
 import { RoutingLayer } from './sim/RoutingLayer.tsx';
@@ -25,15 +26,16 @@ import { ViolationLayer } from './sim/ViolationLayer.tsx';
 const CITY3D = new URLSearchParams(window.location.search).get('map3d') !== 'old';
 const NO_IDS: readonly number[] = [];
 const PICK_3D_M = 30;
+const SCENE_ZOOM = 16;
 const City3D = lazy(() => import('./city3d/City3D.tsx').then((m) => ({ default: m.City3D })));
 
 interface Props {
-  network: NetworkData; sim: SimHandle; mode3d: boolean; junctions: readonly Junction[]; junctionId: string | null;
+  network: NetworkData; sim: SimHandle; mode3d: boolean; showEdgeId: string | null; junctions: readonly Junction[]; junctionId: string | null;
   onJunction(id: string): void; vehicle: SelectedVehicle | null;
   onSelectEdge(e: EdgeProps): void; onSelectVehicle(v: SelectedVehicle | null): void;
 }
 
-export function MapStack({ network, sim, mode3d, junctions, junctionId, onJunction, vehicle, onSelectEdge, onSelectVehicle }: Props) {
+export function MapStack({ network, sim, mode3d, showEdgeId, junctions, junctionId, onJunction, vehicle, onSelectEdge, onSelectVehicle }: Props) {
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const origin = useSimStore((s) => s.scenario?.origin ?? null);
   const scenarioId = useSimStore((s) => s.scenario?.id ?? '');
@@ -68,6 +70,12 @@ export function MapStack({ network, sim, mode3d, junctions, junctionId, onJuncti
     }
     wasCity.current = city;
   }, [city, map, bbox]);
+
+  // Tình huống xảy ra ở đâu thì đưa bản đồ tới đó.
+  useEffect(() => {
+    const e = network.edges.find((x) => x.id === showEdgeId);
+    if (map && e) map.easeTo({ center: e.coords[Math.floor(e.coords.length / 2)]!, zoom: SCENE_ZOOM, duration: 900 });
+  }, [map, network, showEdgeId]);
 
   useEffect(() => {
     if (!map || !mode3d || CITY3D) return;
@@ -110,6 +118,7 @@ export function MapStack({ network, sim, mode3d, junctions, junctionId, onJuncti
         map={map} frames={sim.frames} origin={origin} network={network} send={send} junctions={junctions}
         onSelectEdge={onSelectEdge} onSelectVehicle={onSelectVehicle} onJunction={onJunction}
       />
+      {!city && <MapLayers />}
       {!CITY3D && (
         <Scene3D
           enabled={mode3d} map={map} network={network} basemap={basemap} frames={sim.frames}

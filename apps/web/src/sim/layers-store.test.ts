@@ -14,8 +14,8 @@ describe('lớp hiển thị M6', () => {
     expect(LAYER_DEFS.map((d) => d.key)).toEqual(['vehicles', 'heat', 'gating', 'greenWave', 'violations']);
   });
 
-  it('nhãn lớp Vùng điều phối thống nhất trong LAYER_DEFS', () => {
-    expect(LAYER_DEFS.find((d) => d.key === 'gating')?.label).toBe('Vùng điều phối');
+  it('nhãn lớp cửa ngõ thống nhất trong LAYER_DEFS', () => {
+    expect(LAYER_DEFS.find((d) => d.key === 'gating')?.label).toBe('Cửa ngõ AI giữ xe');
   });
 
   it('bật/tắt từng lớp và reset về mặc định', () => {

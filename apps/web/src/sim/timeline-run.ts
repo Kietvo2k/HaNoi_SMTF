@@ -2,13 +2,13 @@ import type { SimCommand } from '@smtf/shared';
 
 // Mô phỏng luôn chạy; người dùng chỉ chọn buổi và giờ. Tới trước thì chạy nhanh, lùi lại thì nạp lại cùng kịch bản, cùng
 // seed rồi chạy nhanh tới giờ đó: mô phỏng tất định nên cùng một giờ luôn ra cùng một cảnh.
-export interface Slot { id: string; label: string; startS: number; spanS: number }
+export interface Slot { id: string; label: string; startS: number; spanS: number; situationOnly?: boolean }
 const HOUR = 3600;
 export const SLOTS: readonly Slot[] = Object.freeze([
-  { id: 'sang-cao-diem', label: 'Sáng', startS: 7 * HOUR, spanS: HOUR },
+  { id: 'sang-cao-diem', label: 'Sáng cao điểm', startS: 7 * HOUR, spanS: HOUR },
   { id: 'trua', label: 'Trưa', startS: 11 * HOUR, spanS: HOUR },
   { id: 'toi-cuoi-tuan', label: 'Tối cuối tuần', startS: 19 * HOUR, spanS: HOUR },
-  { id: 'cao-diem-tang-dan', label: 'Tải tăng dần', startS: 7 * HOUR, spanS: HOUR },
+  { id: 'cao-diem-tang-dan', label: 'Sáng quá đông', startS: 7 * HOUR, spanS: HOUR, situationOnly: true },
 ]);
 export const slotOf = (scenarioId: string): Slot => SLOTS.find((s) => s.id === scenarioId) ?? SLOTS[0]!;
 export const USER_SEED = 1;

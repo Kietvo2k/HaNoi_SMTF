@@ -2,6 +2,7 @@ import type { NetworkData } from '@smtf/shared';
 import { useState } from 'react';
 import type { Junction } from './junction/model.ts';
 import type { EdgeProps } from './map/network-geojson.ts';
+import type { SceneDef } from './present/scenes.ts';
 import { useClosedEdges } from './sim/closed-store.ts';
 import { setEdgeClosed } from './sim/edge-commands.ts';
 import { fmtSo } from './sim/format.ts';
@@ -13,7 +14,7 @@ import type { SelectedVehicle } from './sim/vehicle-pick.ts';
 
 interface Props {
   network: NetworkData; sim: SimHandle; junctions: readonly Junction[]; junctionId: string | null; onJunction(id: string): void;
-  tab: InfoTab; onTab(tab: InfoTab): void; onDispatchDemo(): Promise<void>;
+  tab: InfoTab; onTab(tab: InfoTab): void; scene: SceneDef | null; sceneReady: boolean; onScene(s: SceneDef): void;
   edge: EdgeProps | null; onClearEdge(): void; vehicle: SelectedVehicle | null; onVehicle(v: SelectedVehicle | null): void;
 }
 
@@ -25,7 +26,7 @@ export function SidePanel(p: Props) {
         type="button" className="panel-toggle" data-testid="panel-toggle" aria-expanded={open} aria-controls="panel-body"
         onClick={() => setOpen(!open)}
       >
-        {open ? 'Thu gọn' : 'Mở bảng'}
+        {open ? 'Ẩn bảng' : 'Hiện bảng'}
       </button>
       <div className="panel-body" id="panel-body" hidden={!open}>
         <SimControls restart={p.sim.restart} />
@@ -33,7 +34,7 @@ export function SidePanel(p: Props) {
         {p.edge && <SelectedEdge edge={p.edge} send={p.sim.send} onClear={p.onClearEdge} />}
         <InfoTabs
           network={p.network} sim={p.sim} junctions={p.junctions} junctionId={p.junctionId} onJunction={p.onJunction}
-          trackedId={p.vehicle?.id ?? null} onTrack={p.onVehicle} onDispatchDemo={p.onDispatchDemo} tab={p.tab} onTabChange={p.onTab}
+          trackedId={p.vehicle?.id ?? null} onTrack={p.onVehicle} scene={p.scene} sceneReady={p.sceneReady} onScene={p.onScene} tab={p.tab} onTabChange={p.onTab}
         />
       </div>
     </aside>

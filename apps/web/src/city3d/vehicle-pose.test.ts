@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centerFromHead, displayScale, kindOf, MODEL_LENGTH_M, poseFromCenter, vehiclePose, variantOf } from './vehicle-pose.ts';
+import { displayScale, kindOf, MODEL_LENGTH_M, vehiclePose, variantOf } from './vehicle-pose.ts';
 
 describe('tư thế xe trong cảnh', () => {
   it('xe hướng Đông: tâm lùi nửa thân về phía Tây, quay 0, z = −Bắc', () => {
@@ -29,26 +29,6 @@ describe('tư thế xe trong cảnh', () => {
   it('góc không hữu hạn rơi về 0 (không NaN)', () => {
     const p = vehiclePose(1, 1, Number.NaN, 'moto', 1);
     expect(Number.isFinite(p.x) && Number.isFinite(p.z) && Number.isFinite(p.rotY)).toBe(true);
-  });
-});
-
-describe('tâm xe và đầu xe', () => {
-  it('đổi qua lại giữa đầu xe và tâm xe giữ nguyên mũi xe, đúng chiều dài thật từng loại', () => {
-    const kinds = ['moto', 'car', 'bus', 'truck', 'ambulance'] as const;
-    for (const kind of kinds) {
-      for (const scale of [1, 1.6]) {
-        for (const h of [0, 0.7, Math.PI / 2, -1.2]) {
-          const [cx, cn] = centerFromHead(33, -12, h, kind, scale);
-          const p = poseFromCenter(cx, cn, h);
-          const half = (MODEL_LENGTH_M[kind] * scale) / 2;
-          expect(p.x + Math.cos(p.rotY) * half).toBeCloseTo(33, 6);
-          expect(-p.z + Math.sin(p.rotY) * half).toBeCloseTo(-12, 6);
-          const back = vehiclePose(33, -12, h, kind, scale);
-          expect(p.x).toBeCloseTo(back.x, 6);
-          expect(p.z).toBeCloseTo(back.z, 6);
-        }
-      }
-    }
   });
 });
 

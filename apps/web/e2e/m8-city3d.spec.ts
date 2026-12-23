@@ -35,6 +35,7 @@ test('M8 thành phố 3D: nạp xong ở nấc Nhẹ, đủ dữ liệu, trong n
   expect(info.landmarks).toBeGreaterThanOrEqual(5);
   expect(info.stats.calls).toBeLessThanOrEqual(MAX_CALLS);
   expect(info.stats.triangles).toBeLessThanOrEqual(MAX_TRIANGLES);
+  await page.getByTestId('city3d-options').click();
   // Bộ nút thời điểm và chọn nấc chất lượng có mặt; đổi sang Đêm thì cảnh vẫn chạy.
   await expect(page.getByTestId('city3d-time-ngay')).toBeVisible();
   await expect(page.getByTestId('city3d-time-gio-vang')).toBeVisible();
@@ -91,6 +92,6 @@ test('M8 thành phố 3D: nạp xong ở nấc Nhẹ, đủ dữ liệu, trong n
   for (const url of requests) expect(url.startsWith(ORIGIN) || url.startsWith('data:') || url.startsWith('blob:'), `request ra ngoài origin: ${url}`).toBe(true);
 
   // Tắt 3D: cảnh được gỡ, canvas biến mất.
-  await page.getByTestId('toggle-3d').click();
+  await page.getByTestId('view-map').click();
   await expect(page.getByTestId('city3d')).toHaveCount(0);
 });

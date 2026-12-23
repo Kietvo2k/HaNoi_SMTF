@@ -14,13 +14,13 @@ export function dispatchStatus(m: Pick<MfdView, 'k' | 'kc' | 'active' | 'enabled
   if (!m.active) {
     return {
       tone: 'watch', title: 'Đang theo dõi',
-      detail: `Trung tâm còn thông. Tự bật khi mật độ vượt ${fmtSo(ON_RATIO * m.kc, 1)}.`,
+      detail: 'Trung tâm còn thông. Khi quá đông, AI sẽ giữ bớt xe ở các lối vào.',
     };
   }
   if (m.k > OVER_RATIO * m.kc) {
     return {
       tone: 'over', title: 'Đang điều phối, trung tâm quá tải',
-      detail: `Mật độ gấp ${fmtSo(m.k / m.kc, 1)} lần mức tốt nhất. Đang giữ bớt xe ở ${gates} lối vào.`,
+      detail: `Xe đông gấp ${fmtSo(m.k / m.kc, 1)} lần mức đường chịu tốt. Đang giữ bớt xe ở ${gates} lối vào.`,
     };
   }
   return { tone: 'active', title: 'Đang điều phối', detail: `Đang giữ bớt xe ở ${gates} lối vào để trung tâm không kẹt.` };

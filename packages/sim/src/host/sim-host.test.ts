@@ -85,7 +85,11 @@ describe('sim host', () => {
     clock.advance(1000);
     const snaps = events.filter((e) => e.ev.type === 'snapshot').slice(before);
     expect(snaps).toHaveLength(10);
-    expect(snaps.every((e) => e.transfer.length === 1 && e.transfer[0] === (e.ev as { buf: Float32Array }).buf.buffer)).toBe(true);
+    for (const e of snaps) {
+      const ev = e.ev as Extract<SimEvent, { type: 'snapshot' }>;
+      expect(e.transfer).toEqual([ev.buf.buffer, ev.path.buffer]);
+      expect(ev.path).toHaveLength(ev.count * 3); // mỗi xe: chỉ số cạnh, quãng đã đi trên cạnh, cạnh kế tiếp
+    }
     const stats = of('stats').at(-1)!.stats;
     expect(stats.simTimeS).toBe(10);
     expect(stats.running).toBe(true);

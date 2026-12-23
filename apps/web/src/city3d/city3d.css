@@ -5,6 +5,8 @@
 .city3d-seg { display: inline-flex; }
 .city3d-seg-btn { margin-left: -1px; border-radius: 0; font-weight: 500; white-space: nowrap; }
 .city3d-seg-btn[aria-pressed='true'] { font-weight: 600; }
+.city3d-options { position: relative; }
+.city3d-options > div { position: absolute; top: calc(100% + var(--s3)); left: 0; display: grid; gap: var(--s3); padding: var(--s3); background: var(--panel); box-shadow: var(--shadow-pop); }
 .city3d-loading, .city3d-error, .city3d-hint { position: absolute; z-index: 3; left: var(--s3); bottom: var(--s3); max-width: calc(100% - 24px); padding: var(--s2) var(--s3); background: var(--panel); font-size: var(--t-sm); }
 .city3d-loading { width: 260px; }
 .city3d-progress { height: 4px; margin-top: var(--s1); background: var(--sunk); }
@@ -13,7 +15,5 @@
 .city3d-hint { display: flex; align-items: center; gap: var(--s3); }
 .city3d-label { position: absolute; left: 0; top: 0; display: none; transform: translate(-50%, -100%); padding: 2px 8px; background: var(--accent); color: var(--accent-ink); font-family: var(--font-sans); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; pointer-events: none; }
 @media (max-width: 720px) {
-  .city3d-toolbar { top: 0; left: 0; right: 0; max-width: none; gap: var(--s1); }
   .city3d-seg-btn, .city3d-btn, .city3d-select { padding: 4px 6px; font-size: var(--t-xs); }
-  .city3d-field-label { display: none; }
 }

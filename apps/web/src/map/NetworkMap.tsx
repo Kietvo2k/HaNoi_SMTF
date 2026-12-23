@@ -167,7 +167,7 @@ export function NetworkMap({
       {pedestrianOn && (
         <div className="pedestrian-legend" data-testid="pedestrian-legend">
           <span className="pedestrian-swatch" aria-hidden="true" />
-          <span>Phố đi bộ cuối tuần quanh hồ</span>
+          <span>Phố đi bộ cuối tuần</span>
         </div>
       )}
       {webglLost && (

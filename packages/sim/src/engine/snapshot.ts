@@ -1,3 +1,4 @@
+import type { RouteTable } from '../routing/static-route.ts';
 import { SNAPSHOT_STRIDE } from '@smtf/shared';
 import type { EdgeGeometry, SimNetwork } from './network.ts';
 import { CLS_MOTORBIKE, LANE_WIDTH_M } from './params.ts';
@@ -50,4 +51,22 @@ export function writeSnapshot(sn: SimNetwork, st: SimState): Float32Array {
     buf[k++] = s.speed[i]!;
   }
   return buf;
+}
+
+export const PATH_STRIDE = 3;
+
+/** Mỗi xe [chỉ số cạnh, mét dọc hình học cạnh, cạnh kế tiếp hoặc −1], cùng thứ tự với writeSnapshot, để lớp vẽ biết xe ở đâu và sắp rẽ đi đâu. */
+export function writePath(sn: SimNetwork, st: SimState, routes: RouteTable): Float32Array {
+  const s = st.store;
+  const out = new Float32Array(s.count * PATH_STRIDE);
+  let k = 0;
+  for (let i = 0; i < s.cap; i++) {
+    if (!s.alive[i]) continue;
+    const e = s.edge[i]!;
+    const cum = sn.geom[e]!.cum;
+    out[k++] = e;
+    out[k++] = (s.pos[i]! / sn.edgeLength[e]!) * cum[cum.length - 1]!;
+    out[k++] = routes.list[s.route[i]!]!.edges[s.step[i]! + 1] ?? -1;
+  }
+  return out;
 }

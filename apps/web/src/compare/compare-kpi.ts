@@ -30,6 +30,6 @@ const pctFmt = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
 
 export function formatPct(v: number | null): string {
   if (v === null) return '—';
-  const sign = v > 0 ? '+' : '';
-  return `${sign}${pctFmt.format(v)}%`;
+  if (Math.abs(v) < 0.05) return '0%';
+  return `${v > 0 ? '+' : ''}${pctFmt.format(v)}%`;
 }

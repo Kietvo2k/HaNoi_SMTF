@@ -42,7 +42,7 @@ export function useSim(autoRun = false): SimHandle {
       onEvent: (ev) => {
         lastActivity.current = performance.now();
         if (ev.type === 'snapshot') {
-          pushFrame(frames.current, makeFrame(ev.simTimeS, ev.count, ev.buf, performance.now()));
+          pushFrame(frames.current, makeFrame(ev.simTimeS, ev.count, ev.buf, performance.now(), ev.path));
           return;
         }
         if (ev.type === 'routing') {

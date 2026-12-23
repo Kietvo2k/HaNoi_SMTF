@@ -12,7 +12,7 @@ describe('dispatchStatus', () => {
     expect(dispatchStatus({ ...base, enabled: false }, 3).tone).toBe('off');
     const watch = dispatchStatus(base, 3);
     expect(watch.tone).toBe('watch');
-    expect(watch.detail).toContain('5,3');
+    expect(watch.detail).toContain('còn thông');
     expect(dispatchStatus({ ...base, active: true, k: 7.5 }, 3).tone).toBe('active');
     const over = dispatchStatus({ ...base, active: true, k: 15 }, 3);
     expect(over.tone).toBe('over');

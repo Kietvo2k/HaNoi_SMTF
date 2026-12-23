@@ -7,8 +7,7 @@ import { patchVehicle } from './shaders.ts';
 import { buildBeacon, buildVehicleModel, VARIANTS, type VehicleModel } from './vehicle-models.ts';
 import type { RoadMap } from './road-map.ts';
 import { sampleVehicles } from './vehicle-display.ts';
-import { resolveSpacing, type SpacingItem } from './vehicle-spacing.ts';
-import { centerFromHead, kindOf, MODEL_LENGTH_M, poseFromCenter, variantOf, type VehicleKind } from './vehicle-pose.ts';
+import { kindOf, MODEL_LENGTH_M, variantOf, vehiclePose, type VehicleKind } from './vehicle-pose.ts';
 
 // Xe sim trong cảnh thành phố: mỗi (loại, biến thể màu) một InstancedMesh. Vị trí lấy từ ảnh chụp sim, ánh xạ cho
 // nút giao (dừng sau vạch), nội suy giữa hai khung, rồi tách chồng hình tất định theo id.
@@ -53,10 +52,6 @@ export class Vehicles3D {
   private counts = new Int32Array(0);
   private slot = new Int16Array(0);
   private readonly col = new Color();
-  private readonly edgeCache = new Map<number, string>();
-  private readonly spacing: SpacingItem[] = [];
-  private readonly spacingPool: SpacingItem[] = [];
-  private readonly spacingSlot: number[] = [];
 
   constructor(detail: 0 | 1 | 2) {
     patchVehicle(this.mat);
@@ -109,10 +104,9 @@ export class Vehicles3D {
     if (this.slot.length < need / SNAPSHOT_STRIDE) this.slot = new Int16Array((need / SNAPSHOT_STRIDE) * 2);
     if (this.counts.length !== this.entries.length) this.counts = new Int32Array(this.entries.length);
     this.counts.fill(0);
-    const n = sampleVehicles(frames, o.now, o.roadMap ?? null, this.edgeCache, this.scratch);
+    const n = sampleVehicles(frames, o.now, o.roadMap ?? null, this.scratch);
     let total = 0;
     let amb = 0;
-    this.spacing.length = 0;
     for (let k = 0; k < n; k++) {
       const b = k * SNAPSHOT_STRIDE;
       if (!Number.isFinite(this.scratch[b + 1]!) || !Number.isFinite(this.scratch[b + 2]!)) { this.slot[k] = -1; continue; }
@@ -126,19 +120,7 @@ export class Vehicles3D {
       byClass[cls]!++;
       total++;
       if (kind === 'ambulance') amb++;
-      const m = this.spacing.length;
-      const it = this.spacingPool[m] ?? (this.spacingPool[m] = { id: 0, kind: 'moto', x: 0, north: 0, heading: 0, scale: 1 });
-      it.id = id;
-      it.kind = kind;
-      const [cx, cn] = centerFromHead(this.scratch[b + 1]!, this.scratch[b + 2]!, this.scratch[b + 3]!, kind, o.scale);
-      it.x = cx;
-      it.north = cn;
-      it.heading = Number.isFinite(this.scratch[b + 3]!) ? this.scratch[b + 3]! : 0;
-      it.scale = o.scale;
-      this.spacing.push(it);
-      this.spacingSlot[m] = k;
     }
-    resolveSpacing(this.spacing);
     for (const [i, e] of this.entries.entries()) this.ensure(e, this.counts[i]!);
     if (amb > this.beacon.instanceMatrix.count) {
       this.group.remove(this.beacon);
@@ -150,13 +132,13 @@ export class Vehicles3D {
     const cursor = new Int32Array(this.entries.length);
     let bi = 0;
     const blink = Math.floor(o.now / 170) % 2 === 0;
-    for (let m = 0; m < this.spacing.length; m++) {
-      const it = this.spacing[m]!;
-      const idx = this.slot[this.spacingSlot[m]!]!;
+    for (let k = 0; k < n; k++) {
+      const idx = this.slot[k]!;
       if (idx < 0) continue;
       const e = this.entries[idx]!;
-      const p = poseFromCenter(it.x, it.north, it.heading);
-      const y = o.heightAt(it.x, it.north) + ROAD_Y;
+      const b = k * SNAPSHOT_STRIDE;
+      const p = vehiclePose(this.scratch[b + 1]!, this.scratch[b + 2]!, this.scratch[b + 3]!, e.kind, o.scale);
+      const y = o.heightAt(p.x, -p.z) + ROAD_Y;
       const arr = e.mesh.instanceMatrix.array as Float32Array;
       writeMatrix(arr, cursor[idx]!++, p.x, y, p.z, p.rotY, o.scale);
       if (e.kind === 'ambulance') {

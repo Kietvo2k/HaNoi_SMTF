@@ -1,8 +1,8 @@
+import { useState } from 'react';
 import { LAYER_DEFS, layersStore, useLayers, type LayerKey } from './layers-store.ts';
-import { routingStore, useRoutingStore } from './routing-store.ts';
 
-// Tab "Lớp hiển thị" (spec mục 6): một chỗ bật/tắt đủ 7 lớp.
-// A* và đường ứng viên vẫn nằm ở routing-store (M3) để giữ nguyên hành vi cũ.
+// Nút "Lớp bản đồ" nằm ngay trên bản đồ, chỉ gồm thứ ai cũng cần. Lớp của riêng AI (đường né kẹt, cửa ngõ, làn sóng xanh)
+// bật ở đúng bảng giải thích chúng. Bấm ra ngoài hoặc Esc là đóng.
 type Row = {
   testId: string;
   label: string;
@@ -11,29 +11,27 @@ type Row = {
   hint?: string;
 };
 
-export function LayersPanel() {
+export function MapLayers() {
+  const [open, setOpen] = useState(false);
   const vehicles = useLayers((s) => s.vehicles);
   const heat = useLayers((s) => s.heat);
-  const gating = useLayers((s) => s.gating);
-  const greenWave = useLayers((s) => s.greenWave);
   const violations = useLayers((s) => s.violations);
-  const astar = useRoutingStore((s) => s.showAstar);
-  const candidates = useRoutingStore((s) => s.showCandidates);
 
   const layerLabel = (key: LayerKey): string => LAYER_DEFS.find((d) => d.key === key)?.label ?? key;
   const rows: Row[] = [
     { testId: 'layer-vehicles', label: layerLabel('vehicles'), checked: vehicles, onChange: (v) => layersStore.getState().setLayer('vehicles', v) },
     { testId: 'layer-heat', label: layerLabel('heat'), checked: heat, onChange: (v) => layersStore.getState().setLayer('heat', v) },
-    { testId: 'layer-astar', label: 'Đường AI đã xét', checked: astar, onChange: (v) => routingStore.getState().setLayer('showAstar', v) },
-    { testId: 'layer-candidates', label: 'Đường ứng viên, cũ và mới', checked: candidates, onChange: (v) => routingStore.getState().setLayer('showCandidates', v) },
-    { testId: 'layer-gating', label: layerLabel('gating'), checked: gating, onChange: (v) => layersStore.getState().setLayer('gating', v) },
-    { testId: 'layer-green-wave', label: layerLabel('greenWave'), checked: greenWave, onChange: (v) => layersStore.getState().setLayer('greenWave', v) },
     { testId: 'layer-violations', label: layerLabel('violations'), checked: violations, onChange: (v) => layersStore.getState().setLayer('violations', v) },
   ];
 
   return (
-    <div className="layers-panel" data-testid="layers-panel">
-      <ul className="layer-list">
+    <div
+      className="map-layers"
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
+      onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
+    >
+      <button type="button" data-testid="layers-toggle" aria-expanded={open} aria-controls="map-layer-list" onClick={() => setOpen(!open)}>Lớp bản đồ</button>
+      <ul className="layer-list" id="map-layer-list" data-testid="layers-panel" hidden={!open} tabIndex={-1}>
         {rows.map((r) => (
           <li key={r.testId}>
             <label>

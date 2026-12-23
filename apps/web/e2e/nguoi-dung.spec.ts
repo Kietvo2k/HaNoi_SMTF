@@ -40,7 +40,7 @@ test('bấm giao lộ: camera nhận diện xe, số xe từng hướng, lý do 
   const errors = watch(page);
   await page.goto('/');
   await expect.poll(() => time(page), { timeout: 20_000 }).toBeGreaterThan(1);
-  await page.getByTestId('tab-kpi').click();
+  await page.getByTestId('tab-area').click();
   await page.getByTestId('signal-ring-c:n75618029').click();
   await expect(page.getByTestId('tab-junction')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('signal-controller')).toHaveValue('c:n75618029');
@@ -85,5 +85,25 @@ test('theo dõi xe chạy vào giao lộ: bấm xe trong danh sách, vòng khoan
   await expect.poll(at, { timeout: 15_000 }).not.toBe(first);
   await page.getByTestId('vehicle-clear').click();
   await expect(ring).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('tình huống chạy ở tốc độ thật, chọn giờ khác thì tự thoát; so sánh mở ra là có kết quả', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors = watch(page);
+  await page.goto('/');
+  await expect.poll(() => time(page), { timeout: 20_000 }).toBeGreaterThan(1);
+  await page.getByTestId('tab-situation').click();
+  await page.getByTestId('scene-cuu-thuong').click();
+  await expect(page.getByTestId('situation-state')).toHaveText('đang diễn ra', { timeout: 30_000 });
+  await expect(page.getByTestId('selected-vehicle')).toContainText('xe cứu thương', { timeout: 20_000 }); // bản đồ tự bám theo
+  await page.getByTestId('slot-trua').click();
+  await expect(page.getByTestId('situation-bar')).toBeHidden();
+  await expect(page.getByTestId('timeline-time')).toContainText('11:00', { timeout: 10_000 });
+
+  await page.getByTestId('compare-toggle').click();
+  await expect(page.getByTestId('compare-summary')).toContainText(/Sau \d+ phút, mỗi xe phải chờ/, { timeout: 60_000 });
+  await page.getByTestId('view-map').click();
+  await expect.poll(() => time(page), { timeout: 10_000 }).toBeGreaterThan(3); // bản đồ chính chạy tiếp
   expect(errors).toEqual([]);
 });

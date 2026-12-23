@@ -23,8 +23,7 @@ test('đèn thông minh: bấm giao lộ xem áp lực, đổi chế độ, ép 
   await expect(layer).toHaveAttribute('data-controllers', '24', { timeout: 15_000 });
 
   // M6: lớp làn sóng xanh mặc định tắt theo spec mục 6; bật trong tab Lớp hiển thị.
-  await page.getByTestId('tab-layers').click();
-  await page.getByTestId('layer-green-wave').check();
+  await page.getByTestId('layer-green-wave').click();
   await page.getByTestId('tab-junction').click();
   const chart = page.getByTestId('green-wave-chart');
   await expect(chart).toBeVisible();
@@ -93,7 +92,7 @@ test('M4: ô Thời hạn ép pha giữ giá trị đã nhập sau khi hết th�
   // Đổi chế độ xem (dựng lại panel) vẫn giữ giá trị người dùng đã nhập.
   await page.getByTestId('compare-toggle').click();
   await expect(page.getByTestId('compare-toggle')).toHaveAttribute('aria-pressed', 'true');
-  await page.getByTestId('compare-toggle').click();
+  await page.getByTestId('view-map').click();
   await expect(page.getByTestId('compare-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('signal-duration')).toHaveValue('20');
 

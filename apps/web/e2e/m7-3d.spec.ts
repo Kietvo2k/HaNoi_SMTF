@@ -113,7 +113,7 @@ test('M7 3D: bật từ nút 3D, đo thời gian khung đầu có xe, instance �
   if (process.env.M7_SCREENSHOT) await page.screenshot({ path: '../../docs/screens/m7-3d.png' });
 
   // Tắt 3D: về 2D, camera phẳng lại, lớp 2D vẽ lại.
-  await toggle.click();
+  await page.getByTestId('view-map').click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(async () => page.evaluate(() => window.__smtf3d?.layerActive), { timeout: 5_000 }).toBe(false);
   expect(await page.evaluate(() => window.__smtf3d!.pitch())).toBeLessThanOrEqual(1);
