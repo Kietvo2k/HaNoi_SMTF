@@ -18,6 +18,7 @@ const DEC_HARD = 6;       // phanh gấp vì xe khác chen vào
 const LANE_SLOPE = 0.16;  // đổi làn: lệch ngang tối đa 0,16 m mỗi mét đi tới
 const LANE_EASE_M = 10;   // lệch chậm dần khi gần tới làn mới
 const LANE_STEER = 0.06;  // mỗi nhịp chỉ đánh lái thêm chừng này
+const LANE_KEEP = 1e-3;   // lệch dưới 1 cm thì giữ làn, dùng lại đường cong đã dựng
 const SIDE_M = 0.6;       // không lấn sang nửa đường bên kia
 
 /** Một đoạn đường trên hành trình: thân làn từ mốc `w`, đường cong `link` nằm ngay trước nó. */
@@ -26,6 +27,7 @@ export interface Seg { edge: CutEdge; a0: number; a1: number; w: number; lat: nu
 export interface Motion { segs: readonly Seg[]; at: number; w0: number; v0: number; w1: number; v1: number; goal: number; ahead: number }
 export type Track = Array<Motion | null>;
 
+const RELINK_M = 35;      // còn xa nút thì chưa cần dựng lại đường cong theo làn đang đổi
 const LANE_SHIFT_M = 6;
 const SQUEEZE_M = 30;
 const P: PathPoint = { x: 0, y: 0, h: 0 };
@@ -117,8 +119,17 @@ function readSim(f: Frame, k: number, map: RoadMap, hint: string | undefined): N
   return { edge, s, lat: offsetFrom(edge, s, x, y), v: Number.isFinite(v) ? v : 0, next: f.path ? simEdge(map, f.path[k * 3 + 2]) : null };
 }
 
+/** Phần lớn nhịp không có gì đổi: xe giữ làn, còn trên đoạn cũ, đoạn sắp tới như đã nối. Khi đó dùng lại nguyên hành trình. */
+function unchanged(m: Motion, n: Now): boolean {
+  const g = m.segs[m.at]!;
+  const p = m.segs[m.at + 1];
+  return g.edge === n.edge && g.slope === 0 && g.slopeWas === 0 && g.lat === g.latWas && Math.abs(n.lat - g.lat) < LANE_KEEP * LANE_EASE_M
+    && segEnd(m.segs[0]!) > m.w1 - 1 && (n.next ? p?.edge === n.next && !!p.link && Math.abs(p.link.from - g.lat) < 0.01 : !p);
+}
+
 /** Hành trình tới lúc này: bỏ đoạn đã qua, thêm đoạn mới, nối sẵn đoạn sắp tới để biết trước khúc cua. */
 function extend(m: Motion, n: Now): { segs: Seg[]; at: number } {
+  if (unchanged(m, n)) return { segs: m.segs as Seg[], at: m.at };
   let segs = m.segs.slice(0, m.at + 1);
   const old = segs[m.at]!;
   if (old.edge !== n.edge) {
@@ -132,14 +143,15 @@ function extend(m: Motion, n: Now): { segs: Seg[]; at: number } {
   if (go > 0 || g.slope !== g.slopeWas || g.lat !== g.latWas) {
     const want = Math.max(-LANE_SLOPE, Math.min(LANE_SLOPE, (n.lat - g.lat) / LANE_EASE_M));
     const slope = g.slope + Math.max(-LANE_STEER, Math.min(LANE_STEER, want - g.slope));
-    segs[at] = { ...g, latWas: g.lat, slopeWas: g.slope, slope };
+    const still = Math.abs(slope) < LANE_KEEP && g.slope === 0 && g.slopeWas === 0 && g.lat === g.latWas;
+    if (!still) segs[at] = { ...g, latWas: g.lat, slopeWas: g.slope, slope: Math.abs(slope) < LANE_KEEP ? 0 : slope };
   }
   const drop = segs.findIndex((q) => segEnd(q) > m.w1 - 1);
   if (drop > 0) { segs = segs.slice(drop); at -= drop; }
   if (n.next) {
     const planned = m.segs[m.at + 1];
     const last = segs[at]!;
-    segs.push(planned?.edge === n.next && planned.link && last === old ? planned : nextSeg(last, n.next, last.lat));
+    segs.push(planned?.edge === n.next && planned.link && last.edge === old.edge && (Math.abs(planned.link.from - last.lat) < 0.01 || linkStart(planned) - m.w1 > RELINK_M) ? planned : nextSeg(last, n.next, last.lat));
   }
   return { segs, at };
 }
@@ -183,16 +195,16 @@ export function trackFrame(f: Frame, map: RoadMap, before: { frame: Frame; track
   const track: Track = new Array<Motion | null>(f.count).fill(null);
   const dt = before ? f.simTimeS - before.frame.simTimeS : 0;
   const joined = before !== null && dt > 0 && dt <= RESET_S;
-  const moving: Array<{ k: number; m: Motion; n: Now; fresh: boolean }> = [];
+  const moving: Array<{ k: number; m: Motion; n: Now; fresh: boolean; left: number }> = [];
   for (let k = 0; k < f.count; k++) {
     const j = joined ? before.frame.index.get(f.buf[k * SNAPSHOT_STRIDE]!) : undefined;
     const m = j === undefined ? null : before!.track[j]!;
     const n = readSim(f, k, map, m?.segs[m.at]!.edge.id);
     if (!n) continue;
-    moving.push({ k, m: m ?? begin(n, joined ? dt : 0), n, fresh: !m });
+    const now = m ?? begin(n, joined ? dt : 0);
+    moving.push({ k, m: now, n, fresh: !m, left: segEnd(now.segs[now.at]!) - now.w1 });
   }
-  const left = (q: { m: Motion }): number => segEnd(q.m.segs[q.m.at]!) - q.m.w1;
-  moving.sort((a, b) => left(a) - left(b));
+  moving.sort((a, b) => a.left - b.left);
   const obs = obstacles(moving.map(({ k, m, n }) => ({ id: f.buf[k * SNAPSHOT_STRIDE]!, cls: f.buf[k * SNAPSHOT_STRIDE + 4]!, m, s: n.s, edge: n.edge })));
   for (const { k, m, n, fresh } of moving) {
     const o = k * SNAPSHOT_STRIDE;

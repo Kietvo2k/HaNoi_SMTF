@@ -37,23 +37,15 @@ async function readState(page: Page): Promise<DbgState | null> {
   });
 }
 
-async function waitSceneReady(page: Page, i: number): Promise<void> {
+async function openScene(page: Page, i: number): Promise<void> {
   const scene = SCENES[i]!;
-  await expect(page.getByTestId('present-count')).toHaveText(`Cảnh ${i + 1}/${SCENES.length}`);
-  await expect(page.getByTestId('present-title')).toHaveText(scene.title);
-  await expect(page.getByTestId('present-caption')).not.toBeEmpty();
+  await page.getByTestId(`scene-${scene.id}`).click();
+  await expect(page.getByTestId('situation-title')).toHaveText(scene.title);
+  await expect(page.getByTestId(`scene-${scene.id}`)).toHaveAttribute('aria-pressed', 'true');
   const ws = page.locator('.workspace');
   await expect(ws).toHaveAttribute('data-scene-id', scene.id);
-  // Cảnh gating tua trước 3.600 bước trong Worker nên cần thêm thời gian so với cảnh thường.
+  // Cảnh quá đông tua trước 2.450 bước trong Worker nên cần thêm thời gian so với cảnh thường.
   await expect(ws).toHaveAttribute('data-scene-ready', 'true', { timeout: scene.id === 'gating' ? 45_000 : 20_000 });
-  await expect(page.getByTestId(`tab-${scene.focusTab}`)).toHaveAttribute('aria-selected', 'true');
-  // Tab trọng tâm của cảnh phải nằm trọn trong khung nhìn 1280×720 (không bị đẩy xuống dưới đáy sidebar).
-  const tabBox = await page.getByTestId(`tab-${scene.focusTab}`).boundingBox();
-  expect(tabBox, `tab ${scene.focusTab} phải hiển thị`).not.toBeNull();
-  const viewportHeight = page.viewportSize()?.height ?? 0;
-  expect(viewportHeight).toBe(720);
-  expect(tabBox!.y, `tab ${scene.focusTab} bị khuất phía trên`).toBeGreaterThanOrEqual(0);
-  expect(tabBox!.y + tabBox!.height, `tab ${scene.focusTab} bị khuất phía dưới`).toBeLessThanOrEqual(viewportHeight);
   await expect.poll(async () => {
     const st = await readState(page);
     return Boolean(
@@ -64,16 +56,16 @@ async function waitSceneReady(page: Page, i: number): Promise<void> {
   await expect(page.getByTestId('sim-error')).toBeHidden();
 }
 
-test('M6 thuyết trình: chạy hết 6 cảnh tất định, không lỗi console, không request ra ngoài origin', async ({ page }) => {
-  test.setTimeout(90_000); // gồm thời gian tua trước 1.800 s của cảnh gating
+test('Tình huống: bấm lần lượt 4 cảnh tất định, không lỗi console, không request ra ngoài origin', async ({ page }) => {
+  test.setTimeout(90_000); // gồm thời gian tua trước 1.225 s của cảnh gating
   const w = watch(page);
   await page.goto('/?debug=1');
   await expect(page.locator('[data-map-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('sim-scenario')).toBeEnabled({ timeout: 15_000 });
-  await page.getByTestId('present-toggle').click();
+  await page.getByTestId('tab-situation').click();
 
   for (let i = 0; i < SCENES.length; i++) {
-    await waitSceneReady(page, i);
+    await openScene(page, i);
 
     if (SCENES[i]!.id === 'tai-nan') {
       // Cảnh tai nạn: cạnh Phố Tràng Tiền thực sự bị chặn (Worker đã ack lệnh closeEdge).
@@ -89,11 +81,10 @@ test('M6 thuyết trình: chạy hết 6 cảnh tất định, không lỗi cons
         .toBeGreaterThanOrEqual(1);
     }
     if (SCENES[i]!.id === 'gating') {
-      await expect(page.getByTestId('panel-mfd')).toBeVisible();
       await expect(page.getByTestId('mfd-kc')).toHaveAttribute('data-value', String(MFD.kc));
       await expect(page.getByTestId('gating-layer')).toBeVisible();
       await expect(page.locator('.gating-badge')).toHaveCount(3);
-      // Cảnh dùng kịch bản cao điểm tăng dần, tua sẵn 1.800 s nên PI đã bật thật (không chỉ "chờ ngưỡng").
+      // Cảnh dùng kịch bản cao điểm tăng dần, tua sẵn 1.225 s nên PI đã bật thật (không chỉ "chờ ngưỡng").
       await expect(page.getByTestId('mfd-active')).toHaveAttribute('data-value', 'true', { timeout: 15_000 });
       await expect(page.getByTestId('mfd-active')).toContainText('Đang điều phối');
       await expect(page.getByTestId('gating-layer')).toHaveAttribute('data-active', 'true');
@@ -106,19 +97,10 @@ test('M6 thuyết trình: chạy hết 6 cảnh tất định, không lỗi cons
         .toMatch(/^\d/);
     }
 
-    // Đợi xe hiện rõ trên bản đồ rồi mới chụp ảnh cảnh.
-    await expect.poll(async () => (await readState(page))?.simTimeS ?? -1, { timeout: 15_000 }).toBeGreaterThanOrEqual(8);
-    if (process.env.M6_SCREENSHOT) {
-      await page.screenshot({ path: `../../docs/screens/m6-canh-${i + 1}.png` });
-    }
-    if (i < SCENES.length - 1) {
-      await page.getByTestId('present-next').click();
-      await expect(page.getByTestId('present-title')).toHaveText(SCENES[i + 1]!.title);
-    }
   }
 
-  await page.getByTestId('present-exit').click();
-  await expect(page.getByTestId('present-bar')).toBeHidden();
+  await page.getByTestId('situation-exit').click();
+  await expect(page.getByTestId('situation-bar')).toBeHidden();
   await expect(page.getByTestId('sim-play')).toHaveText('Chạy', { timeout: 10_000 });
 
   for (const url of w.requests) {

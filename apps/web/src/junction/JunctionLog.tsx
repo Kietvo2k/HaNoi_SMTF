@@ -23,7 +23,7 @@ export function JunctionLog({ network, junction, controller, mode }: Props) {
     <section aria-label="Quyết định gần đây tại giao lộ">
       <h3>Vừa quyết định</h3>
       {mine.length === 0
-        ? <p className="empty-state">{mode === 'fixed' ? 'Đèn đang chạy giờ cố định nên không có quyết định nào.' : 'Chưa có lần đổi đèn nào từ lúc theo dõi.'}</p>
+        ? <p className="empty-state">{mode === 'fixed' ? 'Đèn đang chạy hẹn giờ nên không có quyết định nào.' : 'Chưa có lần đổi đèn nào từ lúc theo dõi.'}</p>
         : (
           <ol className="decision-list" data-testid="junction-log">
             {mine.map((d) => <li key={d.seq}><time>{clock(slot, d.simTime, true)}</time> {text(d)}</li>)}

@@ -11,7 +11,8 @@ const STEPS = 12;
 
 export interface PathPoint { x: number; y: number; h: number }
 type P2 = { x: number; y: number };
-export interface Link { c: readonly number[]; len: Float64Array; total: number; vMax: number }
+/** `from` là độ lệch ngang lúc vào đường cong, để biết khi nào phải dựng lại. */
+export interface Link { c: readonly number[]; len: Float64Array; total: number; vMax: number; from: number }
 
 const A: P2 = { x: 0, y: 0 };
 const B: P2 = { x: 0, y: 0 };
@@ -52,7 +53,7 @@ export function onLane(e: CutEdge, arc: number, lat: number, out: PathPoint): vo
 export function offsetFrom(e: CutEdge, s: number, x: number, y: number): number {
   centre(e, s, A);
   centre(e, s - 0.01, B);
-  const l = Math.hypot(A.x - B.x, A.y - B.y) || 1;
+  const l = Math.sqrt((A.x - B.x) ** 2 + (A.y - B.y) ** 2) || 1;
   return ((x - A.x) * (A.y - B.y) - (y - A.y) * (A.x - B.x)) / l;
 }
 
@@ -63,7 +64,7 @@ function bezier(c: readonly number[], u: number, out: PathPoint): void {
   out.y = a * c[1]! + b * c[3]! + d * c[5]! + e * c[7]!;
   const dx = w * w * (c[2]! - c[0]!) + 2 * w * u * (c[4]! - c[2]!) + u * u * (c[6]! - c[4]!);
   const dy = w * w * (c[3]! - c[1]!) + 2 * w * u * (c[5]! - c[3]!) + u * u * (c[7]! - c[5]!);
-  if (Math.hypot(dx, dy) > 1e-6) out.h = Math.atan2(dy, dx);
+  if (dx * dx + dy * dy > 1e-12) out.h = Math.atan2(dy, dx);
 }
 
 function pointOf(e: CutEdge, s: number): [number, number] {
@@ -99,12 +100,12 @@ export function makeLink(a: CutEdge, latA: number, b: CutEdge, latB: number): Li
   let [px, py] = [s.x, s.y];
   for (let i = 1; i <= STEPS; i++) {
     bezier(c, i / STEPS, Q);
-    len[i] = len[i - 1]! + Math.hypot(Q.x - px, Q.y - py);
+    len[i] = len[i - 1]! + Math.sqrt((Q.x - px) ** 2 + (Q.y - py) ** 2);
     [px, py] = [Q.x, Q.y];
   }
   const total = Math.max(0.01, len[STEPS]!);
   const vMax = EASE * cornerSpeed(pointOf(a, a.length - LOOK_M), pointOf(a, a.length), pointOf(b, Math.min(LOOK_M, b.length)));
-  return { c, len, total, vMax };
+  return { c, len, total, vMax, from: latA };
 }
 
 export function onLink(l: Link, d: number, out: PathPoint): void {

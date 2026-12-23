@@ -11,7 +11,7 @@ import { depthOf, junctionCamera, projectPolygon, vehicleSolid, type Camera, typ
 // Khung nhìn "camera AI" của giao lộ: dựng lại cảnh từ vị trí xe trong mô phỏng và vẽ khung nhận diện cho từng xe.
 const SIZE: readonly V3[] = [[1.9, 0.7, 1.5], [4.4, 1.8, 1.5], [11, 2.5, 3]];
 const NAME = ['Xe máy', 'Ô tô', 'Buýt'];
-const PAINT = [['#4b5357', '#7c3b34', '#2f4d63', '#5d5a4c'], ['#c9cdce', '#3a4146', '#8d2f2a', '#e5e6e3', '#51626d'], ['#c98a1b']];
+const PAINT = [['#1d2327', '#8e2f27', '#1f4a73'], ['#f4f5f3', '#20262a', '#9c2c26'], ['#0b4a8f']];
 const LAMP = ['--signal-red', '--signal-amber', '--signal-green'];
 const REACH_M = 95;
 const FRAME_MS = 50;
@@ -121,7 +121,7 @@ export function JunctionCamera({ network, junction, approach, frames, signals, v
         ctx.strokeStyle = bad ? alarm : box;
         ctx.lineWidth = bad || tracked ? 3 : 1.25;
         ctx.strokeRect(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2);
-        if (!bad && !tracked && y1 - y0 < 15) continue;
+        if (!bad && !tracked && y1 - y0 < 11) continue;
         const kind = rescue ? 'Cứu thương' : NAME[v.cls]!;
         const text = bad ? 'Vượt đèn đỏ' : `${kind} #${v.id}`;
         const tw = ctx.measureText(text).width + 8;
@@ -138,11 +138,11 @@ export function JunctionCamera({ network, junction, approach, frames, signals, v
       return boxed;
     };
 
-    /** Vệt đường vừa đi của từng xe đang theo dõi, vẽ sát mặt đường và nằm dưới thân xe. */
+    /** Vệt đường vừa đi của xe đang theo dõi, vẽ sát mặt đường và nằm dưới thân xe. */
     const drawTrails = (cam: Camera, list: ReadonlyArray<{ id: number; x: number; y: number }>): void => {
       const seen = new Set<number>();
       for (const v of list) {
-        if (!counted.ids.has(v.id)) continue;
+        if (v.id !== live.current.trackedId) continue;
         seen.add(v.id);
         let t = trails.get(v.id);
         const end = t?.at(-1);
@@ -150,8 +150,7 @@ export function JunctionCamera({ network, junction, approach, frames, signals, v
         if (!t || step > TRAIL_JUMP_M) trails.set(v.id, (t = [[v.x, v.y]]));
         else if (step > TRAIL_STEP_M) t.push([v.x, v.y]);
         if (t.length > TRAIL_POINTS) t.shift();
-        const half = v.id === live.current.trackedId ? 0.35 : 0.14;
-        for (let k = 1; k < t.length; k++) poly(projectPolygon(cam, ribbon(t[k - 1]!, t[k]!, half)), box);
+        for (let k = 1; k < t.length; k++) poly(projectPolygon(cam, ribbon(t[k - 1]!, t[k]!, 0.35)), box);
       }
       for (const id of trails.keys()) if (!seen.has(id)) trails.delete(id);
     };

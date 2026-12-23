@@ -82,5 +82,10 @@ export function VehicleLayer({ map, frames, origin }: Props) {
     };
   }, [map, frames, origin]);
 
-  return <canvas ref={canvas} className="vehicle-layer" data-testid="vehicle-layer" data-vehicles-drawn="0" aria-hidden="true" />;
+  return (
+    <>
+      <canvas ref={canvas} className="vehicle-layer" data-testid="vehicle-layer" data-vehicles-drawn="0" aria-hidden="true" />
+      <div className="vehicle-legend"><i />Xe máy <i className="car" />Ô tô <i className="bus" />Buýt</div>
+    </>
+  );
 }

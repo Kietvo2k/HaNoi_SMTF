@@ -253,26 +253,31 @@ export function City3D({ enabled, network, frames, signals, emergencyIds, showVe
         </div>
       )}
       <div className="city3d-toolbar" data-testid="city3d-toolbar" role="toolbar" aria-label="Điều khiển cảnh 3D">
-        <span role="group" aria-label="Thời điểm trong ngày" className="city3d-seg">
-          {TIME_ORDER.map((t) => (
-            <button
-              key={t} type="button" className="city3d-seg-btn"
-              data-testid={`city3d-time-${t}`} aria-pressed={time === t} onClick={() => setTime(t)}
-            >{TIMES[t].label}</button>
-          ))}
-        </span>
-        <label className="city3d-field">
-          <span className="city3d-field-label">Chất lượng</span>
-          <select
-            className="city3d-select" data-testid="city3d-quality" aria-label="Chất lượng" value={quality}
-            onChange={(e) => { chosen.current = true; setQuality(e.target.value as Quality); }}
-          >
-            {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => <option key={q} value={q}>{QUALITY_LABEL[q]}</option>)}
-          </select>
-        </label>
         <button
           type="button" className="city3d-btn" data-testid="city3d-full" aria-pressed={full} onClick={() => setFull(!full)}
         >{full ? 'Thu nhỏ' : 'Toàn màn hình'}</button>
+        <details className="city3d-options">
+          <summary data-testid="city3d-options">Ánh sáng và chất lượng</summary>
+          <div>
+            <span role="group" aria-label="Thời điểm trong ngày" className="city3d-seg">
+              {TIME_ORDER.map((t) => (
+                <button
+                  key={t} type="button" className="city3d-seg-btn"
+                  data-testid={`city3d-time-${t}`} aria-pressed={time === t} onClick={() => setTime(t)}
+                >{TIMES[t].label}</button>
+              ))}
+            </span>
+            <label className="city3d-field">
+              <span className="city3d-field-label">Chất lượng</span>
+              <select
+                className="city3d-select" data-testid="city3d-quality" aria-label="Chất lượng" value={quality}
+                onChange={(e) => { chosen.current = true; setQuality(e.target.value as Quality); }}
+              >
+                {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => <option key={q} value={q}>{QUALITY_LABEL[q]}</option>)}
+              </select>
+            </label>
+          </div>
+        </details>
       </div>
     </div>
   );

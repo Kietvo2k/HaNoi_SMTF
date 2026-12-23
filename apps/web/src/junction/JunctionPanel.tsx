@@ -5,7 +5,7 @@ import { roadMap } from '../sim/display.ts';
 import { fmtSo } from '../sim/format.ts';
 import type { FramePair } from '../sim/frames.ts';
 import { GreenWaveChart } from '../sim/GreenWaveChart.tsx';
-import { useLayers } from '../sim/layers-store.ts';
+import { layersStore, useLayers } from '../sim/layers-store.ts';
 import { useSimStore } from '../sim/store.ts';
 import type { SelectedVehicle } from '../sim/vehicle-pick.ts';
 import { JunctionCamera } from './JunctionCamera.tsx';
@@ -76,7 +76,7 @@ export function JunctionPanel({ network, junctions, selectedId, onSelect, frames
       />
       <p className="camera-note">
         <b data-testid="junction-total" data-value={total}>{fmtSo(total)} xe</b> đang tới, {fmtSo(waiting)} xe đang chờ.
-        Khung vàng là xe đang được theo dõi, vệt vàng là đường vừa đi, số # là mã xe. Cảnh dựng từ vị trí xe trong mô phỏng, không phải camera thật.
+        Hình dựng từ mô phỏng, không phải camera thật.
       </p>
 
       <table className="approach-table">
@@ -108,7 +108,10 @@ export function JunctionPanel({ network, junctions, selectedId, onSelect, frames
         ? <PhaseTable network={network} controller={controller} mode={signals.mode} send={send} />
         : <p className="empty-state">Giao lộ này không có đèn. Xe tự nhường nhau nên AI chỉ theo dõi.</p>}
       <JunctionLog network={network} junction={junction} controller={controller} mode={signals.mode} />
-      {greenWave && <GreenWaveChart signals={signals} simTimeS={simTimeS} />}
+      <details open={greenWave} onToggle={(e) => layersStore.getState().setLayer('greenWave', e.currentTarget.open)}>
+        <summary data-testid="layer-green-wave">Đèn các nút liền nhau có nối xanh không</summary>
+        {greenWave && <GreenWaveChart signals={signals} simTimeS={simTimeS} />}
+      </details>
     </div>
   );
 }

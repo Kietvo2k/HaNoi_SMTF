@@ -112,6 +112,19 @@ export function countApproaches(j: Junction, roads: RoadMap, frame: Pick<Frame, 
   return out;
 }
 
+/** Giao lộ có đèn đang đông xe nhất; chưa có ảnh chụp nào thì lấy giao lộ đầu danh sách. */
+export function busiestJunction(js: readonly Junction[], roads: RoadMap, frame: Pick<Frame, 'buf' | 'count'> | null): Junction | null {
+  let best = js[0] ?? null;
+  let most = -1;
+  for (const j of frame ? js : []) {
+    if (!j.signal) continue;
+    let n = 0;
+    for (const c of countApproaches(j, roads, frame!).values()) n += c.total;
+    if (n > most) { most = n; best = j; }
+  }
+  return best;
+}
+
 /** Tên phố được đi trong một nhóm pha. */
 export function phaseStreets(net: NetworkData, phaseIds: readonly string[]): string {
   const ids = new Set(phaseIds);
@@ -123,15 +136,15 @@ export function phaseStreets(net: NetworkData, phaseIds: readonly string[]): str
 
 /** Tiêu đề nói đúng ai đang điều khiển đèn: chỉ chế độ áp lực mới là AI quyết định. */
 export function whoDecides(mode: SignalMode, c: Pick<SignalControllerView, 'manualRemainingS'>): string {
-  if (c.manualRemainingS !== null) return 'Bạn đang ép tay';
-  return mode === 'max-pressure' ? 'AI đang quyết định' : mode === 'actuated' ? 'Đèn cảm ứng đang chạy' : 'Đèn chạy giờ cố định';
+  if (c.manualRemainingS !== null) return 'Bạn đang điều khiển';
+  return mode === 'max-pressure' ? 'AI đang quyết định' : mode === 'actuated' ? 'Đèn cảm ứng đang chạy' : 'Đèn chạy hẹn giờ';
 }
 
 const MIN_GREEN_NOTE = ` Mỗi lượt phải xanh ít nhất ${MAX_PRESSURE_MIN_GREEN_S} giây mới được đổi.`;
 
 /** Một câu nói vì sao đèn đang như vậy, dựng từ chính số liệu bộ chọn pha dùng. */
 export function explainNow(mode: SignalMode, c: SignalControllerView, streets: readonly string[]): string {
-  if (c.manualRemainingS !== null) return `Đang ép tay, còn ${fmtSo(c.manualRemainingS)} giây. Hết giờ thì trả lại cho máy.`;
+  if (c.manualRemainingS !== null) return `Bạn đang giữ xanh hướng này, còn ${fmtSo(c.manualRemainingS)} giây. Hết giờ thì trả lại cho máy.`;
   const g = c.groups[c.activeGroup];
   const name = streets[c.activeGroup] ?? '';
   if (!g) return 'Chưa có dữ liệu đèn.';

@@ -61,9 +61,9 @@
   --zone-fill: rgba(11, 74, 143, 0.07);
 
   /* Khung nhìn camera giao lộ */
-  --cam-ground: #a4aaa4;
-  --cam-road: #5a5f61;
-  --cam-paint: #dfe2df;
+  --cam-ground: #cfd6cf;
+  --cam-road: #949a9c;
+  --cam-paint: #ffffff;
   --cam-box: #ffd23f;
   --cam-alarm: #cf2a20;
 
@@ -87,5 +87,5 @@
   --map-label-halo: #ffffff;
 
   /* Chiều cao dòng thời gian trên điện thoại: đệm đáy để nội dung cuộn hết không bị che. */
-  --timeline-h: 112px;
+  --timeline-h: 88px;
 }

@@ -7,13 +7,13 @@ export type LayerKey = 'vehicles' | 'heat' | 'gating' | 'greenWave' | 'violation
 
 export interface LayerDef { key: LayerKey; label: string }
 
-/** Thứ tự hiển thị trong tab "Lớp hiển thị" (A* và đường ứng viên do routing-store giữ). */
+/** Thứ tự hiển thị trong nút "Lớp bản đồ" (A* và đường ứng viên do routing-store giữ). */
 export const LAYER_DEFS: readonly LayerDef[] = Object.freeze([
   { key: 'vehicles', label: 'Xe' },
-  { key: 'heat', label: 'Mức kẹt trên đường' },
-  { key: 'gating', label: 'Vùng điều phối' },
+  { key: 'heat', label: 'Đoạn đường đang chậm hoặc kẹt' },
+  { key: 'gating', label: 'Cửa ngõ AI giữ xe' },
   { key: 'greenWave', label: 'Làn sóng xanh' },
-  { key: 'violations', label: 'Chấm vi phạm' },
+  { key: 'violations', label: 'Xe vi phạm' },
 ]);
 
 export type LayerState = Record<LayerKey, boolean>;
