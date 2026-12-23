@@ -62,3 +62,5 @@ Một dòng một quyết định, kèm lý do.
 - 2026-12-22 "Thuyết trình" 6 cảnh (spec mục 6) thành 4 "tình huống" bấm là chạy ở tốc độ thật; bỏ "Bình thường" và "Cao điểm" vì trùng với dòng thời gian. Mọi tình huống giữ AI bật. So sánh cho người dùng chạy sẵn 5 phút rồi chạy 1×.
 - 2026-12-23 Tình huống "Quá đông" đổi seed 7 → 3 và tua 2.450 bước thay vì 3.600: seed 3 là lượt đông sớm nhất trong 12 seed đã dò, thời gian chờ đo trên trình duyệt ẩn giảm từ 35 s xuống 18 s. Chỉ là chọn cảnh minh hoạ, không đụng bộ đo chuẩn.
 - 2026-12-23 Lớp vẽ xe dùng lại đường cong đã dựng khi xe giữ làn hoặc còn xa nút: tính một nhịp 3.000 xe từ khoảng 20 ms xuống 12 ms, bài đo 3D trở lại trên ngưỡng 20 FPS (ngưỡng không đổi).
+- 2026-12-23 Test hash golden 3.600 bước đặt hạn 30 s: chạy riêng mất 2,2 s ở cả bản cũ lẫn bản mới, nhưng vượt 5 s khi cả bộ test chạy song song. Điều kiện kiểm không đổi.
+- 2026-12-23 GitHub Actions đỏ vì bài đo FPS cảnh 3D cũ (16–17 so với ngưỡng 20) trên máy không có GPU; giữ nguyên ngưỡng, ghi vào README.

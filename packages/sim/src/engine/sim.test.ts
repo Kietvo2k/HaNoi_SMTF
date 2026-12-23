@@ -70,7 +70,7 @@ describe('createSim trên lưới tổng hợp', () => {
     // M3 sửa + M5: ENGINE_ON bật shuffle tất định theo seed (khớp DEFAULT_REROUTE_CONFIG, spec 5.1),
     // thu hồi/tái dùng chỉ số tuyến động, thêm xe liều mặc định (2%) và trường emg/reckless trong hash.
     expect(a).toBe('afa337ef');
-  });
+  }, 30_000);
 
   it('đèn Webster tính từ OD: chu kỳ trong [30, 120] s, mọi chuyển động ở nút có đèn đều có nhóm pha', () => {
     const sim = createSim({ network: grid, scenario: gridScenario, seed: 1 });

@@ -14,6 +14,7 @@ Lộ trình: `docs/superpowers/plans/2026-12-20-gd1-roadmap.md`. Quyết định
 | M7 3D (ngoài lộ trình, theo yêu cầu người dùng 21/12) | Xong: dựng từ đồ thị đã kiểm, three.js InstancedMesh nạp lười (+4,5 kB bản 2D), mở 3D 87 ms (ngưỡng 3 s), 29,9 FPS với > 3.000 xe (ngưỡng 20), 0 request ngoài; ảnh docs/screens/m7-3d.png | — |
 | M9 Giao diện tối kính mờ | Xong (35d625c): token màu `theme.css`, Be Vietnam Pro, bản đồ 2D tối, tên nút giao không trùng, mobile 360 px; ảnh docs/screens/m9-*.png | — |
 | M8 Thành phố 3D (three.js, ~20 km²) | Gộp (eb23129, 6c08ea3), **mặc định** từ M8.1 (cảnh cũ `?map3d=old`): 31.354 nhà, 7.693 đoạn đường, cầu Long Biên/Chương Dương/Thê Húc, nước, ngày/giờ vàng/đêm; 216 draw call, 1,66 triệu tam giác ở nấc Nhẹ; **blocked sau 2 vòng sửa** (xem Blocked) | `docs/superpowers/plans/2026-12-21-m8-thanh-pho-3d.md` |
+| Giao diện mới và xe chạy mượt (22–23/12) | Xong, gộp vào `main`: ba cách xem, bốn tình huống, xe phanh trước khi rẽ; README và `docs/TICH-HOP.md` để bàn giao | `docs/decisions.md` mục 22–23/12 |
 
 ## Giới hạn đã biết (để M2 quyết định)
 - Đường đôi có giải phân cách tạo nhiều nút sát nhau ở một ngã tư → một ngã tư có thể có nhiều nút có đèn (dữ liệu thật: 28 nút đèn, 54 pha).

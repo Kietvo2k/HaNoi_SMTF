@@ -1,6 +1,6 @@
 # SMTF Hà Nội — Quy tắc cho agent
 
-Đọc trước: `docs/superpowers/specs/2026-12-20-hanoi-smtf-design.md` (spec) và `PLAN.md` (đang làm mốc nào).
+Đọc trước: `README.md`, `docs/TICH-HOP.md`, `docs/superpowers/specs/2026-12-20-hanoi-smtf-design.md` (spec) và `PLAN.md` (đang làm mốc nào).
 
 ## Lệnh
 - `pnpm install` — cài.
